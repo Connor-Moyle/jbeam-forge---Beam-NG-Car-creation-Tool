@@ -14,7 +14,7 @@ import { MaterialDefSchema } from '@shared/materials/schema';
 import { LibraryScriptSchema } from '@shared/lua/types';
 import type { Packs } from './packs';
 import { type ContentService } from './service';
-import { assetRole, compareVersions, type UpdateService } from './updates';
+import { assetRole, type UpdateService } from './updates';
 
 /**
  * Downloads IPC: textures and meshes from their repositories, and app
@@ -177,13 +177,7 @@ export function registerContentHandlers(ctx: ContentContext): void {
 export async function checkOnStartup(ctx: ContentContext, notify: (text: string) => void): Promise<void> {
   const s = ctx.settings.get();
   if (!s.checkUpdatesOnStartup) return;
-  try {
-    const releases = await ctx.updates.releases(s.appRepo, s.includePrereleases);
-    const newest = releases[0];
-    if (newest && compareVersions(newest.version, app.getVersion()) > 0) notify(`JBeam Forge ${newest.version} is out. Open Downloads to get it.`);
-  } catch (err) {
-    ctx.logger.info('update check skipped:', err instanceof Error ? err.message : String(err));
-  }
+  // A new app version shows as the update notice in the window (renderer/updates/UpdateNotice.tsx).
   for (const kind of CONTENT_KINDS) {
     try {
       const c = ctx.content();

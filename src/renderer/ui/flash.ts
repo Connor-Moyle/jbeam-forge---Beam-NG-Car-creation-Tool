@@ -19,3 +19,10 @@ export function flash(el: Element | null | undefined, cls: 'jf-flash' | 'jf-flas
 export function flashSoon(selector: string, cls: Parameters<typeof flash>[1]): void {
   requestAnimationFrame(() => flash(document.querySelector(selector), cls));
 }
+
+/** After the next frame: every dock panel but the 3D view eases in (a workspace switch). */
+export function flashPanelsSoon(): void {
+  requestAnimationFrame(() => {
+    for (const el of document.querySelectorAll('[data-testid=dock] [data-panel]:not([data-panel=viewport])')) flash(el, 'jf-enter');
+  });
+}

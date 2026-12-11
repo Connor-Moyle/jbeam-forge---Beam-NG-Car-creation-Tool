@@ -16,7 +16,7 @@ import { useEditStore } from '@renderer/structure/editStore';
 import { keepSideSizes, type SizeKeeper } from './keepSizes';
 import { panelHidden, workspaceHidden } from '@shared/appFeatures';
 import { useSettingsStore } from '@renderer/app/stores/settings';
-import { flashSoon } from '@renderer/ui/flash';
+import { flashPanelsSoon } from '@renderer/ui/flash';
 import { DEFAULT_PRESET, PRESET_LABELS, applyPreset as buildPreset, isPanelShown, showPanel as show, togglePanel as toggle } from './presets';
 import { PANELS, isPanelId, type PanelId } from './panelRegistry';
 
@@ -101,7 +101,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       presetRef.current = next;
       setPreset(next);
       rebuild(() => buildPreset(api, next));
-      flashSoon('[data-testid=dock]', 'jf-enter');
+      // The tools ease in; the 3D view stays still (redrawing it under a moving layer is slow).
+      flashPanelsSoon();
       scheduleSave();
     },
     [scheduleSave],

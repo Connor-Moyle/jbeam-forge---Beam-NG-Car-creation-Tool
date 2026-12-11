@@ -1,4 +1,5 @@
 import { workspacesFor } from '@renderer/shell/presets';
+import { UpdateNotice } from '@renderer/updates/UpdateNotice';
 import { useSuspensionCatalogue } from '@renderer/suspension/commands';
 import { usePowertrainCatalogue } from '@renderer/powertrain/commands';
 import { usePanelCatalogue } from '@renderer/panelmod/commands';
@@ -494,6 +495,7 @@ export function App() {
       <GameLogDialog />
       <ReadinessDialog />
       <ImportHost />
+      <UpdateNotice />
     </TooltipProvider>
   );
 }

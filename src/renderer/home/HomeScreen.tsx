@@ -1,7 +1,8 @@
 import { startTutorial } from '@renderer/help/tutorial';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Car, CircleHelp, Compass, Clock, CloudDownload, FolderOpen, Puzzle, Settings, FolderSearch, ImageOff, Plus, Trash2, X } from 'lucide-react';
-import { runExtensionCommand, useExtensions } from '@renderer/extensions/host';
+import { Car, CarFront, CircleHelp, Compass, Clock, CloudDownload, FolderOpen, Puzzle, Settings, FolderSearch, ImageOff, Plus, Trash2, X } from 'lucide-react';
+import { runExtensionCommand, startFromGameCar, useExtensions } from '@renderer/extensions/host';
+import { useUiStore } from '@renderer/app/stores/ui';
 import { Button } from '@renderer/ui/components/Button';
 import type { RecentProject } from '@shared/ipc-contract';
 import { relativeTime } from '@shared/text';
@@ -67,6 +68,20 @@ export function HomeScreen() {
               <Plus className={styles.cardIcon} size={iconSize('size-icon-lg')} aria-hidden />
               <span className={styles.cardTitle}>New mod</span>
               <span className={styles.cardText}>Start from a 3D model: import, classify parts, generate the jbeam.</span>
+            </button>
+            <button
+              type="button"
+              className={styles.card}
+              onClick={() =>
+                void startFromGameCar().then((ok) => {
+                  if (!ok) useUiStore.getState().pushStatus('The game car importer didn’t start: see Settings → Extensions.', 'warning', 8000);
+                })
+              }
+              data-testid="home-game-car"
+            >
+              <CarFront className={styles.cardIcon} size={iconSize('size-icon-lg')} aria-hidden />
+              <span className={styles.cardTitle}>Start from a game car</span>
+              <span className={styles.cardText}>A car from BeamNG.drive (or a mod zip) with its jbeam, parts and slots: change what you like.</span>
             </button>
             <button type="button" className={styles.card} onClick={() => void openProject().then(refresh)} data-testid="home-open">
               <FolderOpen className={styles.cardIcon} size={iconSize('size-icon-lg')} aria-hidden />

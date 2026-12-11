@@ -206,6 +206,8 @@ export const SettingsSchema = z.object({
   /** A copy of the content repository on this computer, for publishing new content to the download library. */
   contentRepoDir: z.string().min(1).nullable(),
   checkUpdatesOnStartup: z.boolean(),
+  /** A version the user said Later to: its update notice doesn't show again. */
+  dismissedUpdate: z.string().max(40).nullable(),
   includePrereleases: z.boolean(),
   /** Files downloaded at once. */
   downloadConcurrency: z.number().int().min(1).max(8),
@@ -347,6 +349,7 @@ export const DEFAULT_SETTINGS: Settings = {
   contentDir: null,
   contentRepoDir: null,
   checkUpdatesOnStartup: true,
+  dismissedUpdate: null,
   includePrereleases: false,
   downloadConcurrency: 4,
   appRepo: 'Connor-Moyle/jbeam-forge',

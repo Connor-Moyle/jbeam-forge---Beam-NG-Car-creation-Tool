@@ -1,0 +1,54 @@
+.notice {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-6);
+  z-index: var(--z-tour);
+  display: flex;
+  gap: var(--space-2);
+  width: var(--size-tour-card);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
+  box-shadow: var(--shadow-modal);
+  color: var(--text-0);
+}
+
+.icon {
+  flex: none;
+  width: var(--size-icon-lg);
+  height: var(--size-icon-lg);
+  color: var(--accent);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--text-control);
+}
+
+.text span {
+  color: var(--text-1);
+  font-size: var(--text-label);
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.close {
+  flex: none;
+  align-self: flex-start;
+  width: var(--size-icon);
+  height: var(--size-icon);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}

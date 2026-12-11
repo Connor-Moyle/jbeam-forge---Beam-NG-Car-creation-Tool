@@ -319,6 +319,33 @@ const scenarios = [
     },
   },
   {
+    id: 'update-notice',
+    name: 'a newer version on GitHub shows the update notice; Update opens Downloads, Later hides it for that version',
+    async run({ page }) {
+      await page.waitForSelector('[data-testid=app-ready]');
+      await page.evaluate(() => window.forge.invoke('settings:update', { checkUpdatesOnStartup: true, dismissedUpdate: null }));
+      const notice = page.getByTestId('update-notice');
+      await notice.waitFor({ timeout: 20_000 });
+      const text = await notice.textContent();
+      assert(/is out/.test(text) && text.includes(appVersion), `the notice names the new version and this one (${text})`);
+      await shot(page, 'update-notice');
+      await page.getByTestId('update-notice-open').click();
+      await page.locator('[role=dialog]').first().waitFor();
+      assert((await notice.count()) === 0, 'Update opens Downloads and the notice goes');
+      for (let i = 0; i < 3 && (await page.locator('[role=dialog]').count()); i++) await page.keyboard.press('Escape');
+      // Later: not again for this version.
+      await page.evaluate(() => window.forge.invoke('settings:update', { checkUpdatesOnStartup: false }));
+      await page.evaluate(() => window.forge.invoke('settings:update', { checkUpdatesOnStartup: true }));
+      await notice.waitFor({ timeout: 20_000 });
+      await page.getByTestId('update-notice-later').click();
+      await page.waitForTimeout(500);
+      assert((await notice.count()) === 0, 'Later hides it');
+      const s = await page.evaluate(() => window.forge.invoke('settings:get'));
+      assert(/^\d+\.\d+\.\d+$/.test(s.value.dismissedUpdate ?? ''), `Later remembers the version (${s.value.dismissedUpdate})`);
+      await page.evaluate(() => window.forge.invoke('settings:update', { checkUpdatesOnStartup: false, dismissedUpdate: null }));
+    },
+  },
+  {
     id: 'shell',
     name: 'default shell renders',
     async run({ page }) {
@@ -2577,18 +2604,10 @@ const scenarios = [
         zip.end();
         zip.outputStream.pipe(createWriteStream(zipPath)).on('close', resolve).on('error', reject);
       });
-      await page.getByTestId('home-settings').click();
-      await page.getByTestId('settings-modal').waitFor();
-      await page.getByRole('button', { name: 'Extensions' }).first().click();
-      await page.getByTestId('extension-example-beamng-importer').click();
-      await page.getByTestId('extension-list').getByText(/BeamNG vehicle importer/).first().waitFor();
-      await page.getByTestId('extension-list').getByText(/Running: 1 command/).first().waitFor({ timeout: 15_000 });
-      await page.keyboard.press('Escape');
+      // Home → Start from a game car: the importer is set up the first time and runs, in one click.
+      await shot(page, 'home-cards');
       await hook(page, 'queueDialog', [zipPath]);
-      // Importers make a new mod, so their commands are on the home screen too.
-      await page.getByTestId('home-extensions').waitFor();
-      await shot(page, 'home-extension-commands');
-      await page.getByTestId('home-ext-beamng-importer-import-vehicle').click();
+      await page.getByTestId('home-game-car').click();
       // The porting declaration is the user's to make.
       await page.getByTestId('confirm-yes').waitFor({ timeout: 30_000 });
       await shot(page, 'beamng-importer-declaration');

@@ -344,3 +344,22 @@ export async function startExtensions(): Promise<void> {
 export function runExtensionCommand(extensionId: string, commandId: string): void {
   send(extensionId, { type: 'run', id: commandId });
 }
+
+/** The importer that brings a car from the game (or a mod zip) in with its jbeam: an example extension. */
+const GAME_CAR_IMPORTER = { extension: 'beamng-importer', command: 'import-vehicle' } as const;
+
+/**
+ * Start a mod from a car of the game: the BeamNG vehicle importer, set up the first time it's asked
+ * for (it ships with the app as an example extension), then run.
+ */
+export async function startFromGameCar(): Promise<boolean> {
+  const ready = () => useExtensions.getState().list.find((e) => e.id === GAME_CAR_IMPORTER.extension && e.running && e.commands.some((c) => c.id === GAME_CAR_IMPORTER.command));
+  if (!ready()) {
+    if (!useExtensions.getState().list.some((e) => e.id === GAME_CAR_IMPORTER.extension)) await call('extensions:installExample', { id: GAME_CAR_IMPORTER.extension });
+    await startExtensions();
+    for (let i = 0; i < 50 && !ready(); i++) await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!ready()) return false;
+  runExtensionCommand(GAME_CAR_IMPORTER.extension, GAME_CAR_IMPORTER.command);
+  return true;
+}

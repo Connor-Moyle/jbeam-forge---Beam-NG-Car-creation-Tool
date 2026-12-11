@@ -125,6 +125,7 @@ exports[`settings > serializes deterministically (snapshot) 1`] = `
   "contentDir": null,
   "contentRepoDir": null,
   "checkUpdatesOnStartup": true,
+  "dismissedUpdate": null,
   "includePrereleases": false,
   "downloadConcurrency": 4,
   "appRepo": "Connor-Moyle/jbeam-forge",
