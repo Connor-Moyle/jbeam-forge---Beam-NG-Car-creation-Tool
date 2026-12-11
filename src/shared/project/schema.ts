@@ -22,7 +22,7 @@ import { EngineDesignSchema } from '../powertrain/design';
  * may tighten the type without a migration; anything else needs one.
  */
 export const PROJECT_FORMAT = 'jbforge';
-export const CURRENT_PROJECT_VERSION = 28;
+export const CURRENT_PROJECT_VERSION = 29;
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
 
@@ -152,7 +152,7 @@ const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
 export const NODE_ID = /^[A-Za-z][A-Za-z0-9_]*$/;
 /** edge/brace: the part's own skin and bracing; attach: to its parent; hinge…popopen: a hinged part's hinge, limiter, seals and mounts (Phase 9). */
 export const BEAM_KINDS = ['edge', 'brace', 'attach', 'hinge', 'mount', 'limit', 'support', 'popopen'] as const;
-export const PROXY_MODE_VALUES = ['surface', 'decimate', 'hull', 'box', 'cylinder'] as const;
+export const PROXY_MODE_VALUES = ['surface', 'decimate', 'hull', 'box', 'cylinder', 'lattice'] as const;
 export const BRACING_VALUES = ['none', 'light', 'standard', 'heavy'] as const;
 export const ATTACHMENT_STYLE_VALUES = ['bolted', 'clipped', 'rivets', 'welded'] as const;
 
@@ -755,7 +755,12 @@ export const ProjectV28Schema = ProjectV27Schema.extend({
   formatVersion: z.literal(28),
 });
 
-export const ProjectSchema = ProjectV28Schema;
+/** v29: a part may be generated as BeamNG-style rows (proxy mode 'lattice'). */
+export const ProjectV29Schema = ProjectV28Schema.extend({
+  formatVersion: z.literal(29),
+});
+
+export const ProjectSchema = ProjectV29Schema;
 export type Project = z.infer<typeof ProjectSchema>;
 export type PartVersion = z.infer<typeof PartVersionSchema>;
 export type ProjectMeta = z.infer<typeof ProjectMetaSchema>;

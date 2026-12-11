@@ -21,7 +21,7 @@ import { partReportCard } from '@shared/structure/reportCard';
 import { clearStructure, generateParts, placeBodyRefNodes, previewCounts, updateProxySettings, useStructureUi } from './generate';
 import styles from './StructureSection.module.css';
 
-const MODE_LABELS: Record<(typeof PROXY_MODES)[number], string> = { surface: 'Surface (even spacing)', decimate: 'Decimate (shell)', hull: 'Convex hull', box: 'Box (PCA fit)', cylinder: 'Cylinder (PCA fit)' };
+const MODE_LABELS: Record<(typeof PROXY_MODES)[number], string> = { surface: 'Surface (even spacing)', decimate: 'Decimate (shell)', hull: 'Convex hull', box: 'Box (PCA fit)', cylinder: 'Cylinder (PCA fit)', lattice: 'BeamNG-style rows (new)' };
 const ROLE_LABELS: Record<StructureRole, string> = { own: 'Own nodes (generated proxy)', rides: 'Rides on parent part', suspension: 'Built by the suspension' };
 const BRACING_LABELS: Record<(typeof BRACING_DENSITIES)[number], string> = { none: 'None', light: 'Light', standard: 'Standard', heavy: 'Heavy' };
 

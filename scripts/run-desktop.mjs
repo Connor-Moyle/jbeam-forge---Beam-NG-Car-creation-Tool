@@ -4658,7 +4658,7 @@ const scenarios = [
       await hook(page, 'applyPreset', 'modelling'); // the Scene panel (a scenario before may have left another workspace)
       await page.getByTestId('scene-classify').click();
       await page.getByTestId('classify-apply').click();
-      const modes = { auto: 'Best for each part (recommended)', hull: 'Convex hull, body included', surface: 'Follow the surface', decimate: 'Simplified mesh' };
+      const modes = { auto: 'Best for each part (recommended)', lattice: 'BeamNG-style rows (new)', hull: 'Convex hull, body included', surface: 'Follow the surface', decimate: 'Simplified mesh' };
       const counts = {};
       for (const [mode, label] of Object.entries(modes)) {
         await page.getByTestId('toolbar-generate-options').click();

@@ -210,6 +210,12 @@ export const MIGRATIONS: readonly Migration[] = [
     describe: 'an axle’s steering range; the car’s fuel capacity',
     migrate: (doc) => ({ ...doc, formatVersion: 28 }),
   },
+  {
+    from: 28,
+    // Nothing to change: a part's generation mode may now be 'lattice' (BeamNG-style rows).
+    describe: 'BeamNG-style rows as a way to generate a part’s structure',
+    migrate: (doc) => ({ ...doc, formatVersion: 29 }),
+  },
 ];
 
 export class MigrationError extends Error {

@@ -20,6 +20,7 @@ type Mode = Settings['generateMode'];
 
 export const GENERATE_MODES: { value: Mode; label: string; hint: string }[] = [
   { value: 'auto', label: 'Best for each part (recommended)', hint: 'A convex hull for every part, and the body shell following its surface (a hull would bridge its wheel arches). Anything you set on a part in the Inspector is kept.' },
+  { value: 'lattice', label: 'BeamNG-style rows (new)', hint: 'Laid out the way the game’s own cars are: shells in rings along their length (closer where the shape changes) with ties across the inside, panels in rows and columns, curved panels swept along their length. Every row is a line along the car, like a roof rail or a sill.' },
   { value: 'hull', label: 'Convex hull, body included', hint: 'Wraps every part like shrink-wrap, the body too: robust and well braced. Hollows (wheel arches, window recesses) are bridged.' },
   { value: 'surface', label: 'Follow the surface', hint: 'Nodes spread evenly over the mesh: follows curves and hollows, needs a clean model.' },
   { value: 'decimate', label: 'Simplified mesh', hint: 'The model itself, simplified: keeps its outline, can be uneven.' },

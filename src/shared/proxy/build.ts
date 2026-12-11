@@ -3,8 +3,9 @@ import { collapseShortEdges, mergeClose, orientOutward, removeDegenerate, subdiv
 import { convexHull, decimate, fitBox, fitCylinder, principalAxes } from './shapes';
 import { isMirrorSymmetric, leftHalf, mirrorGraph, mirrorHalf } from './symmetry';
 import { remeshSurface } from './remesh';
+import { latticeProxy } from './lattice';
 
-export const PROXY_MODES = ['surface', 'decimate', 'hull', 'box', 'cylinder'] as const;
+export const PROXY_MODES = ['surface', 'decimate', 'hull', 'box', 'cylinder', 'lattice'] as const;
 export type ProxyMode = (typeof PROXY_MODES)[number];
 
 export interface ProxyBuildSettings {
@@ -84,6 +85,8 @@ function shape(input: ProxyMesh, s: ProxyBuildSettings, target: number): ProxyMe
       return fitBox(input);
     case 'cylinder':
       return fitCylinder(input, Math.max(4, Math.min(12, Math.round(target / 2))));
+    case 'lattice':
+      return latticeProxy(input, { targetVertices: target, symmetry: s.symmetry });
   }
 }
 
@@ -221,6 +224,9 @@ export function buildProxy(input: ProxyMesh, settings: ProxyBuildSettings): Prox
   let mesh: ProxyMesh;
   if (hullHalves) {
     mesh = hullHalves;
+  } else if (s.mode === 'lattice') {
+    // Rows and rings, mirrored by the lattice itself: no collapse/subdivide pass (it would break the rows).
+    mesh = latticeProxy(input, { targetVertices: Math.min(s.targetVertices, s.maxVertices ?? Infinity), symmetry: s.symmetry });
   } else if (s.mode === 'surface') {
     // Even spacing on the surface already: no collapse/subdivide pass (it would undo the evenness).
     const cap = s.maxVertices ?? Infinity;

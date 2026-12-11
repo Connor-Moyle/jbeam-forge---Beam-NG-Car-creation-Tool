@@ -35,7 +35,7 @@ export const SettingsSchema = z.object({
   /** Engine workspace: the rest of the car turns see-through around the engine. */
   engineViewXray: z.boolean(),
   /** Generate (toolbar): how every part's structure is built ('auto' = each part's own choice). */
-  generateMode: z.enum(['auto', 'hull', 'surface', 'decimate', 'box']),
+  generateMode: z.enum(['auto', 'lattice', 'hull', 'surface', 'decimate', 'box']),
   /** Generate (toolbar): how many nodes, 0 (fewest) to 1 (most) within each kind of part's range. */
   generateDetail: z.number().min(0).max(1),
   /** Engine workspace: the camera turns slowly round the engine until you move it. */
