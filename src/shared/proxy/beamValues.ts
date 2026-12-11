@@ -30,7 +30,15 @@ export interface HingeBeamSettings {
   stiffness: number;
   damping: number;
   strength: number;
+  /** The stop at full open: how hard it pushes back (N/m) and damps the swing. */
+  stopSpring?: number;
+  stopDamp?: number;
+  /** How hard it pushes itself open when unlatched (N/m of the pop-open spring). */
+  popForce?: number;
 }
+
+/** Stock values for the stop and the pop-open spring (the Sunburst's doors). */
+export const HINGE_STOP_DEFAULTS = { stopSpring: 10_000, stopDamp: 2_500, popForce: 50_000 } as const;
 
 const HINGE_FALLBACK: HingeBeamSettings = { stiffness: 1_201_000, damping: 70, strength: 78_000 };
 
@@ -45,14 +53,14 @@ export function beamPhysics(kind: StructBeam['kind'], preset: BeamPresetId, atta
     case 'mount':
       return { beamSpring: 1_001_000, beamDamp: 50, beamDeform: 12_000, beamStrength: null, deformLimitExpansion: e, breakGroup: null };
     case 'limit':
-      return { beamSpring: 0, beamDamp: 5, beamDeform: 3_000, beamStrength: 10_000, deformLimitExpansion: e, breakGroup: null, beamType: 'BOUNDED', longBound, shortBound: 1, limitSpring: 10_000, limitDamp: 2_500, precompression: 1 };
+      return { beamSpring: 0, beamDamp: 5, beamDeform: 3_000, beamStrength: 10_000, deformLimitExpansion: e, breakGroup: null, beamType: 'BOUNDED', longBound, shortBound: 1, limitSpring: hinge.stopSpring ?? HINGE_STOP_DEFAULTS.stopSpring, limitDamp: hinge.stopDamp ?? HINGE_STOP_DEFAULTS.stopDamp, precompression: 1 };
     case 'support':
       return { beamSpring: 1_001_000, beamDamp: 50, beamDeform: 8_000, beamStrength: 200_000, deformLimitExpansion: e, breakGroup: `${partName}_supportBeams`, beamType: 'SUPPORT', longBound: 30 };
     case 'popopen':
       // The game's own doors: 2.3 % of the beam's length, enough to move the edge off the catch.
       // It goes with the hinge when the part is torn off, and never on its own: at 10 kN its damper
       // alone broke it as two cars settled at spawn, and their bonnets no longer popped open.
-      return { beamSpring: 50_000, beamDamp: 1_320, beamDeform: 40_000, beamStrength: null, deformLimitExpansion: e, breakGroup: `${partName}_hinge`, beamType: 'SUPPORT', longBound: 25, precompression: 1.023, breakGroupType: 1 };
+      return { beamSpring: hinge.popForce ?? HINGE_STOP_DEFAULTS.popForce, beamDamp: 1_320, beamDeform: 40_000, beamStrength: null, deformLimitExpansion: e, breakGroup: `${partName}_hinge`, beamType: 'SUPPORT', longBound: 25, precompression: 1.023, breakGroupType: 1 };
     default:
       break;
   }

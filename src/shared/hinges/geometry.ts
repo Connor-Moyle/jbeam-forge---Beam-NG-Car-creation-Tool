@@ -173,3 +173,23 @@ export function edgeHinge(edge: HingeEdge, part: readonly Pt[], body: readonly P
   const latch = far.length ? argBy(far, (p) => Math.abs(p[along] - mid[along])) : null;
   return { axis, direction: swingAway(mid, axis, body), latch };
 }
+
+/**
+ * The hinge line turned about its middle by `deg` degrees around `around` (a unit direction): the
+ * detailed hinge editor's lean and tilt. Both ends move, its middle and length stay.
+ */
+export function turnAxis(axis: readonly [Pt, Pt], around: Pt, deg: number): [Vec3, Vec3] {
+  const mid: Vec3 = [(axis[0][0] + axis[1][0]) / 2, (axis[0][1] + axis[1][1]) / 2, (axis[0][2] + axis[1][2]) / 2];
+  const tip: Vec3 = [mid[0] + around[0], mid[1] + around[1], mid[2] + around[2]];
+  return [rotateAbout(axis[0], mid, tip, deg), rotateAbout(axis[1], mid, tip, deg)];
+}
+
+/** Ready-made hinge strengths, from the game's own cars. */
+export const HINGE_PRESETS = [
+  { id: 'door', label: 'Car door', stiffness: 1_201_000, damping: 70, strength: 78_000, latchStrength: 35_000, stopSpring: 10_000, stopDamp: 2_500, popForce: 50_000 },
+  { id: 'heavy-door', label: 'Heavy door (truck, van)', stiffness: 2_001_000, damping: 120, strength: 120_000, latchStrength: 50_000, stopSpring: 20_000, stopDamp: 4_000, popForce: 70_000 },
+  { id: 'light-door', label: 'Light door (race car, kit)', stiffness: 801_000, damping: 50, strength: 45_000, latchStrength: 20_000, stopSpring: 6_000, stopDamp: 1_500, popForce: 30_000 },
+  { id: 'hood', label: 'Bonnet / hood', stiffness: 1_001_000, damping: 60, strength: 60_000, latchStrength: 30_000, stopSpring: 8_000, stopDamp: 2_000, popForce: 50_000 },
+  { id: 'trunk', label: 'Boot lid / tailgate', stiffness: 1_001_000, damping: 60, strength: 60_000, latchStrength: 30_000, stopSpring: 8_000, stopDamp: 2_500, popForce: 60_000 },
+  { id: 'flap', label: 'Small flap (fuel door, glovebox)', stiffness: 201_000, damping: 20, strength: 8_000, latchStrength: 4_000, stopSpring: 2_000, stopDamp: 400, popForce: 10_000 },
+] as const;

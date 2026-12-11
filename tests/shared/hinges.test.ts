@@ -208,3 +208,27 @@ describe('finding a hinged part’s latch', () => {
     expect(hingeIds(doc, 'door_FL')).toMatchObject({ latchPart: 'dflt', latchBody: 'dflb' });
   });
 });
+
+describe('detailed hinge editor', () => {
+  it('turning the hinge line keeps its middle and length', async () => {
+    const { turnAxis } = await import('../../src/shared/hinges/geometry');
+    const axis: [[number, number, number], [number, number, number]] = [
+      [0.9, -1, 0.4],
+      [0.9, -1, 1.0],
+    ];
+    const t = turnAxis(axis, [1, 0, 0], 10);
+    const mid = (a: readonly number[], b: readonly number[]) => a.map((v, i) => (v + b[i]!) / 2);
+    expect(mid(t[0], t[1])[2]).toBeCloseTo(0.7, 6);
+    expect(Math.hypot(...t[1].map((v, i) => v - t[0][i]!))).toBeCloseTo(0.6, 6);
+    // Tilted forward about the left-right line: the top end moved along Y.
+    expect(Math.abs(t[1][1] - axis[1][1])).toBeGreaterThan(0.04);
+  });
+
+  it('the stop and pop-open values reach the beams, stock when unset', async () => {
+    const { beamPhysics, HINGE_STOP_DEFAULTS } = await import('../../src/shared/proxy/beamValues');
+    const base = { stiffness: 1e6, damping: 70, strength: 7e4 };
+    expect(beamPhysics('limit', 'panel_metal', 'bolted', 'p', base).limitSpring).toBe(HINGE_STOP_DEFAULTS.stopSpring);
+    expect(beamPhysics('limit', 'panel_metal', 'bolted', 'p', { ...base, stopSpring: 25_000, stopDamp: 900 })).toMatchObject({ limitSpring: 25_000, limitDamp: 900 });
+    expect(beamPhysics('popopen', 'panel_metal', 'bolted', 'p', { ...base, popForce: 3_000 }).beamSpring).toBe(3_000);
+  });
+});

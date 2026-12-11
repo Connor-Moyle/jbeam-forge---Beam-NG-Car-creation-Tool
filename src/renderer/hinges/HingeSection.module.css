@@ -34,3 +34,25 @@
   font-family: var(--font-mono);
   word-break: break-word;
 }
+
+.xyz,
+.turnRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.xyzLabel {
+  min-width: calc(var(--space-8) * 2);
+  color: var(--text-1);
+  font-size: var(--text-label);
+}
+
+.turn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-half);
+  color: var(--text-1);
+  font-size: var(--text-label);
+}

@@ -13,7 +13,8 @@ import { Slider } from '@renderer/ui/components/Slider';
 import { Toggle } from '@renderer/ui/components/Toggle';
 import { HINGE_DEFAULTS } from '@shared/hinges/schema';
 import type { Part } from '@shared/project/schema';
-import { HINGE_EDGES, hingeEdge } from '@shared/hinges/geometry';
+import { HINGE_EDGES, HINGE_PRESETS, hingeEdge, turnAxis } from '@shared/hinges/geometry';
+import { HINGE_STOP_DEFAULTS } from '@shared/proxy/beamValues';
 import { addHinge, hingeAll, hingeFromSelection, hingeProblem, removeHinge, reguessHinge, setHingeEdge, unhingedParts, updateHinge, useHingeUi } from './commands';
 import styles from './HingeSection.module.css';
 
@@ -86,43 +87,98 @@ export function HingeSection({ part }: { part: Part }) {
           <Select value={hinge.action} onChange={(action) => set({ action }, 'Change hinge action')} options={[...new Set([hinge.action, ...ACTIONS])].map((a) => ({ value: a, label: a }))} aria-label="Opened by" />
         </Field>
       </div>
-      <dl className={styles.points} data-testid="hinge-points">
-        <dt>Hinge line</dt>
-        <dd>
-          {fmtVec(hinge.axis[0])} → {fmtVec(hinge.axis[1])}
-        </dd>
-        <dt>Latch</dt>
-        <dd>{hinge.latch ? fmtVec(hinge.latch) : 'none (swings freely)'}</dd>
-        <dt>Handles</dt>
-        <dd>{hinge.handles.length ? hinge.handles.map((h) => `${h.inside ? 'inside' : 'outside'} ${fmtVec(h.pos)}`).join('; ') : 'none'}</dd>
-      </dl>
-      <p className={styles.note}>To move them, select nodes in edit mode (Tab), then:</p>
-      <div className={styles.actions}>
-        <Button size="sm" onClick={() => fromSelection('axis')} disabled={selected.length !== 2}>
-          Hinge line from 2 nodes
-        </Button>
-        <Button size="sm" onClick={() => fromSelection('latch')} disabled={selected.length !== 1}>
-          Latch here
-        </Button>
-        <Button size="sm" onClick={() => fromSelection('handle')} disabled={selected.length !== 1}>
-          Add handle here
-        </Button>
-        {hinge.latch && (
-          <Button size="sm" variant="ghost" onClick={() => set({ latch: null }, 'Remove latch')}>
-            No latch
+      <CollapsibleSection id="hinge-line" title="Hinge line" defaultOpen={false}>
+        <p className={styles.note}>The line the part turns about, from one hinge to the other (metres: X left, Y rear, Z up).</p>
+        {([0, 1] as const).map((end) => (
+          <div key={end} className={styles.xyz} data-testid={`hinge-end-${end}`}>
+            <span className={styles.xyzLabel}>{end === 0 ? 'First hinge' : 'Second hinge'}</span>
+            {(['X', 'Y', 'Z'] as const).map((axisName, k) => (
+              <NumberInput
+                key={axisName}
+                aria-label={`${end === 0 ? 'First' : 'Second'} hinge ${axisName}`}
+                value={hinge.axis[end][k]!}
+                onChange={(v) => {
+                  const axis = hinge.axis.map((p) => [...p]) as [[number, number, number], [number, number, number]];
+                  axis[end][k] = v;
+                  set({ axis }, 'Move hinge');
+                }}
+                step={0.005}
+                precision={3}
+                unit={axisName}
+              />
+            ))}
+          </div>
+        ))}
+        <div className={styles.turnRow}>
+          <span className={styles.xyzLabel}>Turn the line</span>
+          {(
+            [
+              ['Lean', [0, 0, 1], 'Turn it about the vertical: the hinge leans in or out of the car'],
+              ['Tilt', [1, 0, 0], 'Turn it about the left-right line: the hinge tilts forward or back'],
+              ['Twist', [0, 1, 0], 'Turn it about the front-back line'],
+            ] as const
+          ).map(([label, around, hint]) => (
+            <span key={label} className={styles.turn} title={hint}>
+              {label}
+              {[-5, -1, 1, 5].map((deg) => (
+                <Button key={deg} size="sm" variant="ghost" onClick={() => set({ axis: turnAxis(hinge.axis, around, deg) }, `Turn hinge line ${deg}°`)} data-testid={`hinge-turn-${label.toLowerCase()}-${deg}`}>
+                  {deg > 0 ? `+${deg}°` : `${deg}°`}
+                </Button>
+              ))}
+            </span>
+          ))}
+        </div>
+        <dl className={styles.points} data-testid="hinge-points">
+          <dt>Latch</dt>
+          <dd>{hinge.latch ? fmtVec(hinge.latch) : 'none (swings freely)'}</dd>
+          <dt>Handles</dt>
+          <dd>{hinge.handles.length ? hinge.handles.map((h) => `${h.inside ? 'inside' : 'outside'} ${fmtVec(h.pos)}`).join('; ') : 'none'}</dd>
+        </dl>
+        <p className={styles.note}>Or pick nodes in edit mode (Tab), then:</p>
+        <div className={styles.actions}>
+          <Button size="sm" onClick={() => fromSelection('axis')} disabled={selected.length !== 2}>
+            Hinge line from 2 nodes
           </Button>
-        )}
-        {hinge.handles.length > 0 && (
-          <Button size="sm" variant="ghost" onClick={() => set({ handles: [] }, 'Remove handles')}>
-            Clear handles
+          <Button size="sm" onClick={() => fromSelection('latch')} disabled={selected.length !== 1}>
+            Latch here
           </Button>
-        )}
-      </div>
+          <Button size="sm" onClick={() => fromSelection('handle')} disabled={selected.length !== 1}>
+            Add handle here
+          </Button>
+          {hinge.latch && (
+            <Button size="sm" variant="ghost" onClick={() => set({ latch: null }, 'Remove latch')}>
+              No latch
+            </Button>
+          )}
+          {hinge.handles.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => set({ handles: [] }, 'Remove handles')}>
+              Clear handles
+            </Button>
+          )}
+        </div>
+      </CollapsibleSection>
       <div className={styles.row}>
         <Toggle checked={hinge.autoLatch} onChange={(autoLatch) => set({ autoLatch })} label="Latches when shut" />
         <Toggle checked={hinge.popOpen} onChange={(popOpen) => set({ popOpen })} label="Pops open when unlatched" />
       </div>
+      {hinge.popOpen && (
+        <Field label="Pop-open force" hint={`How hard it springs open when unlatched. Stock ${HINGE_STOP_DEFAULTS.popForce.toLocaleString()}.`}>
+          <Slider value={hinge.popForce ?? HINGE_STOP_DEFAULTS.popForce} onChange={(popForce) => set({ popForce: Math.round(popForce) }, 'Change pop-open force')} min={0} max={150_000} step={1000} format={(v) => `${Math.round(v).toLocaleString()} N/m`} aria-label="Pop-open force" />
+        </Field>
+      )}
       <CollapsibleSection id="hinge-advanced" title="Strength" defaultOpen={false}>
+        <Field label="Start from" hint="Values from the game’s own cars: pick the closest, then fine-tune below.">
+          <Select
+            value={HINGE_PRESETS.find((p) => p.stiffness === hinge.stiffness && p.strength === hinge.strength && p.latchStrength === hinge.latchStrength)?.id ?? 'custom'}
+            onChange={(id) => {
+              const p = HINGE_PRESETS.find((x) => x.id === id);
+              if (p) set({ stiffness: p.stiffness, damping: p.damping, strength: p.strength, latchStrength: p.latchStrength, stopSpring: p.stopSpring, stopDamp: p.stopDamp, popForce: p.popForce }, `Hinge strength: ${p.label}`);
+            }}
+            options={[...HINGE_PRESETS.map((p) => ({ value: p.id, label: p.label })), { value: 'custom', label: 'Your own values' }]}
+            aria-label="Hinge preset"
+            data-testid="hinge-preset"
+          />
+        </Field>
         <div className={styles.row}>
           <Field label="Hinge spring" hint={`Stock ${HINGE_DEFAULTS.stiffness.toLocaleString()}`}>
             <NumberInput value={hinge.stiffness} onChange={(stiffness) => set({ stiffness })} min={1000} max={1e8} step={10000} precision={0} unit="N/m" />
@@ -137,6 +193,14 @@ export function HingeSection({ part }: { part: Part }) {
           </Field>
           <Field label="Latch holds" hint="A harder hit pops it">
             <NumberInput value={hinge.latchStrength} onChange={(latchStrength) => set({ latchStrength })} min={100} max={1e7} step={1000} precision={0} unit="N" />
+          </Field>
+        </div>
+        <div className={styles.row}>
+          <Field label="Stop stiffness" hint={`How hard it stops at full open. Stock ${HINGE_STOP_DEFAULTS.stopSpring.toLocaleString()}.`}>
+            <NumberInput value={hinge.stopSpring ?? HINGE_STOP_DEFAULTS.stopSpring} onChange={(stopSpring) => set({ stopSpring })} min={0} max={1e6} step={500} precision={0} unit="N/m" />
+          </Field>
+          <Field label="Stop damping" hint="Soaks up the swing at the stop: more is a softer, slower stop.">
+            <NumberInput value={hinge.stopDamp ?? HINGE_STOP_DEFAULTS.stopDamp} onChange={(stopDamp) => set({ stopDamp })} min={0} max={1e5} step={100} precision={0} />
           </Field>
         </div>
       </CollapsibleSection>

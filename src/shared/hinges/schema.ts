@@ -41,6 +41,11 @@ export const HingeSchema = z.object({
   autoLatch: z.boolean(),
   /** Nudge it open when unlatched. */
   popOpen: z.boolean(),
+  /** The stop at full open: spring (N/m) and damping (fork, v29; absent = stock 10,000 / 2,500). */
+  stopSpring: z.number().nonnegative().optional(),
+  stopDamp: z.number().nonnegative().optional(),
+  /** Pop-open spring (N/m; absent = stock 10,000). */
+  popForce: z.number().nonnegative().optional(),
 });
 
 export type Hinge = z.infer<typeof HingeSchema>;
