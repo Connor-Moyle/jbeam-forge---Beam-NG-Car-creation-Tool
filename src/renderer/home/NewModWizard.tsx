@@ -13,6 +13,7 @@ import { newProject } from '@renderer/project/actions';
 import { Checkbox } from '@renderer/ui/components/Checkbox';
 import { startImport } from '@renderer/import/importFlow';
 import { CarFront, CircleDot, Disc3, Gauge, PanelTop, type LucideIcon } from 'lucide-react';
+import { FEATURE_PRESETS, featurePresetOf } from '@shared/features';
 import styles from './NewModWizard.module.css';
 
 /** info.json "Type" values seen in official vehicles (docs/beamng-vehicle-layout.md). */
@@ -82,6 +83,10 @@ export function NewModWizard({ onClose }: { onClose: () => void }) {
   const [autoReimport, setAutoReimport] = useState<boolean | null>(null);
   const [ddsConvert, setDdsConvert] = useState<boolean | null>(null);
   const defaults = useSettingsStore((s) => s.settings);
+  // Just the jbeam: the app shows only the jbeam tools, and the export writes only the jbeam (Settings → Features).
+  const jbeamPreset = FEATURE_PRESETS.find((p) => p.id === 'jbeam')!;
+  const [jbeamOnly, setJbeamOnly] = useState<boolean | null>(null);
+  const jbeamOnlyNow = featurePresetOf(defaults?.hiddenFeatures ?? []) === 'jbeam';
   const [busy, setBusy] = useState(false);
 
   const effectiveSlug = slugTouched ? slug : slugify(name);
@@ -97,6 +102,8 @@ export function NewModWizard({ onClose }: { onClose: () => void }) {
     setBusy(true);
     const trimmedAuthor = author.trim();
     if (authorDraft !== null && trimmedAuthor !== savedAuthor) call('settings:update', { author: trimmedAuthor || null }).catch(() => undefined);
+    // Whole car after a jbeam-only mod: every tool back (a hand-picked set of features is left as it is).
+    if (kind === 'vehicle' && jbeamOnly !== null && jbeamOnly !== jbeamOnlyNow) call('settings:update', { hiddenFeatures: jbeamOnly ? [...jbeamPreset.hidden] : [] }).catch(() => undefined);
     void newProject({ name: name.trim(), slug: effectiveSlug, author: trimmedAuthor, description: description.trim(), brand: brand.trim(), type, modKind: kind, autoReimport: autoReimport ?? defaults?.autoReimport ?? true, ddsConvert: ddsConvert ?? defaults?.ddsConvert ?? false }).then((ok) => {
       setBusy(false);
       if (!ok) return;
@@ -173,6 +180,22 @@ export function NewModWizard({ onClose }: { onClose: () => void }) {
             <Input id={ids.author} value={author} onChange={(e) => setAuthorDraft(e.target.value)} placeholder="e.g. Fatkiwi" data-testid="newmod-author" />
           </Field>
         </FieldGroup>
+        {kind === 'vehicle' && (
+          <div className={styles.kinds} role="radiogroup" aria-label="How much of the car?">
+            {[
+              { value: false, label: 'The whole car', text: 'Parts, jbeam, materials, suspension, engine, sound and the rest: a car ready to drive.', testId: 'newmod-whole-car' },
+              { value: true, label: 'Just the jbeam', text: 'Your model in, the jbeam out: the jbeam tools only, and Export writes only the jbeam. Finish the model and materials in Blender.', testId: 'newmod-jbeam-only' },
+            ].map((x) => {
+              const on = (jbeamOnly ?? jbeamOnlyNow) === x.value;
+              return (
+                <button key={x.testId} type="button" role="radio" aria-checked={on} className={on ? styles.kindOn : styles.kind} onClick={() => setJbeamOnly(x.value)} data-testid={x.testId}>
+                  <span className={styles.kindLabel}>{x.label}</span>
+                  <span className={styles.kindText}>{x.text}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {kind !== 'engine' && kind !== 'panel' && <Checkbox checked={importNow} onChange={setImportNow} label={kind === 'vehicle' ? 'Import a 3D model right after creating' : `Import the ${kind === 'tyres' ? 'tyre' : 'wheel'}'s 3D model right after creating`} />}
         <Checkbox checked={autoReimport ?? defaults?.autoReimport ?? true} onChange={setAutoReimport} label="Reload the model when its file changes (fix it in Blender, save, and it updates here with your work kept)" data-testid="newmod-autoreimport" />
         <Checkbox checked={ddsConvert ?? defaults?.ddsConvert ?? false} onChange={setDdsConvert} label="Convert textures to DDS when exporting (the game’s own format: smaller and faster to load)" data-testid="newmod-dds" />

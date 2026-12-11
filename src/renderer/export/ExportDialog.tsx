@@ -14,6 +14,9 @@ import { Modal } from '@renderer/ui/components/Modal';
 import { ScrollArea } from '@renderer/ui/components/ScrollArea';
 import { refreshExport, runExport, runJbeamOnlyExport, runPublish, useExportUi } from './exportFlow';
 import { PublishForm } from './PublishForm';
+import { featurePresetOf } from '@shared/features';
+import { EMPTY_ARR } from '@shared/empty';
+import { useSettingsStore } from '@renderer/app/stores/settings';
 import styles from './ExportDialog.module.css';
 
 const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
@@ -29,6 +32,8 @@ export function ExportDialog() {
   const [copied, setCopied] = useState(false);
   const setOpen = useExportUi((s) => s.setOpen);
   const generating = useStructureUi((s) => s.busy);
+  // Just the jbeam (Settings → Features, or chosen when the mod was made): its export is the main button.
+  const jbeamMode = useSettingsStore((s) => featurePresetOf(s.settings?.hiddenFeatures ?? EMPTY_ARR) === 'jbeam');
   const [publishing, setPublishing] = useState(false);
   const listing = useRef<PublishListing | null>(null);
   const onListing = useCallback((l: PublishListing) => void (listing.current = l), []);
@@ -82,13 +87,13 @@ export function ExportDialog() {
             <Button icon={RefreshCw} variant="ghost" onClick={refreshExport} disabled={!!busy}>
               Re-check
             </Button>
-            <Button icon={FileCode} variant="ghost" title="Only the jbeam, configurations and info, for a model you finish in Blender: no model, materials or textures, and every object keeps the name it has in your model file" onClick={() => void runJbeamOnlyExport()} disabled={!prepared || errors.length > 0 || !!busy} data-testid="export-jbeam-only">
+            <Button icon={FileCode} variant={jbeamMode ? 'primary' : 'ghost'} title="Only the jbeam, configurations and info, for a model you finish in Blender: no model, materials or textures, and every object keeps the name it has in your model file" onClick={() => void runJbeamOnlyExport()} disabled={!prepared || errors.length > 0 || !!busy} data-testid="export-jbeam-only">
               JBeam only…
             </Button>
             <Button icon={Download} onClick={() => void runExport('zip')} disabled={!prepared || errors.length > 0 || !!busy} data-testid="export-zip">
               Save .zip…
             </Button>
-            <Button icon={PackageCheck} variant="primary" onClick={() => void runExport('install')} disabled={!prepared || errors.length > 0 || !!busy} data-testid="export-install">
+            <Button icon={PackageCheck} variant={jbeamMode ? 'default' : 'primary'} onClick={() => void runExport('install')} disabled={!prepared || errors.length > 0 || !!busy} data-testid="export-install">
               Install to BeamNG
             </Button>
           </>

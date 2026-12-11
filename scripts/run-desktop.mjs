@@ -4755,6 +4755,32 @@ const scenarios = [
       await page.evaluate(() => window.forge.invoke('settings:update', { hiddenFeatures: [] }));
       await page.waitForTimeout(500);
       assert((await page.locator('[data-testid^=workspace-]').count()) === tabsBefore, 'switching everything back on brings every workspace back');
+      // The same choice when a mod is made: New mod → Just the jbeam.
+      await hook(page, 'runCommand', 'close');
+      if (await page.getByTestId('unsaved-discard').isVisible({ timeout: 1500 }).catch(() => false)) await page.getByTestId('unsaved-discard').click();
+      await page.waitForSelector('[data-view=home][data-testid=app-ready]');
+      await page.getByTestId('home-new').click();
+      await page.getByTestId('newmod-name').fill('Jbeam Only Car');
+      await page.getByTestId('newmod-jbeam-only').click();
+      await shot(page, 'newmod-jbeam-only');
+      await hook(page, 'queueDialog', [null]);
+      await page.getByTestId('newmod-create').click();
+      await page.waitForSelector('[data-view=editor][data-testid=app-ready]');
+      await page.waitForTimeout(800);
+      const wizardTabs = await page.locator('[data-testid^=workspace-]').count();
+      assert(wizardTabs === 4, `Just the jbeam in the New mod window shows the four jbeam workspaces (${wizardTabs})`);
+      // And The whole car brings everything back.
+      await hook(page, 'runCommand', 'close');
+      if (await page.getByTestId('unsaved-discard').isVisible({ timeout: 1500 }).catch(() => false)) await page.getByTestId('unsaved-discard').click();
+      await page.waitForSelector('[data-view=home][data-testid=app-ready]');
+      await page.getByTestId('home-new').click();
+      await page.getByTestId('newmod-name').fill('Whole Car');
+      await page.getByTestId('newmod-whole-car').click();
+      await hook(page, 'queueDialog', [null]);
+      await page.getByTestId('newmod-create').click();
+      await page.waitForSelector('[data-view=editor][data-testid=app-ready]');
+      await page.waitForTimeout(800);
+      assert((await page.locator('[data-testid^=workspace-]').count()) === tabsBefore, 'The whole car brings every workspace back');
     },
   },
   {
