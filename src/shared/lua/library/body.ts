@@ -343,8 +343,8 @@ export const hydraulicKeys: ScriptTemplate = {
   actions: [
     { id: 'extend', label: 'Ram: extend', key: 'lctrl pageup', call: 'extend()', desc: 'Move the ram a step out' },
     { id: 'retract', label: 'Ram: retract', key: 'lctrl pagedown', call: 'retract()', desc: 'Move the ram a step in' },
-    { id: 'fullOut', label: 'Ram: all the way out', key: 'lctrl home', call: 'fullOut()', desc: 'Send the ram to its longest' },
-    { id: 'fullIn', label: 'Ram: all the way in', key: 'lctrl end', call: 'fullIn()', desc: 'Send the ram to its shortest' },
+    { id: 'full_out', label: 'Ram: all the way out', key: 'lctrl home', call: 'fullOut()', desc: 'Send the ram to its longest' },
+    { id: 'full_in', label: 'Ram: all the way in', key: 'lctrl end', call: 'fullIn()', desc: 'Send the ram to its shortest' },
   ],
   lua: `-- JBeam Forge: hydraulic ram on keys.
 local M = {}
@@ -394,5 +394,5 @@ M.fullOut = fullOut
 M.fullIn = fullIn
 return M
 `,
-  test: { seconds: 4, tracks: [], presses: [{ at: 0.5, action: 'extend' }, { at: 1, action: 'extend' }, { at: 2, action: 'fullIn' }, { at: 3, action: 'fullOut' }] },
+  test: { seconds: 4, tracks: [], presses: [{ at: 0.5, action: 'extend' }, { at: 1, action: 'extend' }, { at: 2, action: 'full_in' }, { at: 3, action: 'full_out' }] },
 };
