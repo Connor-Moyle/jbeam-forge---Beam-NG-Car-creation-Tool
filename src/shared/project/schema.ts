@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HydroSchema } from '../hydros/schema';
 import { VehicleScriptSchema } from '../lua/types';
 import { PropSchema } from '../props/props';
 import { CameraSchema } from '../cameras/cameras';
@@ -755,9 +756,10 @@ export const ProjectV28Schema = ProjectV27Schema.extend({
   formatVersion: z.literal(28),
 });
 
-/** v29: a part may be generated as BeamNG-style rows (proxy mode 'lattice'). */
+/** v29: a part may be generated as BeamNG-style rows (proxy mode 'lattice'); hydraulic rams (hydros). */
 export const ProjectV29Schema = ProjectV28Schema.extend({
   formatVersion: z.literal(29),
+  hydros: z.array(HydroSchema).optional(),
 });
 
 export const ProjectSchema = ProjectV29Schema;

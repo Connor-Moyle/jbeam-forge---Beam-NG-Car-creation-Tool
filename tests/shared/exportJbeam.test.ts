@@ -334,6 +334,18 @@ describe('jbeam export', () => {
     for (const m of mounts) expect(doc.nodes.find((n) => n.id === m)?.partId).toBe(body.id);
   });
 
+  it('writes hydraulic rams as the part’s hydros, with their input and motion', () => {
+    const { doc, meshes } = carProject();
+    const body = doc.nodes.filter((n) => n.partId === 'p_body');
+    const [a, b] = [body[0]!, body[body.length - 1]!];
+    doc.hydros = [{ id: 'h1', partId: 'p_body', label: 'Ram 1', id1: a.id, id2: b.id, input: 'jbf_hydro', inputFactor: -1, inRate: 0.2, outRate: 0.3, inLimit: 0.8, outLimit: 1.6, spring: 3_001_000, damp: 1_500, strength: 600_000 }];
+    const files = new Map(buildJbeamFiles(doc, tax, { meshNames: exportMeshNames(doc, meshes), author: 'x' }).map((f) => [f.part, parsePart(f.text)[1]]));
+    const rows = readTable(files.get('test_body')!.hydros!).records;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.values).toMatchObject({ 'id1:': a.id, 'id2:': b.id });
+    expect(rows[0]!.options).toMatchObject({ inputSource: 'jbf_hydro', inputFactor: -1, inRate: 0.2, outRate: 0.3, inLimit: 0.8, outLimit: 1.6, beamSpring: 3_001_000, beamStrength: 600_000 });
+  });
+
   it('binds flexbodies to slot node groups; riders bind to their parent; variants share the slot', () => {
     const { doc, meshes } = carProject();
     const names = exportMeshNames(doc, meshes);

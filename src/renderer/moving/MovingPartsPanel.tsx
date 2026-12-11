@@ -1,7 +1,11 @@
 import { MovePartSwitch } from './MovePartSwitch';
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
-import { DoorOpen, FileCode, Gauge, GraduationCap, MoveHorizontal, WandSparkles, X, type LucideIcon } from 'lucide-react';
+import { DoorOpen, FileCode, Gauge, GraduationCap, MoveHorizontal, Plus, WandSparkles, X, type LucideIcon } from 'lucide-react';
+import { useEditStore } from '@renderer/structure/editStore';
+import { useUiStore } from '@renderer/app/stores/ui';
+import { addHydro, removeHydro } from '@renderer/hydros/commands';
+import { HydroSection } from '@renderer/hydros/HydroSection';
 import { useProjectStore } from '@renderer/app/stores/project';
 import { allMeshes, useSceneStore } from '@renderer/app/stores/scene';
 import { useTaxonomy } from '@renderer/parts/taxonomy';
@@ -35,7 +39,7 @@ import { offerWorkspaceLesson, workspaceLesson } from '@renderer/help/lessons/wo
  * seats, roofs). Pick one on the left, set it up on the right.
  */
 
-type Pick = { kind: 'hinge'; partId: string } | { kind: 'prop'; meshKey: string } | { kind: 'script'; id: string } | null;
+type Pick = { kind: 'hinge'; partId: string } | { kind: 'prop'; meshKey: string } | { kind: 'hydro'; id: string } | { kind: 'script'; id: string } | null;
 
 export const useMovingUi = create<{ picked: Pick; pick: (p: Pick) => void }>()((set) => ({ picked: null, pick: (picked) => set({ picked }) }));
 
@@ -63,6 +67,7 @@ export function MovingPartsPanel() {
   const picked = useMovingUi((s) => s.picked);
   const tax = useTaxonomy();
   const pick = useMovingUi((s) => s.pick);
+  const editNodes = useEditStore((s) => s.nodes);
 
   const meshes = useMemo(() => (doc ? withMeshNames(doc, allMeshes(sources)) : []), [doc, sources]);
   useEffect(() => offerWorkspaceLesson('moving'), []);
@@ -168,6 +173,31 @@ export function MovingPartsPanel() {
           />
         </section>
 
+        <section data-testid="moving-hydros">
+          <header className={own.head}>
+            <span className={own.title}>Hydraulics</span>
+            <Button
+              size="sm"
+              icon={Plus}
+              onClick={() => {
+                const r = addHydro(editNodes);
+                if ('error' in r) useUiStore.getState().pushStatus(r.error, 'warning', 8000);
+                else pick({ kind: 'hydro', id: r.id });
+              }}
+              disabled={editNodes.length !== 2}
+              title={editNodes.length === 2 ? 'A ram between the two picked nodes' : 'Pick the two nodes the ram joins first (edit mode, Tab)'}
+              data-testid="moving-add-hydro"
+            >
+              Add ram
+            </Button>
+          </header>
+          {(doc.hydros ?? []).length ? (
+            <ul className={own.list}>{(doc.hydros ?? []).map((h) => row({ kind: 'hydro', id: h.id }, MoveHorizontal, h.label, `${h.id1} – ${h.id2} · follows ${h.input}`, undefined, { label: `Remove ${h.label}`, run: () => removeHydro(h.id) }))}</ul>
+          ) : (
+            <p className={own.note}>Rams that push and pull between two nodes: steering racks, tipper beds, loader arms, struts. Pick two nodes in edit mode (Tab), then Add ram.</p>
+          )}
+        </section>
+
         <section>
           <header className={own.head}>
             <span className={own.title}>Scripted movement</span>
@@ -214,13 +244,18 @@ export function MovingPartPanel() {
             <p className={styles.sub}>Set the hinge line, how far it opens and its latch; the ghost in the 3D view shows the swing. Handles are triggers: the Triggers workspace places more.</p>
             <HingeSection part={part} />
           </>
+        ) : picked?.kind === 'hydro' ? (
+          <>
+            <p className={styles.sub}>A ram the game moves between its shortest and longest, following one of its values. Exported as the part’s hydros.</p>
+            <HydroSection id={picked.id} />
+          </>
         ) : picked?.kind === 'prop' ? (
           <>
             <p className={styles.sub}>The mesh turns (or slides) with one of the game’s values. Drag Try it to see it move.</p>
             <PropSection meshKey={picked.meshKey} />
           </>
         ) : (
-          <EmptyState icon={MoveHorizontal} message="Pick something on the left: a door or hood to hinge, a needle or pedal to animate, or wipers and windows to set up." />
+          <EmptyState icon={MoveHorizontal} message="Pick something on the left: a door or hood to hinge, a needle or pedal to animate, a hydraulic ram, or wipers and windows to set up." />
         )}
       </div>
     </ScrollArea>

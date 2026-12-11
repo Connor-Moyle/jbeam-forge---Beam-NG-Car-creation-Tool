@@ -327,3 +327,72 @@ return M
 `,
   test: { seconds: 8, tracks: [{ name: 'lights', points: [[0, 0], [2, 0], [2.01, 1], [5, 1], [5.01, 0], [8, 0]] }], presses: [{ at: 6, action: 'wink' }] },
 };
+
+export const hydraulicKeys: ScriptTemplate = {
+  id: 'hydraulic_keys',
+  name: 'Hydraulic ram on keys',
+  category: 'Body',
+  description: 'Drive a hydraulic ram (Moving parts → Hydraulics) with keys: each press moves it a step out or in, and two more send it all the way. The ram itself sets how fast it moves and how far.',
+  needs: 'A hydraulic ram set to follow this script (the ram’s Input: Keys)',
+  name0: 'hydro',
+  params: [
+    { id: 'step', label: 'Each press moves it', kind: 'number', default: 0.25, min: 0.05, max: 1, step: 0.05, unit: 'of its travel', hint: 'One press of Extend or Retract' },
+    { id: 'start', label: 'Starts at', kind: 'number', default: 0, min: -1, max: 1, step: 0.05, hint: '−1 all the way in, 0 as built, 1 all the way out', advanced: true },
+  ],
+  outputs: [{ suffix: '', label: 'Ram position (−1 in … 1 out)', min: -1, max: 1 }],
+  actions: [
+    { id: 'extend', label: 'Ram: extend', key: 'lctrl pageup', call: 'extend()', desc: 'Move the ram a step out' },
+    { id: 'retract', label: 'Ram: retract', key: 'lctrl pagedown', call: 'retract()', desc: 'Move the ram a step in' },
+    { id: 'fullOut', label: 'Ram: all the way out', key: 'lctrl home', call: 'fullOut()', desc: 'Send the ram to its longest' },
+    { id: 'fullIn', label: 'Ram: all the way in', key: 'lctrl end', call: 'fullIn()', desc: 'Send the ram to its shortest' },
+  ],
+  lua: `-- JBeam Forge: hydraulic ram on keys.
+local M = {}
+M.type = "auxiliary"
+
+local out = "jbf_hydro"
+local step = 0.25
+local value = 0
+
+local savedData = {}
+
+local function init(jbeamData)
+  -- Reset may come without the jbeam data: keep the settings from the first init.
+  jbeamData = jbeamData or savedData
+  savedData = jbeamData
+  out = jbeamData.out or out
+  step = jbeamData.step or step
+  value = jbeamData.start or 0
+end
+
+local function updateGFX(dt)
+  electrics.values[out] = value
+end
+
+local function extend()
+  value = clamp(value + step, -1, 1)
+end
+
+local function retract()
+  value = clamp(value - step, -1, 1)
+end
+
+local function fullOut()
+  value = 1
+end
+
+local function fullIn()
+  value = -1
+end
+
+M.init = init
+M.reset = init
+M.updateGFX = updateGFX
+M.extend = extend
+M.retract = retract
+M.fullOut = fullOut
+M.fullIn = fullIn
+return M
+`,
+  test: { seconds: 4, tracks: [], presses: [{ at: 0.5, action: 'extend' }, { at: 1, action: 'extend' }, { at: 2, action: 'fullIn' }, { at: 3, action: 'fullOut' }] },
+};

@@ -28,6 +28,7 @@ import { seatIds, seatOccupantSlot, type Hand } from './occupants';
 import { applyChoices, type SetChoices, type SetOptions } from '../suspension/options';
 import { latchEvents, latchKindOf, resolveBlendTexts } from '../sound/blend';
 import { buildFeatureParts } from './features';
+import type { Hydro } from '../hydros/schema';
 import { applyPowertrainEdits } from '../powertrain/edits';
 import { engineRevRange, fitShiftingToEngine, type RevRange } from '../powertrain/shiftFit';
 import { heaviestPerNode, softenedValue, stabilise, type StabiliseBeam } from '../proxy/stability';
@@ -46,7 +47,7 @@ import { mainAdditions } from './drivable';
  * Node groups are per *slot*, so parts riding on a slot keep working whichever variant is installed.
  */
 
-type Doc = Pick<Project, 'meta' | 'parts' | 'assignments' | 'ignoredMeshes' | 'nodes' | 'beams' | 'tris' | 'proxy' | 'hinges'> & Partial<Pick<Project, 'axles' | 'sources' | 'powertrain' | 'variables' | 'features' | 'props' | 'cameras' | 'triggers'>>;
+type Doc = Pick<Project, 'meta' | 'parts' | 'assignments' | 'ignoredMeshes' | 'nodes' | 'beams' | 'tris' | 'proxy' | 'hinges'> & Partial<Pick<Project, 'axles' | 'sources' | 'powertrain' | 'variables' | 'features' | 'props' | 'cameras' | 'triggers' | 'hydros'>>;
 
 export interface TaxonomyLookup {
   entry(id: string): TaxonomyEntry | undefined;
@@ -918,6 +919,8 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     // A seat's triangles wrap its mesh's hull, where the occupant sits: they would push the body out.
     if (tris.length && !occupant) content.triangles = trianglesSection(tris, slotType, preset, aero && { ...aero, pos: posOf, downforce: partVars.downforce });
     if (hinge && nodes.length) Object.assign(content, hingeSections(doc, part, hinge, nodes));
+    const rams = (fullDoc.hydros ?? []).filter((h) => h.partId === part.id && nodePos.has(h.id1) && nodePos.has(h.id2));
+    if (rams.length) content.hydros = hydrosSection(rams);
     const clickable = (doc.triggers ?? []).filter((t) => t.partId === part.id);
     if (clickable.length && nodes.length >= 3) addTriggers(content, clickable, nodes);
     const scripted = opts.scripts?.get(part.id);
@@ -946,6 +949,29 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   const mainFile = files.find((f) => f.part === slug);
   if (mainFile) mainFile.text = serializeJbeam(main);
   return files;
+}
+
+/** Hydraulic rams: the game's hydros table, each row with its input and motion as inline options. */
+function hydrosSection(rams: readonly Hydro[]): WritableValue[] {
+  return [
+    ['id1:', 'id2:'],
+    ...rams.map((h) => [
+      h.id1,
+      h.id2,
+      {
+        inputSource: h.input,
+        inputFactor: num(h.inputFactor),
+        inRate: num(h.inRate),
+        outRate: num(h.outRate),
+        inLimit: num(h.inLimit),
+        outLimit: num(h.outLimit),
+        beamSpring: h.spring,
+        beamDamp: h.damp,
+        beamDeform: Math.round(h.strength * 0.5),
+        beamStrength: h.strength,
+      },
+    ]),
+  ];
 }
 
 /** Spring or damping set by hand on a beam (its row options): never eased. */
