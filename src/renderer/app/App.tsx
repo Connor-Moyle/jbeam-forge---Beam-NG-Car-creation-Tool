@@ -428,6 +428,8 @@ function Editor() {
   // A tyre, wheel, engine or panel mod opens on its builder; a vehicle never on a part mod's workspace.
   const modKind = useProjectStore((s) => s.doc?.meta.modKind);
   const { ready, preset: current, applyPreset: apply } = useShell();
+  // Settings → Features: switching off the open workspace moves you to the first one left.
+  const hiddenFeatures = useSettingsStore((s) => s.settings?.hiddenFeatures);
   // A project opened with another game version than its last export: say so.
   const openedPath = useProjectStore((s) => s.filePath);
   useEffect(() => {
@@ -441,7 +443,7 @@ function Editor() {
   const openedKey = useRef<string | null>(null);
   useEffect(() => {
     if (!ready) return;
-    const tabs = workspacesFor(modKind);
+    const tabs = workspacesFor(modKind, hiddenFeatures);
     // A part mod just opened starts on its builder, even if the workspace left open (Materials) is one of its tabs.
     const justOpened = openedKey.current !== projectKey;
     const partMod = !!modKind && modKind !== 'vehicle';
@@ -457,7 +459,7 @@ function Editor() {
       apply(tabs[0]!);
     }, 50);
     return () => clearTimeout(t);
-  }, [ready, projectKey, modKind, current, apply]);
+  }, [ready, projectKey, modKind, current, apply, hiddenFeatures]);
   return (
     <div className={styles.app} data-testid={ready ? 'app-ready' : 'app-loading'} data-view="editor">
       <Toolbar />

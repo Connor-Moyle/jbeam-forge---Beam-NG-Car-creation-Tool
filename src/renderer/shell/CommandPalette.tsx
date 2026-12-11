@@ -27,6 +27,8 @@ import { cx } from '@renderer/ui/cx';
 import { PANELS, type PanelId } from './panelRegistry';
 import { useShell } from './ShellContext';
 import { PRESET_LABELS } from './presets';
+import { useSettingsStore } from '@renderer/app/stores/settings';
+import { featureHidden, panelHidden, workspaceHidden } from '@shared/features';
 import { CHANNELS } from '@renderer/panels/viewport/channels';
 import styles from './CommandPalette.module.css';
 
@@ -54,11 +56,14 @@ function PaletteBody({ close }: { close: () => void }) {
   const [cursor, setCursor] = useState(0);
 
   const extensionList = useExtensions((s) => s.list);
+  const hiddenFeatures = useSettingsStore((st) => st.settings?.hiddenFeatures);
   const items = useMemo<Item[]>(() => {
     const doc = projectStore.getState().doc;
     const view = useUiStore.getState().view;
     const edit = useEditStore.getState();
     const hasParts = (doc?.parts.length ?? 0) > 0;
+    // Settings → Features: switched-off tools aren't offered.
+    const hidden = hiddenFeatures;
     const hasStructure = (doc?.nodes.length ?? 0) > 0;
     const actions: (Item | false)[] = [
       { id: 'save', label: 'Save project', group: 'Action', hint: 'Ctrl+S', run: () => void saveProject() },
@@ -68,7 +73,7 @@ function PaletteBody({ close }: { close: () => void }) {
       ...(hasParts ? ARCHETYPES.map((a): Item => ({ id: `generate-as-${a.id}`, label: `Generate structure as a ${a.label.toLowerCase()}: ${a.description.replace(/^A |^An /, '').toLowerCase()}`, group: 'Action', run: () => void generateAs(a.id) })) : []),
       hasParts && { id: 'hinge-all', label: 'Hinge every door, hood, trunk and tailgate', group: 'Action', run: () => void hingeAll() },
       hasStructure && { id: 'edit', label: edit.active ? 'Stop editing nodes & beams' : 'Edit nodes & beams', group: 'Action', hint: 'Tab', run: () => edit.setActive(!edit.active) },
-      hasStructure && {
+      hasStructure && !featureHidden(hidden, 'testing') && {
         id: 'test',
         label: 'Enter Test Mode',
         group: 'Action',
@@ -85,7 +90,7 @@ function PaletteBody({ close }: { close: () => void }) {
       { id: 'settings', label: 'Settings…', group: 'Action', hint: 'Ctrl+,', run: () => useDialogStore.getState().setSettingsOpen(true) },
       { id: 'downloads', label: 'Downloads: updates, textures and meshes…', group: 'Action', hint: 'Ctrl+Shift+D', run: () => useDialogStore.getState().setDownloads('app') },
       { id: 'downloads-textures', label: 'Download textures…', group: 'Action', run: () => useDialogStore.getState().setDownloads('textures') },
-      { id: 'configs-manager', label: 'Configurations manager…', group: 'Action', run: () => useDialogStore.getState().setConfigsOpen(true) },
+      !featureHidden(hidden, 'configs') && { id: 'configs-manager', label: 'Configurations manager…', group: 'Action', run: () => useDialogStore.getState().setConfigsOpen(true) },
       { id: 'downloads-meshes', label: 'Download meshes…', group: 'Action', run: () => useDialogStore.getState().setDownloads('meshes') },
       { id: 'downloads-scripts', label: 'Download vehicle scripts…', group: 'Action', run: () => useDialogStore.getState().setDownloads('scripts') },
       { id: 'mesh', label: view.mesh ? 'Hide mesh' : 'Show mesh', group: 'Action', run: () => useUiStore.getState().toggleView('mesh') },
@@ -101,13 +106,13 @@ function PaletteBody({ close }: { close: () => void }) {
       { id: 'readiness', label: 'Ready to share? (checklist)', group: 'Action', run: () => void openReadiness() },
     ];
     const panels: Item[] = (Object.keys(PANELS) as PanelId[])
-      .filter((id) => !('devOnly' in PANELS[id]) && id !== 'properties') // the column's tabs are listed one by one
+      .filter((id) => !('devOnly' in PANELS[id]) && id !== 'properties' && !panelHidden(hidden, id)) // the column's tabs are listed one by one
       .map((id) => ({ id: `panel:${id}`, label: `Show ${PANELS[id].title} panel`, group: 'Panel', run: () => shell.showPanel(id) }));
-    const layouts: Item[] = PRESET_IDS.map((p) => ({ id: `layout:${p}`, label: `${PRESET_LABELS[p]} workspace`, group: 'Layout', run: () => shell.applyPreset(p) }));
+    const layouts: Item[] = PRESET_IDS.filter((p) => !workspaceHidden(hidden, p)).map((p) => ({ id: `layout:${p}`, label: `${PRESET_LABELS[p]} workspace`, group: 'Layout', run: () => shell.applyPreset(p) }));
     const parts: Item[] = (doc?.parts ?? []).map((p) => ({ id: `part:${p.id}`, label: p.displayName, group: 'Part', hint: 'focus', run: () => focusPart(p.id) }));
     const extensions: Item[] = extensionList.flatMap((e) => (e.running ? e.commands.map((c) => ({ id: `ext:${e.id}:${c.id}`, label: c.label, group: 'Extension' as const, hint: e.name, run: () => runExtensionCommand(e.id, c.id) })) : []));
     return [...actions.filter((a): a is Item => !!a), ...extensions, ...parts, ...panels, ...layouts];
-  }, [shell, extensionList]);
+  }, [shell, extensionList, hiddenFeatures]);
 
   const results = useMemo(() => {
     if (!query.trim()) return items.filter((i) => i.group !== 'Part').slice(0, MAX_RESULTS);

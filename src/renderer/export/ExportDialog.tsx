@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { openGameLog } from './GameLogDialog';
 import { openReadiness } from './ReadinessDialog';
-import { ArrowLeft, ClipboardCopy, Download, FolderOpen, PackageCheck, RefreshCw, Store, Wand2, ScrollText } from 'lucide-react';
+import { ArrowLeft, ClipboardCopy, Download, FileCode, FolderOpen, PackageCheck, RefreshCw, Store, Wand2, ScrollText } from 'lucide-react';
 import type { PublishListing } from '@shared/ipc-contract';
 import { call } from '@renderer/diagnostics/ipc';
 import { generateParts, useStructureUi } from '@renderer/structure/generate';
@@ -12,7 +12,7 @@ import { Button } from '@renderer/ui/components/Button';
 import { Callout } from '@renderer/ui/components/Callout';
 import { Modal } from '@renderer/ui/components/Modal';
 import { ScrollArea } from '@renderer/ui/components/ScrollArea';
-import { refreshExport, runExport, runPublish, useExportUi } from './exportFlow';
+import { refreshExport, runExport, runJbeamOnlyExport, runPublish, useExportUi } from './exportFlow';
 import { PublishForm } from './PublishForm';
 import styles from './ExportDialog.module.css';
 
@@ -82,6 +82,9 @@ export function ExportDialog() {
             <Button icon={RefreshCw} variant="ghost" onClick={refreshExport} disabled={!!busy}>
               Re-check
             </Button>
+            <Button icon={FileCode} variant="ghost" title="Only the jbeam, configurations and info, for a model you finish in Blender: no model, materials or textures, and every object keeps the name it has in your model file" onClick={() => void runJbeamOnlyExport()} disabled={!prepared || errors.length > 0 || !!busy} data-testid="export-jbeam-only">
+              JBeam only…
+            </Button>
             <Button icon={Download} onClick={() => void runExport('zip')} disabled={!prepared || errors.length > 0 || !!busy} data-testid="export-zip">
               Save .zip…
             </Button>
@@ -114,10 +117,11 @@ export function ExportDialog() {
         )}
         {busy && <Callout tone="info">{busy}</Callout>}
         {result ? (
-          <div className={styles.result} data-testid="export-result">
+          <div className={`${styles.result} jf-flash-success`} data-testid="export-result">
             <Callout tone="success">
-              {result.mode === 'install' ? 'Installed as an unpacked mod' : result.mode === 'publish' ? 'Repository package written' : 'Saved'}: <span className={styles.path}>{result.path}</span> ({mb(result.bytes)})
+              {result.mode === 'install' ? 'Installed as an unpacked mod' : result.mode === 'publish' ? 'Repository package written' : result.mode === 'jbeam' ? 'JBeam saved' : 'Saved'}: <span className={styles.path}>{result.path}</span> ({mb(result.bytes)})
             </Callout>
+            {result.mode === 'jbeam' && <p className={styles.note}>Add your model as a .dae beside the jbeam, its objects named as README_jbeam_only.txt lists, with your materials file and textures.</p>}
             {!!result.clashes?.length && (
               <Callout tone="danger" data-testid="export-clashes">
                 Other mods in your mods folder also have a <code>vehicles/{prepared?.bundle.slug}</code> folder: {result.clashes.join(', ')}. The game mixes them all into one car, which can come apart when it spawns. Remove those (or move them out of the mods folder), then spawn the car again.

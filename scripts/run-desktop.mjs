@@ -16,6 +16,7 @@ import { createWriteStream, cpSync, existsSync, mkdirSync, mkdtempSync, readdirS
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import yazl from 'yazl';
+import { strFromU8, unzipSync } from 'fflate';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { SHOWCASE_CARS, VARIANT_KINDS, showcaseBuild } from './lib/showcase.mjs';
@@ -4690,6 +4691,70 @@ const scenarios = [
       const s = await page.evaluate(() => window.forge.invoke('settings:get'));
       assert(s.value.generateMode === 'decimate', `remembered (${s.value.generateMode})`);
       await page.evaluate(() => window.forge.invoke('settings:update', { generateMode: 'auto' }));
+    },
+  },
+  {
+    id: 'jbeam-only',
+    name: 'JBeam only: the Features preset hides everything but the jbeam tools, and the jbeam-only export writes the jbeam with the model file’s own object names and no model',
+    async run({ page }) {
+      await page.waitForSelector('[data-testid=app-ready]');
+      if (await page.locator('[data-view=editor]').count()) {
+        await hook(page, 'runCommand', 'close');
+        if (await page.getByTestId('unsaved-discard').isVisible({ timeout: 1500 }).catch(() => false)) await page.getByTestId('unsaved-discard').click();
+      }
+      await page.waitForSelector('[data-view=home][data-testid=app-ready]');
+      await page.getByTestId('home-tour').click();
+      await page.waitForSelector('[data-testid=tour-card]');
+      await page.getByRole('button', { name: 'Skip the tutorial' }).click();
+      for (let i = 0; i < 300 && !((await hook(page, 'sceneStats')).meshes > 40); i++) await page.waitForTimeout(100);
+      const tabsBefore = await page.locator('[data-testid^=workspace-]').count();
+      // Settings → Features → JBeam only.
+      await page.getByTestId('open-settings').click();
+      await page.getByTestId('settings-modal').waitFor();
+      await page.getByTestId('features-preset-jbeam').click();
+      await shot(page, 'features-settings');
+      await page.getByTestId('settings-save').click();
+      await page.getByTestId('settings-modal').waitFor({ state: 'detached' });
+      await page.waitForTimeout(600);
+      const tabs = await page.locator('[data-testid^=workspace-]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+      assert(JSON.stringify(tabs) === JSON.stringify(['workspace-modelling', 'workspace-jbeam', 'workspace-moving', 'workspace-testing']), `JBeam only shows Parts, JBeam, Moving parts and Testing (${tabs.join(', ')}; ${tabsBefore} before)`);
+      assert((await page.getByTestId('toolbar-ai').count()) === 0 && (await page.getByTestId('open-configs').count()) === 0, 'AI mode and Configurations are off the toolbar');
+      assert((await page.getByTestId('toggle-suspension').count()) === 0 && (await page.getByTestId('toggle-materials').count()) === 0, 'the Suspension and Materials tabs are off the Properties strip');
+      // A switched-off workspace's shortcut does nothing.
+      await page.locator('[data-testid=viewport]').hover();
+      await page.keyboard.press('Control+0');
+      await page.waitForTimeout(400);
+      assert((await hook(page, 'preset')) !== 'suspension', 'Ctrl+0 (Suspension) does nothing while it is off');
+      await shot(page, 'features-jbeam-only');
+      // Bring the model in, generate, export the jbeam alone.
+      await hook(page, 'applyPreset', 'modelling');
+      await page.getByTestId('scene-classify').click();
+      await page.getByTestId('classify-apply').click();
+      await page.getByTestId('toolbar-generate').click();
+      for (let i = 0; i < 1800 && !((await hook(page, 'projectDoc')).nodes.length > 50); i++) await page.waitForTimeout(100);
+      await page.waitForTimeout(1000);
+      await page.getByTestId('toolbar-export').click();
+      await page.getByTestId('export-dialog').waitFor();
+      const jb = page.getByTestId('export-jbeam-only');
+      for (let i = 0; i < 100 && (await jb.isDisabled()); i++) await page.waitForTimeout(100);
+      const zipPath = join(outDir, 'jbeam-only.zip');
+      await hook(page, 'queueDialog', [zipPath]);
+      await jb.click();
+      await page.getByTestId('export-result').waitFor({ timeout: 60_000 });
+      await shot(page, 'jbeam-only-saved');
+      const zip = unzipSync(readFileSync(zipPath));
+      const names = Object.keys(zip);
+      assert(names.some((n) => n.endsWith('.jbeam')) && !names.some((n) => /\.dae$|materials\.json$|\.(png|dds)$/i.test(n)), `jbeam files and no model, materials or textures (${names.join(', ')})`);
+      const readme = strFromU8(zip[names.find((n) => n.endsWith('README_jbeam_only.txt'))]);
+      // Flexbodies name the objects as the model file does (the practice car's own names), not slug_-prefixed.
+      const body = strFromU8(zip[names.find((n) => /_body\.jbeam$/.test(n))]);
+      assert(/\["body",/.test(body) && !/practice_car_body/.test(body.split('"flexbodies"')[1] ?? ''), `the body flexbody keeps its name from the model file ("body", not renamed): ${(body.split('"flexbodies"')[1] ?? '').slice(0, 200)}`);
+      assert(/^ {2}body$/m.test(readme), 'the readme lists the objects');
+      for (let i = 0; i < 3 && (await page.locator('[role=dialog]').count()); i++) await page.keyboard.press('Escape');
+      // Everything back on.
+      await page.evaluate(() => window.forge.invoke('settings:update', { hiddenFeatures: [] }));
+      await page.waitForTimeout(500);
+      assert((await page.locator('[data-testid^=workspace-]').count()) === tabsBefore, 'switching everything back on brings every workspace back');
     },
   },
   {

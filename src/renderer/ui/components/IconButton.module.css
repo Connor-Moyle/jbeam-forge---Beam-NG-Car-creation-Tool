@@ -13,7 +13,8 @@
   cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 
 .iconButton:hover:not(:disabled):not([aria-disabled='true']) {

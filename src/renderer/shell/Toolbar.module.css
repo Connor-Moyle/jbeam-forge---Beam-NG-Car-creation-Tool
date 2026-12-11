@@ -62,6 +62,11 @@
   font-size: var(--text-control);
   white-space: nowrap;
   cursor: pointer;
+  /* The underline and colour glide between tabs instead of jumping. */
+  transition:
+    color var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease),
+    border-bottom-color var(--dur-slow) var(--ease);
 }
 
 .workspace:hover {

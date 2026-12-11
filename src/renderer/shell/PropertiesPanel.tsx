@@ -1,4 +1,7 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { flash } from '@renderer/ui/flash';
+import { panelHidden } from '@shared/features';
+import { useSettingsStore } from '@renderer/app/stores/settings';
 import { useUiStore } from '@renderer/app/stores/ui';
 import { cx } from '@renderer/ui/cx';
 import { iconSize } from '@renderer/ui/tokens';
@@ -38,11 +41,27 @@ export function PropertiesPanel() {
   // A tab you've been to stays as you left it (its search, its open sections) when you look at another.
   const [visited, setVisited] = useState<readonly PropertyTab[]>([tab]);
   if (!visited.includes(tab)) setVisited([...visited, tab]);
+  // Settings → Features: tabs of switched-off features leave the strip (the open one goes back to the Inspector).
+  const hidden = useSettingsStore((s) => s.settings?.hiddenFeatures);
+  const tabs = PROPERTY_TABS.filter((id) => !panelHidden(hidden, id));
+  useEffect(() => {
+    if (panelHidden(hidden, tab)) setTab('inspector');
+  }, [hidden, tab, setTab]);
+  // Flash effects: the picked tool eases in.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const firstTab = useRef(true);
+  useEffect(() => {
+    if (firstTab.current) {
+      firstTab.current = false;
+      return;
+    }
+    flash(bodyRef.current, 'jf-enter');
+  }, [tab]);
 
   return (
     <div className={styles.properties} data-testid="properties" data-tab={tab}>
       <div className={styles.rail} role="tablist" aria-orientation="vertical" aria-label="Properties">
-        {PROPERTY_TABS.map((id) => {
+        {tabs.map((id) => {
           const TabIcon = PANELS[id].icon;
           return (
             <Fragment key={id}>
@@ -56,7 +75,7 @@ export function PropertiesPanel() {
           );
         })}
       </div>
-      <div className={styles.body} role="tabpanel" aria-label={PANELS[tab].title}>
+      <div ref={bodyRef} className={styles.body} role="tabpanel" aria-label={PANELS[tab].title}>
         <div className={styles.heading}>
           <Icon size={iconSize('size-icon-sm')} aria-hidden />
           {PANELS[tab].title}

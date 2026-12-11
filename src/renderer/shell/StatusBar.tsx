@@ -1,5 +1,6 @@
 import { useUiStore } from '@renderer/app/stores/ui';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { flash } from '@renderer/ui/flash';
 import { useSceneStore } from '@renderer/app/stores/scene';
 import { useProjectStore } from '@renderer/app/stores/project';
 import { EMPTY_ARR } from '@shared/empty';
@@ -20,6 +21,11 @@ const STATS = [
 
 export function StatusBar() {
   const status = useUiStore((s) => s.status);
+  // Flash effects: the bar glows when something finishes well (saved, generated, exported).
+  const barRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (status?.tone === 'success') flash(barRef.current, 'jf-flash-success');
+  }, [status?.id, status?.tone]);
   const { preset } = useShell();
   const triangles = useSceneStore((s) => {
     let n = 0;
@@ -38,7 +44,7 @@ export function StatusBar() {
   const labels: Partial<Record<(typeof STATS)[number]['id'], string>> = hasStructure ? {} : { tris: 'mesh tris' };
 
   return (
-    <footer className={styles.bar} data-testid="status-bar">
+    <footer ref={barRef} className={styles.bar} data-testid="status-bar">
       {STATS.map((s) => (
         <span key={s.id} className={styles.stat} data-stat={s.id}>
           <span className={styles.value}>{values[s.id] ?? '—'}</span> {labels[s.id] ?? s.label}

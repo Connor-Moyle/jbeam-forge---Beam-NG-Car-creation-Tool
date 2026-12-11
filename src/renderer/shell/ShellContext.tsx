@@ -14,6 +14,9 @@ import { useUiStore } from '@renderer/app/stores/ui';
 import { emitTestSignal } from '@renderer/app/testBus';
 import { useEditStore } from '@renderer/structure/editStore';
 import { keepSideSizes, type SizeKeeper } from './keepSizes';
+import { panelHidden, workspaceHidden } from '@shared/features';
+import { useSettingsStore } from '@renderer/app/stores/settings';
+import { flashSoon } from '@renderer/ui/flash';
 import { DEFAULT_PRESET, PRESET_LABELS, applyPreset as buildPreset, isPanelShown, showPanel as show, togglePanel as toggle } from './presets';
 import { PANELS, isPanelId, type PanelId } from './panelRegistry';
 
@@ -91,11 +94,14 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     (next: PresetId) => {
       const api = apiRef.current;
       if (!api) return;
+      // A workspace switched off in Settings → Features doesn't open (its shortcut or menu entry does nothing).
+      if (workspaceHidden(useSettingsStore.getState().settings?.hiddenFeatures, next)) return;
       // The JBeam workspace turns node editing on by itself: it doesn't follow you out.
       if (presetRef.current === 'jbeam' && next !== 'jbeam') useEditStore.getState().setActive(false);
       presetRef.current = next;
       setPreset(next);
       rebuild(() => buildPreset(api, next));
+      flashSoon('[data-testid=dock]', 'jf-enter');
       scheduleSave();
     },
     [scheduleSave],
@@ -107,9 +113,11 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   }, [applyPreset, pushStatus]);
 
   const togglePanel = useCallback((id: PanelId) => {
+    if (panelHidden(useSettingsStore.getState().settings?.hiddenFeatures, id)) return;
     if (apiRef.current) toggle(apiRef.current, id);
   }, []);
   const showPanel = useCallback((id: PanelId) => {
+    if (panelHidden(useSettingsStore.getState().settings?.hiddenFeatures, id)) return;
     if (apiRef.current) show(apiRef.current, id);
   }, []);
 

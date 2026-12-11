@@ -32,6 +32,7 @@ export function applyInterface(s: Settings): void {
   set('data-font', s.fontSize === 'normal' ? null : s.fontSize);
   set('data-corners', s.squareCorners ? 'square' : null);
   set('data-motion', s.animations ? null : 'off');
+  set('data-flash', s.flashEffects ? null : 'off');
   set('data-tooltips', s.showTooltips ? null : 'off');
   set('data-statusbar', s.showStatusBar ? null : 'off');
   const after = `${root.getAttribute('data-theme')}|${root.getAttribute('data-accent')}|${root.getAttribute('data-density')}|${root.getAttribute('data-font')}`;

@@ -59,6 +59,8 @@ exports[`settings > serializes deterministically (snapshot) 1`] = `
   "fontSize": "normal",
   "squareCorners": false,
   "animations": true,
+  "flashEffects": true,
+  "hiddenFeatures": [],
   "showTooltips": true,
   "tooltipDelay": 300,
   "showStatusBar": true,

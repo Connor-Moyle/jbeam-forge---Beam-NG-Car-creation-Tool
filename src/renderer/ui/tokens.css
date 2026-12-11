@@ -120,6 +120,10 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --delay-tooltip: 300ms;
   --scale-enter: 0.96;
+  /* Flash effects (Settings → Interface): how long a finish glow lasts, how far a tool slides in, a pressed button. */
+  --dur-flash: 900ms;
+  --flash-slide: 6px;
+  --scale-press: 0.96;
   --scale-hover: 1.15;
 
   /* Typography */
@@ -214,7 +218,9 @@
     --dur-fast: 0ms;
     --dur-base: 0ms;
     --dur-slow: 0ms;
+    --dur-flash: 0ms;
     --scale-enter: 1;
+    --scale-press: 1;
   }
 }
 
@@ -399,5 +405,14 @@
   --dur-fast: 0ms;
   --dur-base: 0ms;
   --dur-slow: 0ms;
+  --dur-flash: 0ms;
   --scale-enter: 1;
+  --scale-press: 1;
+}
+
+/* Flash effects off (Settings → Interface): the rest of the animations stay. */
+:root[data-flash='off'] {
+  --dur-flash: 0ms;
+  --flash-slide: 0px;
+  --scale-press: 1;
 }

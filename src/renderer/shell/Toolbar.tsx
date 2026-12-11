@@ -16,6 +16,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { useShell } from './ShellContext';
 import { PRESET_LABELS, workspacesFor } from './presets';
+import { featureHidden } from '@shared/features';
 import { backToDriving, checkInGame, isInGame, measureInGame, testInGame, toggleShowOnCar } from '@ingame/currentCar';
 import { useState } from 'react';
 import styles from './Toolbar.module.css';
@@ -53,6 +54,9 @@ export function Toolbar() {
   // Tyre, wheel, panel and engine mods export from their builder's settings, with or without parts.
   const canExport = hasParts || (!!modKind && modKind !== 'vehicle');
   const ingame = isInGame();
+  // Settings → Features: what the user switched off isn't shown.
+  const hidden = settings?.hiddenFeatures;
+  const showTesting = !featureHidden(hidden, 'testing') || testing;
   const [onCar, setOnCar] = useState(false);
 
   return (
@@ -74,6 +78,7 @@ export function Toolbar() {
         <div className={styles.group} role="group" aria-label="Build">
           <span className={styles.divider} aria-hidden />
           <GenerateMenu label={hasParts ? 'Generate structure for all parts' : 'Generate structure (assign meshes to parts first)'} disabled={!hasParts || generating} />
+          {showTesting && (
           <Button
             icon={testing ? Square : Play}
             className={styles.step}
@@ -88,7 +93,8 @@ export function Toolbar() {
           >
             {testing ? 'Stop test' : 'Test'}
           </Button>
-          <Tool word="AI mode" icon={Sparkles} label="AI mode: hand names, prices, weights, hinges, configurations and more to an AI you use" disabled={!hasParts} onClick={() => useAiMode.getState().setOpen(true)} data-testid="toolbar-ai" />
+          )}
+          {!featureHidden(hidden, 'ai') && <Tool word="AI mode" icon={Sparkles} label="AI mode: hand names, prices, weights, hinges, configurations and more to an AI you use" disabled={!hasParts} onClick={() => useAiMode.getState().setOpen(true)} data-testid="toolbar-ai" />}
         </div>
 
         <div className={styles.spacer} />
@@ -96,13 +102,15 @@ export function Toolbar() {
         <div className={styles.group} role="group" aria-label="Output panels">
           {devMode && <IconButton icon={LayoutGrid} label="Component kit (dev)" onClick={() => togglePanel('kit-gallery')} data-testid="toggle-kit" />}
           <Tool word="JBeam file" icon={FileCode} label="JBeam file: the jbeam the picked part exports" onClick={() => togglePanel('jbeam-preview')} data-testid="toggle-jbeam-preview" />
-          <Tool word="Results" icon={FlaskConical} label="Test results" onClick={() => togglePanel('test-results')} data-testid="toggle-test-results" />
+          {showTesting && <Tool word="Results" icon={FlaskConical} label="Test results" onClick={() => togglePanel('test-results')} data-testid="toggle-test-results" />}
         </div>
         <div className={styles.group} role="group" aria-label="Finish">
           <span className={styles.divider} aria-hidden />
-          <Button icon={ListTree} title="Configurations manager: the versions of the car players pick from" onClick={() => useDialogStore.getState().setConfigsOpen(true)} disabled={!hasParts} data-testid="open-configs">
-            Configurations
-          </Button>
+          {!featureHidden(hidden, 'configs') && (
+            <Button icon={ListTree} title="Configurations manager: the versions of the car players pick from" onClick={() => useDialogStore.getState().setConfigsOpen(true)} disabled={!hasParts} data-testid="open-configs">
+              Configurations
+            </Button>
+          )}
           {ingame && (
             <Button icon={Car} title="Show the structure on the car you're driving, in the game" aria-pressed={onCar} onClick={() => void toggleShowOnCar().then(setOnCar)} disabled={!hasStructure} data-testid="toolbar-show-on-car">
               On the car
@@ -136,7 +144,7 @@ export function Toolbar() {
         </div>
       </header>
       <nav className={styles.workspaces} aria-label="Workspaces" role="tablist" data-tour="workspaces">
-        {workspacesFor(modKind).map((id) => (
+        {workspacesFor(modKind, settings?.hiddenFeatures).map((id) => (
           <button key={id} type="button" role="tab" aria-selected={preset === id} className={preset === id ? styles.workspaceOn : styles.workspace} onClick={() => applyPreset(id)} data-testid={`workspace-${id}`}>
             {PRESET_LABELS[id]}
           </button>

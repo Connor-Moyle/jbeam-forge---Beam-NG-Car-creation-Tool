@@ -83,6 +83,36 @@ export const GUIDES: Guide[] = [
     actions: ['tutorial', 'newMod'],
   },
   {
+    id: 'jbeam-only',
+    group: 'Start here',
+    title: 'Just the jbeam (finish the car in Blender)',
+    summary: 'Use JBeam Forge as a standalone jbeam tool: your model in, the jbeam out, everything else in Blender.',
+    sections: [
+      {
+        text: 'If you only want the jbeam, JBeam Forge can be just that. Bring in your model, let it build the nodes and beams, fine-tune them, test them, and export the jbeam alone. Your model is never rewritten: the jbeam names every object exactly as your model file does, so your own export from Blender lines up with it.',
+      },
+      {
+        heading: 'Set it up',
+        steps: [
+          'Settings ({key:settings}) → Features → JBeam only. The app shows only Parts, JBeam, Moving parts and Testing (switch any tool back on there, one by one).',
+          'New mod ({key:new}), then Import your model ({key:import}). Several files can go into one mod: import each.',
+          'Sort the meshes into parts (the wand in the Scene panel), then Generate on the toolbar. The arrow beside Generate picks how (convex hull, follow the surface…) and how many nodes.',
+          'Fine-tune in the JBeam workspace ({key:layout3}): move nodes, change beams, add triangles. Hinge the doors in Moving parts, and try it in Test Mode.',
+        ],
+      },
+      {
+        heading: 'Export the jbeam',
+        steps: [
+          'Export → JBeam only… saves a zip with the jbeam files, the configurations and info.json, and README_jbeam_only.txt: no model, no materials, no textures.',
+          'Unzip it into your mod (vehicles/<your car>/). Export your model from Blender as a .dae into the same folder, keeping each object’s name as the readme lists it, and add your own materials file and textures.',
+          'Keep the model where it was when you generated (same scale, place and forward direction), or the nodes won’t line up with it.',
+        ],
+      },
+      { tip: 'Moves and edits you make to meshes inside JBeam Forge are not in your Blender file. Make model changes in Blender and re-import (or use the Blender add-on, which sends every export over by itself).' },
+    ],
+    actions: ['settings', 'newMod', 'import'],
+  },
+  {
     id: 'first-mod',
     group: 'Start here',
     title: 'Your first mod, step by step',

@@ -24,6 +24,7 @@ import { PublishSection } from './PublishSection';
 import { AiSettings } from './AiSettings';
 import { IngameVersion } from './IngameVersion';
 import { KeymapEditor } from './KeymapEditor';
+import { FeatureToggles } from './FeatureToggles';
 import { applyInterface, useSettingsStore } from '@renderer/app/stores/settings';
 import styles from './SettingsModal.module.css';
 
@@ -39,6 +40,7 @@ type Check =
 const SECTIONS = [
   { id: 'beamng', label: 'BeamNG.drive' },
   { id: 'general', label: 'General' },
+  { id: 'features', label: 'Features' },
   { id: 'interface', label: 'Interface & theme' },
   { id: 'display', label: 'Window & display' },
   { id: 'graphics', label: 'Viewport & graphics' },
@@ -320,6 +322,11 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
             </FieldGroup>
           </section>
 
+          <section data-section="features">
+            <FieldGroup title="Features">
+              <FeatureToggles hidden={d.hiddenFeatures} onChange={(hiddenFeatures) => set({ hiddenFeatures })} />
+            </FieldGroup>
+          </section>
           <section data-section="general">
             <FieldGroup title="General">
               <Field label="Author" hint="Written into every mod you export (also asked in the New Mod wizard).">
@@ -365,6 +372,7 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
               </Field>
               <Toggle checked={d.squareCorners} onChange={(squareCorners) => set({ squareCorners })} label="Square corners" />
               <Toggle checked={d.animations} onChange={(animations) => set({ animations })} label="Animations" />
+              <Toggle checked={d.flashEffects} onChange={(flashEffects) => set({ flashEffects })} label="Flash effects: a quick glow when something finishes (saved, generated, exported) and tools sliding in" disabled={!d.animations} />
               <Toggle checked={d.showTooltips} onChange={(showTooltips) => set({ showTooltips })} label="Show tooltips" />
               {d.showTooltips && (
                 <Field label="Tooltip delay">

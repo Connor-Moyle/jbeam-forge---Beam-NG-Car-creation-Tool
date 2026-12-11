@@ -363,3 +363,15 @@
   gap: var(--space-1);
   margin-top: var(--space-3);
 }
+
+.presetRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-label);
+}

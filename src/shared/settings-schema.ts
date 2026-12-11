@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { REPO_PATTERN } from './content/manifest';
+import { FEATURE_IDS } from './features';
 
 /** Window sizes offered in Settings ("remember" = the size it had when last closed). */
 /** Picture sizes for the vehicle selector (16:9). */
@@ -67,6 +68,10 @@ export const SettingsSchema = z.object({
   fontSize: z.enum(['small', 'normal', 'large']),
   squareCorners: z.boolean(),
   animations: z.boolean(),
+  /** Flash effects: a quick glow when something finishes (saved, generated, exported) and panels sliding in. */
+  flashEffects: z.boolean(),
+  /** Parts of the app switched off (Settings → Features): their workspaces, tabs and buttons are hidden. */
+  hiddenFeatures: z.array(z.enum(FEATURE_IDS)).max(FEATURE_IDS.length),
   showTooltips: z.boolean(),
   /** Hover time before a tooltip shows (ms). */
   tooltipDelay: z.number().int().min(0).max(2000),
@@ -276,6 +281,8 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: 'normal',
   squareCorners: false,
   animations: true,
+  flashEffects: true,
+  hiddenFeatures: [],
   showTooltips: true,
   tooltipDelay: 300,
   showStatusBar: true,

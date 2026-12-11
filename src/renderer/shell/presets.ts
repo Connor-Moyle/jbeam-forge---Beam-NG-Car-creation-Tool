@@ -4,6 +4,7 @@ import { numericToken } from '@renderer/ui/tokens';
 import { useUiStore } from '@renderer/app/stores/ui';
 import { useSettingsStore } from '@renderer/app/stores/settings';
 import { PANELS, type PanelId } from './panelRegistry';
+import { workspaceHidden } from '@shared/features';
 import { BOTTOM_PANELS, PROPERTY_TAB_WIDTH, isPropertyTab, type PropertyTab } from './propertyTabs';
 
 export const DEFAULT_PRESET: PresetId = 'modelling';
@@ -185,8 +186,15 @@ export const PRESETS: Record<PresetId, readonly PresetPlacement[]> = {
   ],
 };
 
-/** The workspace tabs a kind of mod has (a tyre mod has no nodes to edit). */
-export function workspacesFor(kind: 'vehicle' | 'engine' | 'tyres' | 'wheels' | 'panel' | undefined): readonly PresetId[] {
+/** The workspace tabs a kind of mod has (a tyre mod has no nodes to edit), less those switched off in Settings → Features. */
+export function workspacesFor(kind: 'vehicle' | 'engine' | 'tyres' | 'wheels' | 'panel' | undefined, hidden: readonly string[] | undefined = useSettingsStore.getState().settings?.hiddenFeatures): readonly PresetId[] {
+  const all = allWorkspacesFor(kind);
+  const shown = all.filter((id) => !workspaceHidden(hidden, id));
+  // A part mod's builder is its whole point: it stays even when its feature is off.
+  return shown.length ? shown : all.slice(0, 1);
+}
+
+function allWorkspacesFor(kind: 'vehicle' | 'engine' | 'tyres' | 'wheels' | 'panel' | undefined): readonly PresetId[] {
   switch (kind) {
     case 'engine':
       return ['engine', 'sound'];

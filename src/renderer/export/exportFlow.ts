@@ -72,7 +72,7 @@ interface ExportUiState {
   open: boolean;
   prepared: PreparedExport | null;
   busy: string | null;
-  result: { path: string; bytes: number; mode: 'install' | 'zip' | 'publish'; clashes?: string[] } | null;
+  result: { path: string; bytes: number; mode: 'install' | 'zip' | 'publish' | 'jbeam'; clashes?: string[] } | null;
   error: string | null;
   /** The short, copyable report for `error` (where it happened). */
   errorDetail: string | null;
@@ -107,7 +107,32 @@ function base64FromDataUrl(url: string): string {
 }
 
 /** Build everything (no side effects) and validate it. */
-export function prepareExport(): PreparedExport | null {
+/**
+ * JBeam only (a standalone jbeam tool): the jbeam, configurations and info, for a car whose model is
+ * finished elsewhere (Blender). No DAE, materials or textures are written, and the flexbodies name
+ * each mesh exactly as it is called in the model file, not as renamed here, so the modder's own DAE
+ * of the same objects lines up with the nodes.
+ */
+export interface ExportOptions {
+  jbeamOnly?: boolean;
+}
+
+/** Names as the model file has them: unique and jbeam-safe, otherwise untouched. */
+export function originalMeshNames(meshes: readonly { key: string; name: string }[], keep: (key: string) => boolean): Map<string, string> {
+  const taken = new Set<string>();
+  const out = new Map<string, string>();
+  for (const m of meshes) {
+    if (!keep(m.key)) continue;
+    const base = m.name.trim().replace(/["\\]/g, '_') || 'mesh';
+    let name = base;
+    for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base}_${i}`;
+    taken.add(name.toLowerCase());
+    out.set(m.key, name);
+  }
+  return out;
+}
+
+export function prepareExport(options: ExportOptions = {}): PreparedExport | null {
   const saved = projectStore.getState().doc;
   if (!saved) return null;
   const tax = currentTaxonomy();
@@ -127,10 +152,15 @@ export function prepareExport(): PreparedExport | null {
   const kind = doc.meta.modKind ?? 'vehicle';
   // A panel mod's guide (the stock panel, to line up against) is never exported.
   const guide = kind === 'panel' ? doc.panel?.guideSourceId : null;
-  const allMeshes = withMeshNames(doc, sources.filter((s) => s.sourceId !== guide).flatMap((s) => s.meshes));
+  const jbeamOnly = !!options.jbeamOnly && kind === 'vehicle';
+  const rawMeshes = sources.filter((s) => s.sourceId !== guide).flatMap((s) => s.meshes);
+  const allMeshes = jbeamOnly ? rawMeshes : withMeshNames(doc, rawMeshes);
   // A tyre, wheel or panel mod's meshes are its flexbodies: every mesh goes, parts or not.
   const wheelish = kind === 'tyres' || kind === 'wheels' || kind === 'panel';
-  const meshNames = exportMeshNames(wheelish ? { ...doc, assignments: { ...Object.fromEntries(allMeshes.map((m) => [m.key, 'mesh'])), ...doc.assignments } } : doc, allMeshes);
+  const ignoredKeys = new Set(doc.ignoredMeshes);
+  const meshNames = jbeamOnly
+    ? originalMeshNames(allMeshes, (k) => !!doc.assignments[k] && !ignoredKeys.has(k))
+    : exportMeshNames(wheelish ? { ...doc, assignments: { ...Object.fromEntries(allMeshes.map((m) => [m.key, 'mesh'])), ...doc.assignments } } : doc, allMeshes);
   const exported = allMeshes.filter((m) => meshNames.has(m.key));
 
   // Project materials first; a mesh without any (shouldn't happen after import) keeps its imported one.
@@ -240,7 +270,8 @@ export function prepareExport(): PreparedExport | null {
     materialJsonAll[damagedMaterialName(name)] = dmg;
   }
   const meshMaterials = new Map(daeMeshes.map((dm) => [dm.name, dm.materials]));
-  const jbeams = buildJbeamFiles(doc, tax, { meshNames, author, suspensions: useSetData.getState().data, wheelParts: useSetData.getState().wheelParts, meshTransforms: fittedMeshTransforms(), glowMap, meshMaterials, scripts: scripts.parts });
+  // Jbeam only: material names are the modder's own, so no glow maps or glass swaps point at ours.
+  const jbeams = buildJbeamFiles(doc, tax, { meshNames, author, suspensions: useSetData.getState().data, wheelParts: useSetData.getState().wheelParts, meshTransforms: fittedMeshTransforms(), glowMap: jbeamOnly ? {} : glowMap, meshMaterials: jbeamOnly ? new Map() : meshMaterials, scripts: scripts.parts });
   const root = `vehicles/${slug}`;
   // The default configuration, then every one made in the Configurations panel: a .pc, its info and a preview each.
   const configs = [null, ...doc.configs];
@@ -265,9 +296,9 @@ export function prepareExport(): PreparedExport | null {
     if (preview) configFiles.push({ path: `${root}/${file}.jpg`, base64: base64FromDataUrl(preview) });
   }
   const files: ExportBundle['files'] = [
-    { path: `${root}/${slug}.dae`, text: dae },
+    ...(jbeamOnly ? [{ path: `${root}/README_jbeam_only.txt`, text: jbeamOnlyReadme(doc.meta.name, slug, daeMeshes.map((m) => m.name)) }] : [{ path: `${root}/${slug}.dae`, text: dae }]),
     ...jbeams.map((j) => ({ path: `${root}/${j.file}`, text: j.text })),
-    { path: `${root}/main.materials.json`, text: `${JSON.stringify(materialJsonAll, null, 2)}\n` },
+    ...(jbeamOnly ? [] : [{ path: `${root}/main.materials.json`, text: `${JSON.stringify(materialJsonAll, null, 2)}\n` }]),
     { path: `${root}/info.json`, text: `${JSON.stringify(infoJson(doc, author, defaultPc), null, 2)}\n` },
     ...configFiles,
     ...scripts.files.map((f) => (f.base64 !== undefined ? { path: f.path, base64: f.base64 } : { path: f.path, text: f.text ?? '' })),
@@ -409,11 +440,33 @@ export function prepareExport(): PreparedExport | null {
       }
     }),
   );
+  if (jbeamOnly) {
+    // The model is the modder's: no textures, materials or game materials go with it.
+    return { bundle: { slug, projectName: doc.meta.name, files, copies: [] }, report, summary: { parts: doc.parts.length, meshes: exported.length, nodes: doc.nodes.length, beams: doc.beams.length, textures: 0, daeBytes: 0 } };
+  }
   return {
     bundle: { slug, projectName: doc.meta.name, files, copies: mats.copies, gameMaterials: [...new Set([...daeMeshes.flatMap((m) => m.materials), ...named])].filter((n) => !(n in materialJsonAll)) },
     report,
     summary: { parts: doc.parts.length, meshes: exported.length, nodes: doc.nodes.length, beams: doc.beams.length, textures: mats.copies.length, daeBytes: dae.length },
   };
+}
+
+/** What a jbeam-only export needs from the modder's own model, beside the jbeam. */
+export function jbeamOnlyReadme(name: string, slug: string, meshes: readonly string[]): string {
+  return [
+    `${name}: jbeam only, from JBeam Forge`,
+    '',
+    `These are the car's jbeam files, configurations and info, without the model. Finish the model in Blender (or anything else) and add it here:`,
+    '',
+    `1. Export your model as a Collada file (.dae) into this folder (vehicles/${slug}/).`,
+    '2. Keep each object named as below: the jbeam hangs each object on its part by that name.',
+    `3. Add your materials file (main.materials.json) and textures, with your own material names.`,
+    '4. Keep the model where it was when the structure was generated (same scale, place and forward direction), or the nodes will not line up.',
+    '',
+    `The ${meshes.length} objects the jbeam names:`,
+    ...meshes.map((m) => `  ${m}`),
+    '',
+  ].join('\n');
 }
 
 /**
@@ -579,6 +632,31 @@ export async function finalBundle(prepared: PreparedExport['bundle'], progress: 
   return { ...bundle, files: fixed, copies };
 }
 
+
+/** Save the jbeam only (no model, materials or textures) as a zip, for a model finished elsewhere. */
+export async function runJbeamOnlyExport(): Promise<void> {
+  const ui = useExportUi.getState();
+  const prepared = prepareExport({ jbeamOnly: true });
+  if (!prepared) return;
+  if (prepared.report.errors.length) {
+    ui.set({ prepared, error: 'Fix what the list says first: the jbeam-only export runs the same checks.' });
+    return;
+  }
+  ui.set({ busy: 'Writing the jbeam…', error: null, errorDetail: null });
+  try {
+    const bundle = await finalBundle(prepared.bundle, (busy) => ui.set({ busy }));
+    const r = await call('export:zip', bundle);
+    if (r) {
+      ui.set({ result: { ...r, mode: 'jbeam' } });
+      logger.info(`export jbeam only: ${r.path}`);
+      if (useSettingsStore.getState().settings?.openFolderAfterExport) void call('export:reveal').catch(() => undefined);
+    }
+  } catch (err) {
+    fail('Export: jbeam only', err);
+  } finally {
+    useExportUi.getState().set({ busy: null });
+  }
+}
 
 export async function runExport(mode: 'install' | 'zip'): Promise<void> {
   const ui = useExportUi.getState();
