@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEATURES, FEATURE_IDS, FEATURE_PRESETS, featureHidden, featurePresetOf, panelHidden, workspaceHidden } from '@shared/features';
+import { FEATURES, FEATURE_IDS, FEATURE_PRESETS, featureHidden, featurePresetOf, panelHidden, workspaceHidden } from '@shared/appFeatures';
 import { PresetIdSchema } from '@shared/layout-schema';
 import { PROPERTY_TABS } from '@renderer/shell/propertyTabs';
 

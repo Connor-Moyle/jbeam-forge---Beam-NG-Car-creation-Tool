@@ -4748,7 +4748,8 @@ const scenarios = [
       const readme = strFromU8(zip[names.find((n) => n.endsWith('README_jbeam_only.txt'))]);
       // Flexbodies name the objects as the model file does (the practice car's own names), not slug_-prefixed.
       const body = strFromU8(zip[names.find((n) => /_body\.jbeam$/.test(n))]);
-      assert(/\["body",/.test(body) && !/practice_car_body/.test(body.split('"flexbodies"')[1] ?? ''), `the body flexbody keeps its name from the model file ("body", not renamed): ${(body.split('"flexbodies"')[1] ?? '').slice(0, 200)}`);
+      const flex = (body.split('"flexbodies"')[1] ?? '').split('"nodes"')[0];
+      assert(/\["body",\s*\[/.test(flex) && !/\["practice_car_body_shell"|\["body_shell"/.test(flex), `the body flexbody keeps its name from the model file ("body", not renamed): ${flex.slice(0, 200)}`);
       assert(/^ {2}body$/m.test(readme), 'the readme lists the objects');
       for (let i = 0; i < 3 && (await page.locator('[role=dialog]').count()); i++) await page.keyboard.press('Escape');
       // Everything back on.

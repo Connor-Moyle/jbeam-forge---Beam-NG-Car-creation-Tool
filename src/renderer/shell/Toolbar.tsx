@@ -16,7 +16,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { useShell } from './ShellContext';
 import { PRESET_LABELS, workspacesFor } from './presets';
-import { featureHidden } from '@shared/features';
+import { featureHidden } from '@shared/appFeatures';
 import { backToDriving, checkInGame, isInGame, measureInGame, testInGame, toggleShowOnCar } from '@ingame/currentCar';
 import { useState } from 'react';
 import styles from './Toolbar.module.css';

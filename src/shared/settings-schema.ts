@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { REPO_PATTERN } from './content/manifest';
-import { FEATURE_IDS } from './features';
+import { FEATURE_IDS } from './appFeatures';
 
 /** Window sizes offered in Settings ("remember" = the size it had when last closed). */
 /** Picture sizes for the vehicle selector (16:9). */

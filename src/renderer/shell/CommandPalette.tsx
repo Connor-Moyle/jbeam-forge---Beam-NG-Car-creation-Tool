@@ -28,7 +28,7 @@ import { PANELS, type PanelId } from './panelRegistry';
 import { useShell } from './ShellContext';
 import { PRESET_LABELS } from './presets';
 import { useSettingsStore } from '@renderer/app/stores/settings';
-import { featureHidden, panelHidden, workspaceHidden } from '@shared/features';
+import { featureHidden, panelHidden, workspaceHidden } from '@shared/appFeatures';
 import { CHANNELS } from '@renderer/panels/viewport/channels';
 import styles from './CommandPalette.module.css';
 

@@ -4,7 +4,7 @@ import { numericToken } from '@renderer/ui/tokens';
 import { useUiStore } from '@renderer/app/stores/ui';
 import { useSettingsStore } from '@renderer/app/stores/settings';
 import { PANELS, type PanelId } from './panelRegistry';
-import { workspaceHidden } from '@shared/features';
+import { workspaceHidden } from '@shared/appFeatures';
 import { BOTTOM_PANELS, PROPERTY_TAB_WIDTH, isPropertyTab, type PropertyTab } from './propertyTabs';
 
 export const DEFAULT_PRESET: PresetId = 'modelling';

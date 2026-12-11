@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { flash } from '@renderer/ui/flash';
-import { panelHidden } from '@shared/features';
+import { panelHidden } from '@shared/appFeatures';
 import { useSettingsStore } from '@renderer/app/stores/settings';
 import { useUiStore } from '@renderer/app/stores/ui';
 import { cx } from '@renderer/ui/cx';

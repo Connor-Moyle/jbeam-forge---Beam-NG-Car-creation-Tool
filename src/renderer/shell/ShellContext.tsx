@@ -14,7 +14,7 @@ import { useUiStore } from '@renderer/app/stores/ui';
 import { emitTestSignal } from '@renderer/app/testBus';
 import { useEditStore } from '@renderer/structure/editStore';
 import { keepSideSizes, type SizeKeeper } from './keepSizes';
-import { panelHidden, workspaceHidden } from '@shared/features';
+import { panelHidden, workspaceHidden } from '@shared/appFeatures';
 import { useSettingsStore } from '@renderer/app/stores/settings';
 import { flashSoon } from '@renderer/ui/flash';
 import { DEFAULT_PRESET, PRESET_LABELS, applyPreset as buildPreset, isPanelShown, showPanel as show, togglePanel as toggle } from './presets';

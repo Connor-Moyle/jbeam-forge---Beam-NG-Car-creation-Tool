@@ -14,7 +14,7 @@ import { Modal } from '@renderer/ui/components/Modal';
 import { ScrollArea } from '@renderer/ui/components/ScrollArea';
 import { refreshExport, runExport, runJbeamOnlyExport, runPublish, useExportUi } from './exportFlow';
 import { PublishForm } from './PublishForm';
-import { featurePresetOf } from '@shared/features';
+import { featurePresetOf } from '@shared/appFeatures';
 import { EMPTY_ARR } from '@shared/empty';
 import { useSettingsStore } from '@renderer/app/stores/settings';
 import styles from './ExportDialog.module.css';

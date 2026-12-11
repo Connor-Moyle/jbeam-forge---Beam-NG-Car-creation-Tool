@@ -1,4 +1,4 @@
-import { FEATURES, FEATURE_PRESETS, featurePresetOf, type FeatureId } from '@shared/features';
+import { FEATURES, FEATURE_PRESETS, featurePresetOf, type FeatureId } from '@shared/appFeatures';
 import { Button } from '@renderer/ui/components/Button';
 import { Field } from '@renderer/ui/components/Field';
 import { Toggle } from '@renderer/ui/components/Toggle';

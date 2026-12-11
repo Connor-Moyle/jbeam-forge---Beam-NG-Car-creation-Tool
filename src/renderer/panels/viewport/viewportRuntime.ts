@@ -218,6 +218,7 @@ export class ViewportRuntime {
   private readonly owned: Object3D[] = [];
   private readonly loop: GuardedLoop;
   private readonly resizeObserver: ResizeObserver;
+  private readonly sizeScratch = new Vector2();
   private readonly disposers: (() => void)[] = [];
   private readonly raycaster = new Raycaster();
   private readonly pointer = new Vector2();
@@ -428,6 +429,9 @@ export class ViewportRuntime {
       if (!entry) return;
       const { width, height } = entry.contentRect;
       if (width < 1 || height < 1) return;
+      // A fraction of a pixel isn't a new size: reallocating the drawing buffer is the slow part of a resize.
+      const now = this.renderer.getSize(this.sizeScratch);
+      if (Math.round(now.x) === Math.round(width) && Math.round(now.y) === Math.round(height)) return;
       this.renderer.setSize(width, height, false);
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
