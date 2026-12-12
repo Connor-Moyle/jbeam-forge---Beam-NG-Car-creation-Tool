@@ -375,3 +375,30 @@
   color: var(--text-2);
   font-size: var(--text-label);
 }
+
+/* The list scrolls when it's taller than the window: its entries keep their height. */
+.nav > * {
+  flex-shrink: 0;
+}
+
+/* Search stays at the top of the list while it scrolls. */
+.navSearch {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* A heading over a run of sections in the list. */
+.navGroup {
+  margin-top: var(--space-2);
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.navGroup:first-of-type {
+  margin-top: var(--space-1);
+}

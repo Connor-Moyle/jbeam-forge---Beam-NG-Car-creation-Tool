@@ -4740,6 +4740,31 @@ const scenarios = [
     },
   },
   {
+    id: 'settings-layout',
+    name: 'Settings: the section list in groups, in the same order as the page, and the list follows scrolling',
+    async run({ page }) {
+      await page.waitForSelector('[data-testid=app-ready]');
+      if (await page.locator('[data-view=editor]').count()) {
+        await hook(page, 'runCommand', 'close');
+        if (await page.getByTestId('unsaved-discard').isVisible({ timeout: 1500 }).catch(() => false)) await page.getByTestId('unsaved-discard').click();
+      }
+      await page.getByTestId('home-settings').click();
+      await page.getByTestId('settings-modal').waitFor();
+      const nav = await page.locator('nav[aria-label="Settings sections"] button').allTextContents();
+      const body = await page.locator('[data-testid=settings-modal] [data-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-section')));
+      assert(nav.length === body.length && nav.length >= 18, `as many list entries as sections (${nav.length} / ${body.length})`);
+      const groups = await page.locator('nav[aria-label="Settings sections"] span').allTextContents();
+      assert(groups.length >= 5, `the list has group headings (${groups})`);
+      await shot(page, 'settings-layout');
+      await page.locator('nav[aria-label="Settings sections"] button', { hasText: 'Downloads' }).click();
+      await page.waitForTimeout(900);
+      const on = await page.locator('nav[aria-label="Settings sections"] button[aria-current=true]').textContent();
+      assert(on === 'Downloads', `jumping to Downloads marks it in the list (${on})`);
+      await shot(page, 'settings-downloads');
+      await page.keyboard.press('Escape');
+    },
+  },
+  {
     id: 'jbeam-only',
     name: 'JBeam only: the Features preset hides everything but the jbeam tools, and the jbeam-only export writes the jbeam with the model file’s own object names and no model',
     async run({ page }) {

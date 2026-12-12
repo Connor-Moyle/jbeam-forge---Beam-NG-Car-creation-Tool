@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { FileText, FolderOpen, RotateCcw, ScanSearch } from 'lucide-react';
 import { REPO_PATTERN } from '@shared/content/manifest';
 import { DEFAULT_SETTINGS, PREVIEW_SIZES, WINDOW_SIZES, type WindowSize } from '@shared/settings-schema';
@@ -37,27 +37,28 @@ type Check =
   | { state: 'done'; forDir: string; result: InstallValidation }
   | { state: 'error'; forDir: string; message: string };
 
+/** The sections in reading order, under a few headings: what you set first, then how it looks, how you work, what it writes, and the rest. */
 const SECTIONS = [
-  { id: 'beamng', label: 'BeamNG.drive' },
-  { id: 'general', label: 'General' },
-  { id: 'features', label: 'Features' },
-  { id: 'interface', label: 'Interface & theme' },
-  { id: 'display', label: 'Window & display' },
-  { id: 'graphics', label: 'Viewport & graphics' },
-  { id: 'navigation', label: 'Navigation' },
-  { id: 'editing', label: 'Editing' },
-  { id: 'keymap', label: 'Keymap' },
-  { id: 'jbeam', label: 'JBeam' },
-  { id: 'files', label: 'Files & backups' },
-  { id: 'units', label: 'Units' },
-  { id: 'export', label: 'Export' },
-  { id: 'downloads', label: 'Downloads' },
-  { id: 'ai', label: 'AI mode' },
-  { id: 'scripts', label: 'Scripts' },
-  { id: 'extensions', label: 'Extensions' },
-  { id: 'library', label: 'Library folders' },
-  { id: 'naming', label: 'Naming' },
-  { id: 'diagnostics', label: 'Diagnostics' },
+  { id: 'beamng', label: 'BeamNG.drive', group: 'Start' },
+  { id: 'general', label: 'General', group: 'Start' },
+  { id: 'features', label: 'Features', group: 'Start' },
+  { id: 'interface', label: 'Interface & theme', group: 'Look & feel' },
+  { id: 'display', label: 'Window & display', group: 'Look & feel' },
+  { id: 'graphics', label: 'Viewport & graphics', group: 'Look & feel' },
+  { id: 'units', label: 'Units', group: 'Look & feel' },
+  { id: 'navigation', label: 'Navigation', group: 'Working' },
+  { id: 'editing', label: 'Editing', group: 'Working' },
+  { id: 'keymap', label: 'Keymap', group: 'Working' },
+  { id: 'jbeam', label: 'JBeam', group: 'JBeam & names' },
+  { id: 'naming', label: 'Naming', group: 'JBeam & names' },
+  { id: 'files', label: 'Files & backups', group: 'Files & output' },
+  { id: 'export', label: 'Export', group: 'Files & output' },
+  { id: 'downloads', label: 'Downloads', group: 'Files & output' },
+  { id: 'library', label: 'Library folders', group: 'Files & output' },
+  { id: 'ai', label: 'AI mode', group: 'Advanced' },
+  { id: 'scripts', label: 'Scripts', group: 'Advanced' },
+  { id: 'extensions', label: 'Extensions', group: 'Advanced' },
+  { id: 'diagnostics', label: 'Diagnostics', group: 'Advanced' },
 ] as const;
 
 const WINDOW_LABELS: Record<WindowSize, string> = {
@@ -231,14 +232,19 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
     setNotice(null);
   };
 
+  // While a picked section scrolls into view the list keeps it marked (the sections it passes, or a
+  // short last section that can't reach the top, would otherwise take the mark).
+  const jumping = useRef<number | null>(null);
   const jump = (id: string) => {
     setSection(id);
+    if (jumping.current !== null) clearTimeout(jumping.current);
+    jumping.current = window.setTimeout(() => (jumping.current = null), 1200);
     bodyRef.current?.querySelector(`[data-section="${id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   // The section list follows scrolling.
   const onScroll = () => {
     const body = bodyRef.current;
-    if (!body) return;
+    if (!body || jumping.current !== null) return;
     const top = body.getBoundingClientRect().top;
     let current: string = SECTIONS[0].id;
     for (const el of body.querySelectorAll<HTMLElement>('[data-section]')) if (el.getBoundingClientRect().top - top < 80) current = el.dataset.section!;
@@ -284,11 +290,14 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
     >
       <div className={styles.layout} data-testid="settings-modal">
         <nav className={styles.nav} aria-label="Settings sections">
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search settings" aria-label="Search settings" data-testid="settings-search" />
-          {SECTIONS.map((sec) => (
-            <button key={sec.id} type="button" className={section === sec.id ? `${styles.navItem} ${styles.navOn}` : styles.navItem} onClick={() => jump(sec.id)} aria-current={section === sec.id ? 'true' : undefined}>
-              {sec.label}
-            </button>
+          <Input className={styles.navSearch} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search settings" aria-label="Search settings" data-testid="settings-search" />
+          {SECTIONS.map((sec, i) => (
+            <Fragment key={sec.id}>
+              {sec.group !== SECTIONS[i - 1]?.group && <span className={styles.navGroup}>{sec.group}</span>}
+              <button type="button" className={section === sec.id ? `${styles.navItem} ${styles.navOn}` : styles.navItem} onClick={() => jump(sec.id)} aria-current={section === sec.id ? 'true' : undefined}>
+                {sec.label}
+              </button>
+            </Fragment>
           ))}
         </nav>
         <div className={styles.sections} ref={bodyRef} onScroll={onScroll}>
@@ -322,11 +331,6 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
             </FieldGroup>
           </section>
 
-          <section data-section="features">
-            <FieldGroup title="Features">
-              <FeatureToggles hidden={d.hiddenFeatures} onChange={(hiddenFeatures) => set({ hiddenFeatures })} />
-            </FieldGroup>
-          </section>
           <section data-section="general">
             <FieldGroup title="General">
               <Field label="Author" hint="Written into every mod you export (also asked in the New Mod wizard).">
@@ -339,6 +343,12 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
               <Button size="sm" disabled={!d.lessonsSeen.length} onClick={() => set({ lessonsSeen: [] })} data-testid="settings-reset-lessons">
                 Offer every tutorial again ({d.lessonsSeen.length} seen)
               </Button>
+            </FieldGroup>
+          </section>
+
+          <section data-section="features">
+            <FieldGroup title="Features">
+              <FeatureToggles hidden={d.hiddenFeatures} onChange={(hiddenFeatures) => set({ hiddenFeatures })} />
             </FieldGroup>
           </section>
 
@@ -440,6 +450,21 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
             </FieldGroup>
           </section>
 
+          <section data-section="units">
+            <FieldGroup title="Units">
+              <Field label="Speed">
+                <Select value={d.speedUnit} onChange={(speedUnit) => set({ speedUnit })} options={[{ value: 'kmh', label: 'km/h' }, { value: 'mph', label: 'mph' }]} aria-label="Speed unit" />
+              </Field>
+              <Field label="Power">
+                <Select value={d.powerUnit} onChange={(powerUnit) => set({ powerUnit })} options={[{ value: 'hp', label: 'hp (mechanical)' }, { value: 'kw', label: 'kW' }, { value: 'ps', label: 'PS (metric hp)' }]} aria-label="Power unit" />
+              </Field>
+              <Field label="Torque">
+                <Select value={d.torqueUnit} onChange={(torqueUnit) => set({ torqueUnit })} options={[{ value: 'nm', label: 'Nm' }, { value: 'lbft', label: 'lb·ft' }]} aria-label="Torque unit" />
+              </Field>
+              <p className={styles.help}>Used by the engine and gearbox builders and the engine list. The game&rsquo;s own files always stay metric.</p>
+            </FieldGroup>
+          </section>
+
           <section data-section="navigation">
             <FieldGroup title="Navigation">
               <Field label="Orbit speed">
@@ -519,6 +544,15 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
             </FieldGroup>
           </section>
 
+          <section data-section="naming">
+            <FieldGroup title="Naming">
+              <Toggle checked={d.autoRenameMeshes} onChange={(autoRenameMeshes) => set({ autoRenameMeshes })} label="Auto-rename meshes" />
+              <p className={styles.help}>Name each mesh after the part it&rsquo;s assigned to (rear_left_halfshaft, rear_left_halfshaft_2…). Names you type yourself are never changed.</p>
+              <Toggle checked={d.autoRenameDisplayNames} onChange={(autoRenameDisplayNames) => set({ autoRenameDisplayNames })} label="Auto-rename display names" />
+              <p className={styles.help}>Drop numbered leftovers from in-game part names, so &ldquo;Hood (2)&rdquo; becomes &ldquo;Hood&rdquo;.</p>
+            </FieldGroup>
+          </section>
+
           <section data-section="files">
             <FieldGroup title="Files & backups">
               <Field label="Projects folder" hint="Where Open and Save As start.">
@@ -553,21 +587,6 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
               <Toggle checked={d.acClassify} onChange={(acClassify) => set({ acClassify })} label="Sort the meshes into parts straight away" />
               <Toggle checked={d.acUseDetails} onChange={(acUseDetails) => set({ acUseDetails })} label="Use the car’s name, brand and description for the mod" />
               <p className={styles.help}>These are the starting choices of the Import dialog. A ported car must credit the game and be free: the export checks the declaration.</p>
-            </FieldGroup>
-          </section>
-
-          <section data-section="units">
-            <FieldGroup title="Units">
-              <Field label="Speed">
-                <Select value={d.speedUnit} onChange={(speedUnit) => set({ speedUnit })} options={[{ value: 'kmh', label: 'km/h' }, { value: 'mph', label: 'mph' }]} aria-label="Speed unit" />
-              </Field>
-              <Field label="Power">
-                <Select value={d.powerUnit} onChange={(powerUnit) => set({ powerUnit })} options={[{ value: 'hp', label: 'hp (mechanical)' }, { value: 'kw', label: 'kW' }, { value: 'ps', label: 'PS (metric hp)' }]} aria-label="Power unit" />
-              </Field>
-              <Field label="Torque">
-                <Select value={d.torqueUnit} onChange={(torqueUnit) => set({ torqueUnit })} options={[{ value: 'nm', label: 'Nm' }, { value: 'lbft', label: 'lb·ft' }]} aria-label="Torque unit" />
-              </Field>
-              <p className={styles.help}>Used by the engine and gearbox builders and the engine list. The game&rsquo;s own files always stay metric.</p>
             </FieldGroup>
           </section>
 
@@ -645,6 +664,22 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
             </FieldGroup>
           </section>
 
+          <section data-section="library">
+            <FieldGroup title="Library folders">
+              <p className={styles.help}>
+                Folders of your own materials and meshes. They&rsquo;re scanned when JBeam Forge starts (and when you save changes here), named consistently, and added to the Material library and the Objects panel. Only folders that changed are scanned again.
+              </p>
+              <Field label="Materials">
+                <LibraryFolderList kind="materials" folders={d.materialFolders} onChange={(materialFolders) => set({ materialFolders })} status={libraryStatus} />
+              </Field>
+              <Field label="Objects">
+                <LibraryFolderList kind="objects" folders={d.objectFolders} onChange={(objectFolders) => set({ objectFolders })} status={libraryStatus} />
+              </Field>
+              <BeamngParts status={libraryStatus} />
+              <ScanNow status={libraryStatus} onScan={rescan} />
+            </FieldGroup>
+          </section>
+
           <section data-section="ai">
             <AiSettings d={d} set={set} />
           </section>
@@ -672,31 +707,6 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
                 Extensions add commands (Command Palette, Ctrl+K) and vehicle script templates, and can edit the project with checked, undoable steps. Each runs on its own, with no access to your files or the internet. Changes take effect when you save.
               </p>
               <ExtensionList disabled={d.disabledExtensions} onDisabled={(disabledExtensions) => set({ disabledExtensions })} />
-            </FieldGroup>
-          </section>
-
-          <section data-section="library">
-            <FieldGroup title="Library folders">
-              <p className={styles.help}>
-                Folders of your own materials and meshes. They&rsquo;re scanned when JBeam Forge starts (and when you save changes here), named consistently, and added to the Material library and the Objects panel. Only folders that changed are scanned again.
-              </p>
-              <Field label="Materials">
-                <LibraryFolderList kind="materials" folders={d.materialFolders} onChange={(materialFolders) => set({ materialFolders })} status={libraryStatus} />
-              </Field>
-              <Field label="Objects">
-                <LibraryFolderList kind="objects" folders={d.objectFolders} onChange={(objectFolders) => set({ objectFolders })} status={libraryStatus} />
-              </Field>
-              <BeamngParts status={libraryStatus} />
-              <ScanNow status={libraryStatus} onScan={rescan} />
-            </FieldGroup>
-          </section>
-
-          <section data-section="naming">
-            <FieldGroup title="Naming">
-              <Toggle checked={d.autoRenameMeshes} onChange={(autoRenameMeshes) => set({ autoRenameMeshes })} label="Auto-rename meshes" />
-              <p className={styles.help}>Name each mesh after the part it&rsquo;s assigned to (rear_left_halfshaft, rear_left_halfshaft_2…). Names you type yourself are never changed.</p>
-              <Toggle checked={d.autoRenameDisplayNames} onChange={(autoRenameDisplayNames) => set({ autoRenameDisplayNames })} label="Auto-rename display names" />
-              <p className={styles.help}>Drop numbered leftovers from in-game part names, so &ldquo;Hood (2)&rdquo; becomes &ldquo;Hood&rdquo;.</p>
             </FieldGroup>
           </section>
 
