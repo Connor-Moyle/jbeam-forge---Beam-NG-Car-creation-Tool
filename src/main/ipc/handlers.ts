@@ -20,6 +20,7 @@ import type { Packs } from '../content/packs';
 import { gameMaterialDefinitions, scanGameMaterials } from '../beamng/gameMaterials';
 import { vehicleLogReport } from '@shared/beamng/logReport';
 import { measuredFigures } from '@shared/export/performance';
+import { copySetToGame } from '../content/toGame';
 import { vehicleClashes } from '../export/clashes';
 import { engineSoundSamples, readSoundFile, scanEngineSounds, scanHorns } from '../beamng/engineSounds';
 import { scanWheels, wheelPartClosure } from '../beamng/wheels';
@@ -633,6 +634,17 @@ export function registerIpcHandlers(services: HandlerServices): void {
     for (const s of sets) projects.grantRoot(dirname(s.jbeam));
     return { file, sets: sets.filter((s) => s.kind === 'engine' || s.kind === 'gearbox') };
   });
+  registerInvoke(
+    'content:setToGame',
+    async ({ id }) => {
+      const set = services.userLibrary.items.sets.find((s) => s.id === id);
+      if (!set) throw new Error('That part isn’t in the catalogue any more.');
+      const userDir = settings.get().beamngUserDir ?? (await beamng.detect()).userDir;
+      if (!userDir) throw new Error('BeamNG user folder not found: set it in Settings → BeamNG.');
+      return copySetToGame(set, userDir);
+    },
+    z.object({ id: z.string().min(1).max(300) }),
+  );
   registerInvoke('panels:catalogue', () => services.userLibrary.items.sets.filter((s) => s.kind === 'panel'));
   registerInvoke(
     'suspension:set',

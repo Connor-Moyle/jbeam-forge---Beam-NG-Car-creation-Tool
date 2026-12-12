@@ -43,7 +43,11 @@ describe('the mod’s own sounds', () => {
   });
 
   it('names the latch recordings of each kind of part', () => {
-    expect(latchEvents('door', null)).toEqual({ attach: 'event:>Vehicle>Latches>Door>modern_06_close', detach: 'event:>Vehicle>Latches>Door>modern_06_open' });
+    expect(latchEvents('door', null)).toEqual({ attach: 'event:>Vehicle>Latches>Door>modern_06_close', detach: 'event:>Vehicle>Latches>Door>modern_06_open', release: 'event:>Vehicle>Latches>Door>modern_06_open' });
+    // The game has no "Hood>…_open": one for the lid, one for the lever, and not always both.
+    expect(latchEvents('hood', null)).toMatchObject({ detach: 'event:>Vehicle>Latches>Hood>modern_01_open_hood', release: 'event:>Vehicle>Latches>Hood>modern_01_open_lever' });
+    expect(latchEvents('hood', '80s_02').detach).toBe('event:>Vehicle>Latches>Hood>80s_02_open_lever');
+    expect(latchEvents('hood', '90s_01').attach).toBe('event:>Vehicle>Latches>Hood>90s_03_close');
     expect(latchEvents('hood', 'vintage_03').attach).toBe('event:>Vehicle>Latches>Hood>vintage_03_close');
     expect(latchEvents('trunk', undefined).detach).toBe('event:>Vehicle>Latches>Trunk>modern_05_open');
   });

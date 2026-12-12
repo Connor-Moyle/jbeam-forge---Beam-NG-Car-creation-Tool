@@ -33,7 +33,7 @@ import { withPaintedFaces } from '@renderer/paint/facePaint';
 import { collectMaterials, createTextureNamer, projectMaterialExport, skinMaterialsJson, type TextureCopy } from './materials';
 import { textureToDds, toBase64 } from './textureConvert';
 import { portedIssues, portedText } from '@shared/export/ported';
-import { installProblems } from '@shared/export/installCheck';
+import { installProblems, powerStopsAt } from '@shared/export/installCheck';
 import { stampGameVersion } from './gameVersion';
 import { wheelNames } from '@shared/suspension/wheels';
 import { archWarning } from '@shared/suspension/arch';
@@ -402,6 +402,11 @@ export function prepareExport(options: ExportOptions = {}): PreparedExport | nul
   // The jbeam as the game will assemble it, configuration by configuration.
   if (kind === 'vehicle') {
     const seen = new Set<string>();
+    if (pt?.engine && !report.errors.some((e) => e.code === 'DRIVETRAIN_NO_WHEELS'))
+      for (const c of configChoices) {
+        const at = powerStopsAt(jbeams, slug, c.parts, `${slug}_`);
+        if (at) report.errors.push({ code: 'DRIVETRAIN_NO_WHEELS', message: `${c.name}: the engine's power stops at ${at} and never reaches a wheel with the parts this configuration installs. Give it another suspension, engine or gearbox, or change the drive layout in the Engine tab.` });
+      }
     for (const c of configChoices)
       for (const message of installProblems(jbeams, slug, c.parts, `${slug}_`)) {
         if (seen.has(message)) continue;

@@ -1,3 +1,4 @@
+import { OLD_TRACK_SHORT } from './wheels';
 import { multiply, scaling, translation, type M, type V3 } from '../mesh/meshEdit';
 import type { Axle } from '../project/schema';
 
@@ -36,6 +37,25 @@ export interface TrackChange {
   half: number;
   d: number;
   centre: number;
+}
+
+/**
+ * Projects saved before 0.21 hold the width of a suspension on the game's own wheels 63 cm too
+ * narrow (see HUB_INNER in wheels.ts). Put those right, and an axle still at its suspension's own
+ * width with them. One the user set keeps their number, which is now what the car gets. Returns
+ * how many suspensions were corrected.
+ */
+export function correctOldTracks(axles: { track: number; fitted: { setId: string; track?: number | undefined } | null; alternates?: { setId: string; track?: number | undefined }[] | undefined }[], trackOf: (setId: string) => number | null): number {
+  let corrected = 0;
+  for (const a of axles)
+    for (const s of [a.fitted, ...(a.alternates ?? [])]) {
+      const real = s?.track ? trackOf(s.setId) : null;
+      if (!s?.track || real === null || Math.abs(real - s.track - OLD_TRACK_SHORT) > 0.004) continue;
+      if (s === a.fitted && Math.abs(a.track - s.track) < 0.001) a.track = real;
+      s.track = real;
+      corrected++;
+    }
+  return corrected;
 }
 
 /** The track change an axle asks of the set that came in as `sourceId` (its fitted suspension or one of its alternates), or null for none. */

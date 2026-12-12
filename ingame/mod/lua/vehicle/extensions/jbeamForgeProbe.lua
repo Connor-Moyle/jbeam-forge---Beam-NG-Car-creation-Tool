@@ -163,6 +163,7 @@ end
 -- does the car corner, and what does a 50 km/h pole do to it. Each runs on its own clock here and
 -- sends its answer to JBeam Forge when it is done.
 local check = nil
+local stopping = nil
 
 local function brokenCount()
   local n = 0
@@ -211,15 +212,55 @@ M.doorsCheck = function()
   if not done then check = nil; send('doors', {error = tostring(err)}) end
 end
 
+-- Every hydraulic ram that isn't the steering's: its input taken to one end, then the other, and how
+-- far the ram really moved.
+M.ramsCheck = function()
+  local done, err = pcall(function()
+    local list = {}
+    for _, h in pairs(hydros.hydros or {}) do
+      local source = h.inputSource
+      if h.bcid and source and source ~= 'steering' and source ~= 'steering_input' then
+        local b = v.data.beams[h.bcid]
+        local n1, n2 = v.data.nodes[b.id1], v.data.nodes[b.id2]
+        local len = obj:getBeamLength(h.bcid)
+        list[#list + 1] = {cid = h.bcid, source = source, name = (n1 and n1.name or '?') .. '-' .. (n2 and n2.name or '?'), was = len, min = len, max = len, held = electrics.values[source]}
+      end
+    end
+    if #list == 0 then
+      send('rams', {rams = 0, pass = true, note = 'no hydraulic rams besides the steering'})
+      return
+    end
+    check = {kind = 'rams', t = 0, list = list, broken = brokenCount()}
+  end)
+  if not done then check = nil; send('rams', {error = tostring(err)}) end
+end
+
+-- Dropped onto its wheels: how far each wheel moves between hanging and fully squashed, and what broke.
+M.dropCheck = function(height)
+  local done, err = pcall(function()
+    local up = obj:getDirectionVectorUp()
+    local list = {}
+    for i = 0, (wheels.wheelRotatorCount or 0) - 1 do
+      local wd = wheels.wheelRotators[i]
+      if wd and wd.node1 then
+        local h = dot(obj:getNodePosition(wd.node1), up)
+        list[#list + 1] = {wd = wd, name = wd.name, min = h, max = h, last = h}
+      end
+    end
+    check = {kind = 'drop', t = 0, height = height, list = list, broken = brokenCount(), peak = 0, last = 0}
+  end)
+  if not done then check = nil; send('drop', {error = tostring(err)}) end
+end
+
 M.skidpadCheck = function()
   pcall(function()
     if controller.mainController.setGearboxMode then controller.mainController.setGearboxMode('arcade') end
     input.event('parkingbrake', 0, 1)
     input.event('brake', 0, 1)
-    input.event('steering', 1, 1)
-    input.event('throttle', 0.55, 1)
+    input.event('steering', 0.5, 1)
+    input.event('throttle', 0.4, 1)
   end)
-  check = {kind = 'skidpad', t = 0, broken = brokenCount(), best = 0, sum = 0, n = 0, speed = 0}
+  check = {kind = 'skidpad', t = 0, broken = brokenCount(), best = 0, speed = 0, throttle = 0.4, g = 0}
 end
 
 M.poleCheck = function(kmh, x, y)
@@ -231,6 +272,18 @@ M.poleCheck = function(kmh, x, y)
     input.event('throttle', 1, 1)
   end)
   check = {kind = 'pole', t = 0, target = (kmh or 50) / 3.6, broken = brokenCount(), top = 0, last = 0, peak = 0, hit = nil, aim = x and y and vec3(x, y, 0) or nil, sign = 1, miss = nil, since = 0}
+end
+
+-- Brought to a stop after a driving check, then held by the handbrake: in arcade mode a brake held
+-- down at a standstill is reverse, and the car drove off backwards.
+local function checkStop(dt)
+  if not stopping then return end
+  stopping = stopping + dt
+  if check and (check.kind == 'skidpad' or check.kind == 'pole') then stopping = nil return end
+  if math.abs(electrics.values.airspeed or 0) > 0.7 and stopping < 10 then return end
+  stopping = nil
+  input.event('brake', 0, 1)
+  input.event('parkingbrake', 1, 1)
 end
 
 local function checkUpdate(dt)
@@ -246,30 +299,70 @@ local function checkUpdate(dt)
       for _, l in ipairs(check.list) do
         local opened = (l.open - l.shut) > 0.02
         local shutAgain = gap(l) < l.shut + 0.02
-        if not opened then pass = false end
-        out[#out + 1] = {name = l.name, opened = opened, shutAgain = shutAgain, moved = math.floor((l.open - l.shut) * 1000 + 0.5)}
+        if not opened or not shutAgain then pass = false end
+        out[#out + 1] = {name = l.name, opened = opened, shutAgain = shutAgain, moved = math.floor((l.open - l.shut) * 1000 + 0.5), ajar = math.floor((gap(l) - l.shut) * 1000 + 0.5)}
       end
       send('doors', {latches = #check.list, pass = pass, list = out})
       check = nil
     end
-  elseif check.kind == 'skidpad' then
-    -- Sideways pull, in g, once the car is round its circle (the first four seconds are the run-up).
-    local g = math.abs(sensors.gx2 or 0) / 9.81
-    -- Held to a town-corner speed: flat out, a strong car ran wide and off the pad.
-    input.event('throttle', math.abs(electrics.values.wheelspeed or 0) < 10 and 0.6 or 0.08, 1)
-    if check.t > 4 then
-      check.sum = check.sum + g * dt
-      check.n = check.n + dt
-      check.best = math.max(check.best, g)
-      check.speed = math.max(check.speed, math.abs(electrics.values.wheelspeed or 0))
+  elseif check.kind == 'rams' then
+    local to = check.t < 4 and 1 or (check.t < 10 and -1 or nil)
+    for _, r in ipairs(check.list) do
+      electrics.values[r.source] = to or r.held
+      local len = obj:getBeamLength(r.cid)
+      r.min, r.max = math.min(r.min, len), math.max(r.max, len)
     end
-    if check.t > 12 then
+    if not to then
+      local out, pass = {}, true
+      for _, r in ipairs(check.list) do
+        local moved = (r.max - r.min) * 1000
+        if moved < 5 then pass = false end
+        out[#out + 1] = {name = r.name, input = r.source, length = math.floor(r.was * 1000 + 0.5), shortest = math.floor(r.min * 1000 + 0.5), longest = math.floor(r.max * 1000 + 0.5)}
+      end
+      local broke = brokenCount() - check.broken
+      send('rams', {rams = #out, list = out, broke = broke, pass = pass and broke == 0})
+      check = nil
+    end
+  elseif check.kind == 'drop' then
+    local up = obj:getDirectionVectorUp()
+    for _, w in ipairs(check.list) do
+      w.last = dot(obj:getNodePosition(w.wd.node1), up)
+      w.min, w.max = math.min(w.min, w.last), math.max(w.max, w.last)
+    end
+    check.peak = math.max(check.peak, math.abs((sensors.gz2 or 0) / 9.81))
+    if check.t > 5 then
+      local out, pass = {}, true
+      for _, w in ipairs(check.list) do
+        if w.wd.isBroken then pass = false end
+        -- Up the car is up: a wheel hanging is at its lowest, squashed at its highest.
+        out[#out + 1] = {name = w.name, travel = math.floor((w.max - w.min) * 1000 + 0.5), settled = math.floor((w.last - w.min) * 1000 + 0.5), off = w.wd.isBroken and true or false}
+      end
+      local broke = brokenCount() - check.broken
+      table.sort(out, function(x, y) return x.name < y.name end)
+      send('drop', {height = check.height, list = out, peakG = math.floor(check.peak * 10 + 0.5) / 10, broke = broke, pass = pass and broke <= 5})
+      check = nil
+    end
+  elseif check.kind == 'skidpad' then
+    -- Sideways pull, in g, smoothed over a second: the most the tyres hold, not one jolt.
+    local g = math.abs(sensors.gx2 or 0) / 9.81
+    check.g = check.g + (g - check.g) * math.min(1, dt)
+    -- Half lock, and faster and faster until the tyres give. Off the throttle the moment the driven
+    -- wheels spin: at full lock on a steady throttle a strong car did doughnuts at 8 km/h (0.25 g).
+    local speed = math.abs(electrics.values.airspeed or 0)
+    local spin = math.abs(electrics.values.wheelspeed or 0) - speed
+    if spin > 2 then check.throttle = math.max(0, check.throttle - dt * 4)
+    else check.throttle = math.min(speed < 15 and 0.8 or 0.1, check.throttle + dt * 0.25) end
+    input.event('throttle', check.throttle, 1)
+    if check.t > 4 then
+      if check.g > check.best then check.best, check.speed = check.g, speed end
+    end
+    if check.t > 14 then
       input.event('throttle', 0, 1)
       input.event('steering', 0, 1)
+      stopping = 0
       input.event('brake', 1, 1)
-      local average = check.n > 0 and check.sum / check.n or 0
       local broke = brokenCount() - check.broken
-      send('skidpad', {g = math.floor(average * 100 + 0.5) / 100, peak = math.floor(check.best * 100 + 0.5) / 100, kmh = math.floor(check.speed * 3.6 + 0.5), broke = broke, pass = average >= 0.35 and broke == 0})
+      send('skidpad', {g = math.floor(check.best * 100 + 0.5) / 100, kmh = math.floor(check.speed * 3.6 + 0.5), broke = broke, pass = check.best >= 0.35 and broke == 0})
       check = nil
     end
   elseif check.kind == 'pole' then
@@ -301,6 +394,7 @@ local function checkUpdate(dt)
     if check.hit then check.peak = math.max(check.peak, slowing / 9.81) end
     if (check.hit and check.t > check.hit.t + 3) or check.t > 25 then
       input.event('throttle', 0, 1)
+      stopping = 0
       input.event('brake', 1, 1)
       local broke = brokenCount() - check.broken
       local list = latches()
@@ -313,12 +407,80 @@ local function checkUpdate(dt)
 end
 
 M.updateGFX = function(dt)
+  pcall(checkStop, dt)
   local done, err = pcall(checkUpdate, dt)
   if not done then
     local kind = check and check.kind or 'check'
     check = nil
     send(kind, {error = tostring(err)})
   end
+end
+
+-- ---------------------------------------------------------------- live tuning
+
+-- The car's springs, dampers, ride height and power, changed while it is driven: always worked out
+-- from what the car was built with, so moving a slider back puts it back exactly. A reset (R) builds
+-- the car's beams afresh, so the last tune is put on again after one.
+local tuned = nil
+local powerPut = 1
+
+local function springy(beam)
+  local owner = string.lower(tostring(beam.partOrigin) .. ' ' .. tostring(beam.name))
+  if not (owner:find('susp') or owner:find('coil') or owner:find('spring') or owner:find('shock') or owner:find('strut') or owner:find('damper') or owner:find('leaf')) then return nil end
+  if owner:find('steer') or owner:find('limit') or owner:find('bump') then return nil end
+  local spring, damp = tonumber(beam.beamSpring) or 0, tonumber(beam.beamDamp) or 0
+  local loaded = beam.precompressionRange ~= nil or math.abs((tonumber(beam.beamPrecompression) or 1) - 1) > 0.02
+  if spring >= 2000 and spring <= 400000 and loaded then return 'spring' end
+  -- A damper gives no spring of its own; the light ones (100 and under) only keep joints quiet.
+  if spring <= 0 and damp >= 500 and beam.beamType == 2 then return 'damper' end
+  return nil
+end
+
+local function within(x, lo, hi, or_)
+  x = tonumber(x)
+  if not x or x ~= x then return or_ end
+  return math.max(lo, math.min(hi, x))
+end
+
+local function applyTune()
+  local springs, dampers = 0, 0
+  for cid, beam in pairs(v.data.beams or {}) do
+    local kind = type(beam) == 'table' and springy(beam)
+    if kind == 'spring' then
+      springs = springs + 1
+      obj:setBeamSpringDamp(cid, beam.beamSpring * tuned.spring, (tonumber(beam.beamDamp) or 0) * tuned.spring, -1, -1)
+      -- The spring is made that much longer or shorter at rest.
+      beam.jbfRest = beam.jbfRest or math.max(0.05, obj:getBeamRestLength(cid))
+      obj:setBeamLengthRefRatio(cid, math.max(0.2, 1 + tuned.height / 1000 / beam.jbfRest))
+    elseif kind == 'damper' then
+      dampers = dampers + 1
+      local damp = beam.beamDamp
+      local back = tonumber(beam.beamDampRebound) or damp
+      local fast = tonumber(beam.beamDampFast) or damp
+      local backFast = tonumber(beam.beamDampReboundFast) or back
+      local split = tonumber(beam.beamDampVelocitySplit) or math.huge
+      local k = tuned.damper
+      obj:setBoundedBeamDamp(cid, damp * k, back * k, fast * k, backFast * k, split, tonumber(beam.beamDampVelocitySplitRebound) or split)
+    end
+  end
+  local engine = powertrain and powertrain.getDevice and powertrain.getDevice('mainEngine')
+  if engine and engine.outputTorqueState then
+    -- On top of what damage has taken from it.
+    engine.outputTorqueState = engine.outputTorqueState / powerPut * tuned.power
+    powerPut = tuned.power
+  end
+  return {springs = springs, dampers = dampers, engine = engine ~= nil and engine.outputTorqueState ~= nil}
+end
+
+M.tune = function(t)
+  tuned = {spring = within(t.spring, 0.1, 10, 1), damper = within(t.damper, 0, 10, 1), height = within(t.height, -200, 300, 0), power = within(t.power, 0, 10, 1)}
+  local done, out = pcall(applyTune)
+  obj:queueGameEngineLua('if jbeamForge then jbeamForge.onTuned(' .. serialize(done and out or {error = tostring(out)}) .. ') end')
+end
+
+M.onReset = function()
+  powerPut = 1 -- a reset mends the engine
+  if tuned then pcall(applyTune) end
 end
 
 M.telemetry = function()

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { JbeamObject } from '@shared/jbeam/parse';
-import { setWheels } from '@shared/suspension/wheels';
+import { correctOldTracks } from '@shared/suspension/track';
+import { setTrack, setWheels } from '@shared/suspension/wheels';
 
 describe('where a fitted suspension holds its wheels', () => {
   const hub: JbeamObject = {
@@ -35,5 +36,31 @@ describe('where a fitted suspension holds its wheels', () => {
 
   it('finds nothing in a set without hubs', () => {
     expect(setWheels({ a: { slotType: 'a', nodes: [['id', 'posX', 'posY', 'posZ'], ['fx1', 0, 0, 0]] } })).toEqual([]);
+  });
+});
+
+describe('a suspension on the game’s own wheels', () => {
+  // The ETK I-Series' front, as the game has it: its wheel slot sits 0.235 m out, and the wheel part's hub nodes 0.33 and 0.60 m further.
+  const etk: Record<string, JbeamObject> = {
+    f: {
+      slotType: 'f',
+      slots2: [['name', 'allowTypes', 'denyTypes', 'default', 'description'], ['wheel_F_5', ['wheel_F_5'], [], 'wheel_19a_15x7_F', 'Front Wheels', { nodeOffset: { x: 0.235, y: -1.35, z: 0.305 } }]],
+      pressureWheels: [['name', 'hubGroup', 'group', 'node1:', 'node2:', 'nodeS', 'nodeArm:', 'wheelDir'], ['FR', 'wheel_FR', 'tire_FR', 'fw1rr', 'fw1r', 9999, 'fh1r', -1], ['FL', 'wheel_FL', 'tire_FL', 'fw1ll', 'fw1l', 9999, 'fh1l', 1]],
+    },
+  };
+
+  it('is as wide as a car, not as a pushchair', () => {
+    expect(setTrack(etk)).toBeCloseTo(1.4, 2);
+  });
+
+  it('is put right in a project saved with the old measure, and the axle with it unless its width was typed in', () => {
+    const axles = [
+      { track: 0.77, fitted: { setId: 'etk', track: 0.77 }, alternates: [{ setId: 'other', track: 1.5 }] },
+      { track: 1.52, fitted: { setId: 'etk', track: 0.77 } },
+    ];
+    const real = (id: string) => (id === 'etk' ? setTrack(etk) : 1.5);
+    expect(correctOldTracks(axles, real)).toBe(2);
+    expect(axles.map((a) => [a.track, a.fitted.track].map((x) => Math.round(x * 100) / 100))).toEqual([[1.4, 1.4], [1.52, 1.4]]);
+    expect(correctOldTracks(axles, real)).toBe(0);
   });
 });

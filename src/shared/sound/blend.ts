@@ -85,11 +85,23 @@ export function latchKindOf(taxonomyId: string): LatchKind {
   return taxonomyId === 'hood' ? 'hood' : taxonomyId === 'trunk' || taxonomyId === 'tailgate' ? 'trunk' : 'door';
 }
 
-/** The game's attach / detach events for a latch set. */
-export function latchEvents(kind: LatchKind, set: string | null | undefined): { attach: string; detach: string } {
+/** Bonnets with no recording of the lid itself coming up, and with none of the lever in the car (asked of the game, 0.40). */
+const HOOD_LEVER_ONLY = new Set(['80s_01', '80s_02', '80s_03', 'vintage_04']);
+const HOOD_LID_ONLY = new Set(['modern_07', 'vintage_06']);
+/** Sets with no recording of shutting, and the nearest that has one. */
+const SHUTS_AS: Record<string, string> = { 'Door>vintage_07': 'vintage_06', 'Hood>90s_01': '90s_03' };
+
+/**
+ * The game's attach / detach events for a latch set. A bonnet has two ways of opening, the lever in
+ * the car (`release`) and the lid (`detach`); for the rest they're the same.
+ */
+export function latchEvents(kind: LatchKind, set: string | null | undefined): { attach: string; detach: string; release: string } {
   const folder = kind === 'door' ? 'Door' : kind === 'hood' ? 'Hood' : 'Trunk';
   const s = set || LATCH_SETS[kind][0];
-  return { attach: `event:>Vehicle>Latches>${folder}>${s}_close`, detach: `event:>Vehicle>Latches>${folder}>${s}_open` };
+  const event = (name: string, what: string) => `event:>Vehicle>Latches>${folder}>${name}_${what}`;
+  const lid = kind !== 'hood' ? 'open' : HOOD_LEVER_ONLY.has(s) ? 'open_lever' : 'open_hood';
+  const lever = kind !== 'hood' ? 'open' : HOOD_LID_ONLY.has(s) ? 'open_hood' : 'open_lever';
+  return { attach: event(SHUTS_AS[`${folder}>${s}`] ?? s, 'close'), detach: event(s, lid), release: event(s, lever) };
 }
 
 /** The game's horn when the mod doesn't choose one (the 2013 ETK's, which every stock car's body also defaults to). */

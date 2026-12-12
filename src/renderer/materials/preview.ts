@@ -31,6 +31,7 @@ import { call } from '@renderer/diagnostics/ipc';
 import { loadIntoLoaderSpace } from '@renderer/import/loaders';
 import { loadTextured } from '@renderer/import/pipeline';
 import { disposeMaterials } from '@renderer/import/dispose';
+import { hasWebGL, softThumbnail } from './softThumb';
 
 /**
  * Material previews: a live stage for the Materials editor (orbit it, pick a
@@ -219,6 +220,12 @@ export function materialThumbnail(def: MaterialDef, shape: PreviewShape = 'spher
   if (known) return known;
   const job = queue.then(async () => {
     await texturesReady(def);
+    if (!hasWebGL()) {
+      const geometry = shapeGeometry(shape);
+      const url = softThumbnail(new Mesh(geometry, materialFor(def)), THUMB);
+      geometry.dispose();
+      return url ?? '';
+    }
     const t = ensureThumbRenderer();
     if (t.shape !== shape) {
       t.parts.mesh.geometry.dispose();
@@ -268,7 +275,22 @@ export function objectThumbnail(item: { id: string; mesh: string; material: Mate
     const sphere = box.getBoundingSphere(new Sphere());
     root.position.sub(sphere.center);
     const holder = new Group();
+    const own = new Set<Material>();
+    const done = () => {
+      holder.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        (o.geometry as BufferGeometry).dispose();
+        for (const m of Array.isArray(o.material) ? (o.material as Material[]) : [o.material as Material]) own.add(m);
+      });
+      // Materials the object brought with it (not the shared project ones) go too, with their textures.
+      if (!item.material) disposeMaterials(own);
+    };
     holder.add(root);
+    if (!hasWebGL()) {
+      const url = softThumbnail(holder, THUMB);
+      done();
+      return url;
+    }
     holder.scale.setScalar(1.25 / (sphere.radius || 1));
     holder.rotation.set(0.35, -0.75, 0);
     const t = ensureThumbRenderer();
@@ -278,14 +300,7 @@ export function objectThumbnail(item: { id: string; mesh: string; material: Mate
     const url = t.renderer.domElement.toDataURL('image/png');
     t.parts.scene.remove(holder);
     t.parts.mesh.visible = true;
-    const own = new Set<Material>();
-    holder.traverse((o) => {
-      if (!(o instanceof Mesh)) return;
-      (o.geometry as BufferGeometry).dispose();
-      for (const m of Array.isArray(o.material) ? (o.material as Material[]) : [o.material as Material]) own.add(m);
-    });
-    // Materials the object brought with it (not the shared project ones) go too, with their textures.
-    if (!item.material) disposeMaterials(own);
+    done();
     return url;
   });
   const safe = job.catch(() => null);

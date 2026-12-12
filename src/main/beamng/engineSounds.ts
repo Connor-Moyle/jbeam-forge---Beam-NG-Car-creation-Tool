@@ -1,3 +1,4 @@
+import { gameText } from '@shared/beamng/gameText';
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isJbeamObject, parseJbeam, type JbeamValue } from '@shared/jbeam/parse';
@@ -153,7 +154,7 @@ export async function scanHorns(installDir: string): Promise<Horn[]> {
         for (const [part, body] of Object.entries(value)) {
           if (!/^soundscape_horn_\d+$/.test(part) || !isJbeamObject(body)) continue;
           const info = body.information;
-          out.push({ part, label: isJbeamObject(info) && typeof info.name === 'string' ? info.name : part });
+          out.push({ part, label: (isJbeamObject(info) && gameText(info.name)) || part });
         }
       }
     });

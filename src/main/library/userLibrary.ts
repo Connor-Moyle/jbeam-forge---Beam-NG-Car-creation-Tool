@@ -4,6 +4,7 @@ import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { LibraryItem, ObjectItem, SuspensionSet } from '@shared/ipc-contract';
+import { setFromFile } from '@shared/content/sets';
 import type { Logger } from '@shared/logger';
 import { loadBundledObjects, loadBundledPack } from '../services/materialLibrary';
 import type { ScanJob, ScanResult } from './worker';
@@ -24,7 +25,7 @@ export interface FolderStatus {
 
 const MAX_FILES = 50_000;
 /** Bump when the BeamNG part cutting changes, so installs are cut again. */
-const BEAMNG_FORMAT = 19; // 19: glow map entries a set's material swaps name come along; 18: a suspension records its stock tyre's size; 17: each set records what its car weighs; 16: translation keys out of part names; 15: held.json counts plain beams only (not bump stops, limiters or hydros); 14: each set records the nodes its car's body also held
+const BEAMNG_FORMAT = 22; // 22: an exhaust joined to a hung muffler no longer bolted to the body; 21: suspensions kept in common (the pickup, Roamer and van's); 20: names the game writes as a translation key and brands read in English; 19: glow map entries a set's material swaps name come along; 18: a suspension records its stock tyre's size; 17: each set records what its car weighs; 16: translation keys out of part names; 15: held.json counts plain beams only (not bump stops, limiters or hydros); 14: each set records the nodes its car's body also held
 
 type Folders = { materials: readonly string[]; objects: readonly string[]; beamngInstall: string | null };
 
@@ -83,8 +84,7 @@ async function loadSets(dir: string): Promise<SuspensionSet[]> {
         parts.map(async (p): Promise<SuspensionSet | null> => {
           const folder = join(dir, v, p);
           try {
-            const s = JSON.parse(await readFile(join(folder, 'set.json'), 'utf8')) as Omit<SuspensionSet, 'id' | 'mesh' | 'jbeam' | 'logo'> & { mesh: string; logo: string | null };
-            return { ...s, kind: s.kind ?? 'suspension', slotType: s.slotType ?? '', id: `${v}/${p}`, mesh: join(folder, s.mesh), jbeam: join(folder, 'jbeam.json'), logo: s.logo ? join(folder, s.logo) : null };
+            return setFromFile(await readFile(join(folder, 'set.json'), 'utf8'), `${v}/${p}`, (file) => join(folder, file));
           } catch {
             return null; // not a set folder
           }

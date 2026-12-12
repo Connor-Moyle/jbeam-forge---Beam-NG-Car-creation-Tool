@@ -216,6 +216,12 @@ export const MIGRATIONS: readonly Migration[] = [
     describe: 'BeamNG-style rows as a way to generate a part’s structure',
     migrate: (doc) => ({ ...doc, formatVersion: 29 }),
   },
+  {
+    from: 29,
+    // Nothing to change: a lid's gas struts are new and optional (Generate adds them).
+    describe: 'gas struts that hold a hood or boot lid open',
+    migrate: (doc) => ({ ...doc, formatVersion: 30 }),
+  },
 ];
 
 export class MigrationError extends Error {

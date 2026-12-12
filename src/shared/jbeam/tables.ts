@@ -159,3 +159,16 @@ export function writeTable(header: readonly string[], records: readonly Writable
   });
   return out;
 }
+
+/**
+ * A table with what it left running put back to plain. The game joins every part's table into one
+ * before reading it, so a value still running at the end of this one applies to the next part's rows:
+ * a window's shatter group took in seats and floor, a limiter's type the suspension after it.
+ */
+export function closeTable(table: readonly WritableValue[], plain: JbeamObject): WritableValue[] {
+  const running: JbeamObject = {};
+  for (const row of table) if (row && typeof row === 'object' && !Array.isArray(row) && !(row instanceof JbeamComment)) Object.assign(running, row);
+  const back: JbeamObject = {};
+  for (const [k, v] of Object.entries(plain)) if (k in running && !sameValue(running[k], v)) back[k] = v;
+  return Object.keys(back).length ? [...table, back] : [...table];
+}

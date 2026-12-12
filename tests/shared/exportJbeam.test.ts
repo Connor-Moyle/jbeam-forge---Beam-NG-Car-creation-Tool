@@ -398,6 +398,8 @@ describe('jbeam export', () => {
     expect(holdsMesh([[0, 0, 0], [1, 0, 0]])).toBe(false);
     expect(holdsMesh([[0, 0, 0], [0.5, 0, 0], [1, 0, 0.001]])).toBe(false); // in a line
     expect(holdsMesh([[0, 0, 0], [1, 0, 0], [0, 0.3, 0]])).toBe(true);
+    // The Covet's dashboard: four in a row and one above. The game found no frame for it.
+    expect(holdsMesh([[0, -0.55, 0.72], [0.336, -0.55, 0.72], [0.65, -0.55, 0.72], [-0.65, -0.55, 0.72], [0.336, -0.424, 0.78]])).toBe(false);
     const { doc } = carProject();
     const badge = doc.parts.find((p) => p.id === 'p_badge')!;
     // Two nodes of its own, like a door glass on its runners.

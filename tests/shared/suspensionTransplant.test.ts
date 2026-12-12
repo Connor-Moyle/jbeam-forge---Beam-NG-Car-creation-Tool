@@ -276,6 +276,38 @@ describe('two of the original car’s nodes landing on one', () => {
   });
 });
 
+describe('a spring, its damper and its stops between the same two nodes (the pickup’s front coilover)', () => {
+  it('all stay: only what the move made the same goes', () => {
+    const parts: Record<string, JbeamObject> = {
+      s: {
+        slotType: 's',
+        nodes: [['id', 'posX', 'posY', 'posZ'], ['hub', 0.6, -1.3, 0.3], ['top', 0.5, -1.3, 0.8]],
+        beams: [['id1:', 'id2:'], { beamSpring: 93940, beamDamp: 0 }, ['hub', 'top'], { beamType: '|BOUNDED', beamSpring: 0, beamDamp: 8460 }, ['top', 'hub'], { beamLimitSpring: 251000 }, ['hub', 'top', { boundZone: 0.04 }], ['hub', 'b1'], ['hub', 'b2']],
+      },
+    };
+    // b1 and b2 of the old car land on the same node of the new one.
+    const r = transplantSuspension({ parts, root: 's', anchors: { b1: [0.5, -1.3, 0.5], b2: [0.5, -1.3, 0.51] }, offset: [0, 0, 0], partPrefix: 'm_', nodePrefix: 'f_', target: [{ id: 'n1', pos: [0.5, -1.3, 0.5] }], meshNames: {}, tuning: {} });
+    const rows = (r.parts.m_s!.beams as unknown[][]).filter((b) => Array.isArray(b) && b[0] !== 'id1:');
+    expect(rows.filter((b) => b.slice(0, 2).sort().join() === 'f_hub,f_top')).toHaveLength(3);
+    expect(rows.filter((b) => b[1] === 'n1')).toHaveLength(1);
+  });
+});
+
+describe('a point only optional beams reach (the pickup exhaust’s hangers on the long frame)', () => {
+  it('is left out with its beams when the car has nothing there, and used when it has', () => {
+    const run = (target: { id: string; pos: V3 }[]) =>
+      transplantSuspension({
+        parts: { s: { slotType: 's', nodes: [['id', 'posX', 'posY', 'posZ'], ['ex3r', 0, 0, 0]], beams: [['id1:', 'id2:'], { beamSpring: 44000 }, ['ex3r', 'f16'], ['ex3r', 'f22', { optional: true }]] } },
+        root: 's', anchors: { f16: [0.2, 0, 0.2], f22: [0.2, 1.5, 0.2] }, offset: [0, 0, 0], partPrefix: 'm_', nodePrefix: 'e_', target, meshNames: {}, tuning: {},
+      });
+    const body: { id: string; pos: V3 }[] = [{ id: 'a', pos: [0.2, 0, 0.2] }, { id: 'b', pos: [-0.2, 0.5, 0.2] }, { id: 'c', pos: [0.4, 0.2, 0.5] }];
+    const without = JSON.stringify(run(body).parts);
+    expect(without).toContain('["e_ex3r","a"]');
+    expect(without).not.toContain('f22');
+    expect(JSON.stringify(run([...body, { id: 'd', pos: [0.2, 1.5, 0.2] }]).parts)).toContain('["e_ex3r","d",{"optional":true}]');
+  });
+});
+
 describe('a node that slid on a rail (the Covet’s middle engine mount, on its front subframe)', () => {
   const slide = (parts: Record<string, JbeamObject>) => transplantSuspension({ parts, root: 's', anchors: {}, offset: [0, 0, 0], partPrefix: 'm_', nodePrefix: 'e_', target: [], meshNames: {}, tuning: {} });
   const HEAD = ['id:', 'railName', 'attached', 'fixToRail', 'tolerance', 'spring', 'strength', 'capStrength'];

@@ -26,13 +26,22 @@ export interface SetWheel {
   /**
    * False when the hub's two nodes aren't the set's own (most cars: the game's wheel part brings
    * them, placed by the wheel slot's nodeOffset). The centre's height and place along the car are
-   * then exact, from that offset; how far out it sits depends on the wheel fitted and is a guess.
+   * then exact, from that offset; how far out it sits varies by a few centimetres with the wheel fitted.
    */
   exact: boolean;
 }
 
-/** Where a wheel's centre sits outboard of its slot's offset, roughly (the hub nodes of the game's wheel parts span about 0.1 to 0.3 m out). */
-const HUB_OUT = 0.15;
+/**
+ * How far outboard of its slot's offset a game wheel part puts the hub's inner and outer node: the
+ * medians of the game's 690 front and 720 rear wheel parts (0.31 to 0.36 and 0.55 to 0.65 m).
+ * It was guessed at 0.10 and 0.20 before 0.21, so every suspension on the game's own wheels counted
+ * as 63 cm narrower than it is (an ETK's track as 77 cm), and at the car's real width its arms were
+ * stretched by as much: hubs outside the arches, ball joints torn at spawn.
+ */
+export const HUB_INNER = 0.33;
+export const HUB_OUTER = 0.6;
+/** What a track measured with the old guess is short by. */
+export const OLD_TRACK_SHORT = HUB_INNER + HUB_OUTER - 0.3;
 
 /** Wheel slots' nodeOffset by end (F, R): where the game puts the wheel parts' hub nodes. */
 function wheelSlotOffsets(parts: Record<string, JbeamObject>): Map<string, V3> {
@@ -53,7 +62,7 @@ function wheelSlotOffsets(parts: Record<string, JbeamObject>): Map<string, V3> {
         const [x, y, z] = [coordinate(o.x ?? 0, vars), coordinate(o.y ?? 0, vars), coordinate(o.z ?? 0, vars)];
         if (!Number.isFinite(y) || !Number.isFinite(z)) continue;
         const end = m[1]!.toUpperCase();
-        if (!out.has(end)) out.set(end, [Number.isFinite(x) ? Math.abs(x) : 0.6, y, z]);
+        if (!out.has(end)) out.set(end, [Number.isFinite(x) ? Math.abs(x) : 0.3, y, z]);
       }
     }
   return out;
@@ -134,8 +143,8 @@ export function setWheels(parts: Record<string, JbeamObject>, offset: V3 = [0, 0
       // The hub nodes come with the game's wheel part: the wheel slot's offset is where they go.
       const slot = !own1 || !own2 ? (slotOffsets.get(name.charAt(0).toUpperCase()) ?? (slotOffsets.size === 1 ? [...slotOffsets.values()][0] : undefined)) : undefined;
       const out = /L\d*$/i.test(name) ? 1 : -1;
-      const a: V3 | undefined = own1 && own2 ? own1 : slot ? [out * (slot[0] + HUB_OUT - 0.05), slot[1], slot[2]] : undefined;
-      const b: V3 | undefined = own1 && own2 ? own2 : slot ? [out * (slot[0] + HUB_OUT + 0.05), slot[1], slot[2]] : undefined;
+      const a: V3 | undefined = own1 && own2 ? own1 : slot ? [out * (slot[0] + HUB_INNER), slot[1], slot[2]] : undefined;
+      const b: V3 | undefined = own1 && own2 ? own2 : slot ? [out * (slot[0] + HUB_OUTER), slot[1], slot[2]] : undefined;
       if (!a || !b) continue;
       const mid: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
       const side: Side = /L\d*$/i.test(name) ? 'L' : /R\d*$/i.test(name) ? 'R' : mid[0] >= 0 ? 'L' : 'R';
@@ -171,8 +180,12 @@ export function setWheels(parts: Record<string, JbeamObject>, offset: V3 = [0, 0
 
 /** Wheel centre to wheel centre of a set as the game built it (null: no wheels). One side only counts twice its distance from the centre line. */
 export function setTrack(parts: Record<string, JbeamObject>): number | null {
-  const xs = setWheels(parts).map((w) => w.centre[0]);
+  const wheels = setWheels(parts);
+  const xs = wheels.map((w) => w.centre[0]);
   if (!xs.length) return null;
+  // Trucks' and trailers' wheel parts that state the width themselves leave the slot's offset near
+  // zero: nothing here says how wide the axle is.
+  if (wheels.some((w) => !w.exact && Math.abs(w.centre[0]) < (HUB_INNER + HUB_OUTER) / 2 + 0.06)) return null;
   const t = xs.length > 1 ? Math.max(...xs) - Math.min(...xs) : 2 * Math.abs(xs[0]!);
   return t > 0.3 ? t : null;
 }

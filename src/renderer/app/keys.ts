@@ -36,5 +36,5 @@ export function isKey(e: KeyboardEvent, id: KeymapId): boolean {
 /** Typing in a field: keys belong to the field. */
 export function inField(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null;
-  return !!t && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable || !!t.closest('.cm-editor'));
+  return !!t && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable || !!t.closest?.('.cm-editor'));
 }

@@ -11,6 +11,7 @@ import { NumberInput } from '@renderer/ui/components/NumberInput';
 import { Select } from '@renderer/ui/components/Select';
 import { Slider } from '@renderer/ui/components/Slider';
 import { Toggle } from '@renderer/ui/components/Toggle';
+import { isLid } from '@shared/hinges/struts';
 import { HINGE_DEFAULTS } from '@shared/hinges/schema';
 import type { Part } from '@shared/project/schema';
 import { HINGE_EDGES, HINGE_PRESETS, hingeEdge, turnAxis } from '@shared/hinges/geometry';
@@ -160,6 +161,7 @@ export function HingeSection({ part }: { part: Part }) {
       <div className={styles.row}>
         <Toggle checked={hinge.autoLatch} onChange={(autoLatch) => set({ autoLatch })} label="Latches when shut" />
         <Toggle checked={hinge.popOpen} onChange={(popOpen) => set({ popOpen })} label="Pops open when unlatched" />
+        {isLid(hinge) && <Toggle checked={hinge.holdOpen ?? true} onChange={(holdOpen) => set({ holdOpen })} label="Gas struts hold it open" data-testid="hinge-hold-open" />}
       </div>
       {hinge.popOpen && (
         <Field label="Pop-open force" hint={`How hard it springs open when unlatched. Stock ${HINGE_STOP_DEFAULTS.popForce.toLocaleString()}.`}>

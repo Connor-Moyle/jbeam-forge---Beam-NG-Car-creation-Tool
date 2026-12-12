@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseJbeam, type JbeamValue } from '../../../src/shared/jbeam/parse';
-import { serializeJbeam } from '../../../src/shared/jbeam/serialize';
-import { readTable, withoutResets, writeTable, JbeamTableError, type WritableRecord } from '../../../src/shared/jbeam/tables';
+import { serializeJbeam, type WritableValue } from '../../../src/shared/jbeam/serialize';
+import { closeTable, readTable, withoutResets, writeTable, JbeamTableError, type WritableRecord } from '../../../src/shared/jbeam/tables';
 
 const NODES: JbeamValue = [
   { nodeMaterial: '|NM_METAL' },
@@ -100,5 +100,20 @@ describe('writeTable', () => {
     const text = serializeJbeam(doc);
     expect(text).toMatchSnapshot();
     expect(() => parseJbeam(text, { strict: true })).not.toThrow();
+  });
+});
+
+describe('closeTable', () => {
+  it('puts back what a part left running, as the game reads the next part’s rows after it', () => {
+    const window: WritableValue[] = [['id1:', 'id2:'], { breakGroup: 'windshield', beamSpring: 5 }, ['a', 'b'], { beamType: '|BOUNDED' }, ['b', 'c']];
+    const closed = closeTable(window, { breakGroup: '', beamType: '|NORMAL', deformGroup: '' });
+    expect(closed.at(-1)).toEqual({ breakGroup: '', beamType: '|NORMAL' });
+    const joined = readTable([...closed, ['d', 'e']] as JbeamValue);
+    expect(joined.records.at(-1)!.options).toMatchObject({ breakGroup: '', beamType: '|NORMAL' });
+  });
+
+  it('adds nothing to a table that ends plain', () => {
+    const t = [['id1:', 'id2:'], { breakGroup: 'x' }, ['a', 'b'], { breakGroup: '' }];
+    expect(closeTable(t, { breakGroup: '' })).toEqual(t);
   });
 });

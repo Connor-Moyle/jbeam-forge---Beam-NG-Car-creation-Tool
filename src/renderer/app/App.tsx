@@ -64,7 +64,7 @@ import { addSuspensionOption, fitSuspension, setUpAxles } from '@renderer/suspen
 import { addEngineOption, fitPowertrain } from '@renderer/powertrain/commands';
 import { addFromTemplate } from '@renderer/scripts/commands';
 import { BUILT_IN_TEMPLATES } from '@shared/lua/library';
-import { hingeAll } from '@renderer/hinges/commands';
+import { hingeAll, updateHinge } from '@renderer/hinges/commands';
 import { handlesFromHinges } from '@renderer/triggers/commands';
 import { toggleFeature } from '@renderer/features/commands';
 import styles from './App.module.css';
@@ -172,6 +172,19 @@ function AppEffects() {
           const prep = prepareExport();
           return prep ? prep.bundle.files.filter((f) => 'text' in f && /\.(jbeam|pc|json)$/.test(f.path)).map((f) => ({ path: f.path, text: (f as { text: string }).text })) : null;
         },
+        // Set values anywhere in the project (extremes no slider is dragged to by hand), as one undoable edit.
+        patchDoc: (steps: { path: (string | number)[]; value: unknown }[]) =>
+          projectStore.getState().execute({
+            label: 'Test edit',
+            apply: (d) => {
+              for (const { path, value } of steps) {
+                let at = d as unknown as Record<string | number, unknown>;
+                for (const key of path.slice(0, -1)) at = (at[key] ??= {}) as typeof at;
+                at[path[path.length - 1]!] = value;
+              }
+            },
+          }),
+        updateHinge: (partId: string, patch: Parameters<typeof updateHinge>[1]) => updateHinge(partId, patch),
         hingeAll: () => hingeAll(),
         handlesFromHinges: () => handlesFromHinges(),
         toggleFeature: (kind: string, on: boolean) => toggleFeature(kind as Parameters<typeof toggleFeature>[0], on),

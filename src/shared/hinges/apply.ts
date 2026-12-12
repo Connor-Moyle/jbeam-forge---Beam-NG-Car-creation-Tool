@@ -4,7 +4,7 @@ import type { Hinge } from './schema';
 
 type Doc = Pick<Project, 'nodes' | 'beams' | 'hinges'>;
 
-export const HINGE_BEAM_KINDS = new Set(['hinge', 'mount', 'limit', 'support', 'popopen']);
+export const HINGE_BEAM_KINDS = new Set(['hinge', 'mount', 'limit', 'support', 'popopen', 'strut']);
 
 /** Hinge-built node ids look like <prefix>h1, <prefix>h2, <prefix>lt, <prefix>lb (numbered on a clash). */
 function isHingeNode(id: string, prefix: string): boolean {

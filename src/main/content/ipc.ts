@@ -13,6 +13,7 @@ import { addFolder, addMaterial, addScript, cloneContentRepo, publish, publishSt
 import { MaterialDefSchema } from '@shared/materials/schema';
 import { LibraryScriptSchema } from '@shared/lua/types';
 import type { Packs } from './packs';
+import { copyToGame } from './toGame';
 import { type ContentService } from './service';
 import { assetRole, type UpdateService } from './updates';
 
@@ -37,6 +38,8 @@ export interface ContentContext {
   where: () => { root: string; preferred: string; fallback: boolean };
   /** Running as the portable exe: its folder. */
   portableDir: string | undefined;
+  /** The game's user folder, from the settings or found. */
+  gameUserDir: () => Promise<string | null>;
 }
 
 /** The repository each kind downloads from. */
@@ -74,6 +77,18 @@ export function registerContentHandlers(ctx: ContentContext): void {
     z.object({ kind: Kind }),
   );
   registerInvoke('content:remove', ({ kind, ids }) => ctx.content().remove(kind, ids), z.object({ kind: Kind, ids: Ids }));
+  registerInvoke(
+    'content:toGame',
+    async ({ kind }) => {
+      const userDir = await ctx.gameUserDir();
+      if (!userDir) throw new Error('BeamNG user folder not found: set it in Settings → BeamNG.');
+      const status = await ctx.content().status(kind);
+      const r = await copyToGame(kind, status.dir, status.installed, userDir);
+      ctx.logger.info(`${r.items} ${kind} copied to the game: ${r.dir}`);
+      return r;
+    },
+    z.object({ kind: Kind }),
+  );
   registerInvoke(
     'content:reveal',
     async ({ kind }) => {

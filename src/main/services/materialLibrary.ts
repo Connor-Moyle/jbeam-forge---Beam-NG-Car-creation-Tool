@@ -7,6 +7,7 @@ import { createWriteStream, type Dirent } from 'node:fs';
 import { MaterialDefSchema, TEXTURE_SLOTS, type MaterialDef } from '@shared/materials/schema';
 import { describeError, type Logger } from '@shared/logger';
 import type { ObjectItem } from '@shared/ipc-contract';
+import { JbmatSchema, mapPaths, ObjectFileSchema } from '@shared/content/library';
 import { safeJoin, withZip } from '../beamng/zip';
 import { atomicWrite } from './atomicWrite';
 
@@ -30,12 +31,6 @@ export const LibraryItemSchema = z.object({
 export type LibraryItem = z.infer<typeof LibraryItemSchema>;
 
 const FileSchema = z.object({ version: z.literal(1), items: z.array(LibraryItemSchema) });
-const JbmatSchema = z.object({ version: z.literal(1), name: z.string().min(1), category: z.string(), def: MaterialDefSchema });
-
-/** Every texture path a material uses, per layer and slot. */
-export function mapPaths(def: MaterialDef, fn: (path: string) => string): MaterialDef {
-  return { ...def, layers: def.layers.map((l) => ({ ...l, maps: Object.fromEntries(Object.entries(l.maps).map(([slot, p]) => [slot, p.startsWith('/vehicles/') ? p : fn(p)])) })) };
-}
 
 export function texturesOf(def: MaterialDef): string[] {
   const out = new Set<string>();
@@ -228,8 +223,6 @@ export async function loadBundledPack(dir: string, logger: Logger, prefix = 'pac
   logger.info(`material pack: ${items.length} materials from`, dir);
   return items;
 }
-
-const ObjectFileSchema = z.object({ version: z.literal(1), name: z.string().min(1), category: z.string(), group: z.string(), mesh: z.string().min(1), material: MaterialDefSchema.nullable(), source: z.string().optional(), credit: z.string().optional(), gameMaterials: z.boolean().optional() });
 
 /** The objects pack shipped with the app: every <Group>/<Category>/<Name>/object.json under `dir`, paths made absolute. */
 export async function loadBundledObjects(dir: string, logger: Logger, prefix = 'obj'): Promise<ObjectItem[]> {

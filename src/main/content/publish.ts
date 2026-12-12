@@ -6,7 +6,8 @@ import type { ContentKind } from '@shared/content/manifest';
 import { isSafeDir } from '@shared/content/manifest';
 import type { LibraryScript } from '@shared/lua/types';
 import type { MaterialDef } from '@shared/materials/schema';
-import { mapPaths, texturesOf } from '../services/materialLibrary';
+import { mapPaths } from '@shared/content/library';
+import { texturesOf } from '../services/materialLibrary';
 import type { PublishStatus } from '@shared/content/types';
 
 /**

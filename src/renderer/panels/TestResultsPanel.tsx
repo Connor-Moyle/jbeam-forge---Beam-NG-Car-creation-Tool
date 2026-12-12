@@ -20,6 +20,8 @@ import { Select } from '@renderer/ui/components/Select';
 import { Toggle } from '@renderer/ui/components/Toggle';
 import { useLiveView } from '@renderer/sim/liveMeshes';
 import type { AxleSpec, HingeSpec, ScenarioId } from '@shared/sim/scenarios';
+import { isInGame } from '@ingame/currentCar';
+import { GameTests } from './GameTests';
 import styles from './TestResultsPanel.module.css';
 
 const SPEEDS = [
@@ -32,6 +34,7 @@ const SPEEDS = [
 export function TestResultsPanel() {
   const active = useSim((s) => s.active);
   const hasStructure = useProjectStore((s) => (s.doc?.nodes.length ?? 0) > 0);
+  if (isInGame()) return <GameTests />;
   if (!active) {
     // Before Test Mode: the quick suspension check works on the meshes alone.
     return (

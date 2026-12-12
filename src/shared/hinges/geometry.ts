@@ -109,6 +109,29 @@ export function guessHinge(kind: string, part: readonly Pt[], body: readonly Pt[
       const all = band(1, 'lo', 0.15);
       axis = [argBy(all, (p) => p[0]), argBy(all, (p) => -p[0])];
     }
+    // Upright, and out at the skin: a door's front edge follows the glass inwards as it goes up, and
+    // a hinge line leaning with it had the door's own weight swing it shut again (seen in the game).
+    const [low, high] = axis;
+    const lean = Math.hypot(high[0] - low[0], high[1] - low[1]);
+    if (lean > 1e-6 && lean < Math.abs(high[2] - low[2])) {
+      const x = side * Math.max(side * low[0], side * high[0]);
+      const y = (low[1] + high[1]) / 2;
+      axis = [
+        [x, y, low[2]],
+        [x, y, high[2]],
+      ];
+    }
+    // A door with its nodes in rows may have only its topmost ones at the front edge: a hinge line a
+    // few centimetres long, askew, jammed it shut (seen in the game). It stands down the edge instead.
+    const [p, q] = axis;
+    if (size[2] > 0.3 && size[2] > size[0] && Math.abs(p[2] - q[2]) < size[2] * 0.3) {
+      const x = side * Math.max(side * p[0], side * q[0]);
+      const y = (p[1] + q[1]) / 2;
+      axis = [
+        [x, y, lo[2] + size[2] * 0.15],
+        [x, y, lo[2] + size[2] * 0.55],
+      ];
+    }
     const rear = band(1, 'hi', 0.15);
     const latchZ = lo[2] + size[2] * 0.45;
     latch = rear.length ? argBy(rear, (p) => Math.abs(p[2] - latchZ)) : null;

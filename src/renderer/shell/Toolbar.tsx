@@ -82,11 +82,12 @@ export function Toolbar() {
           <Button
             icon={testing ? Square : Play}
             className={styles.step}
-            title={testing ? 'Leave Test Mode' : hasStructure ? 'Test Mode: run the physics sandbox' : 'Test Mode (generate structure first)'}
+            title={ingame ? 'Testing: drive it, check it one thing at a time, and read the car live' : testing ? 'Leave Test Mode' : hasStructure ? 'Test Mode: run the physics sandbox' : 'Test Mode (generate structure first)'}
             aria-pressed={testing}
-            disabled={!testing && !hasStructure}
+            disabled={!ingame && !testing && !hasStructure}
             onClick={() => {
-              if (testing) stopTestMode();
+              if (ingame) showPanel('test-results');
+              else if (testing) stopTestMode();
               else if (startTestMode()) showPanel('test-results');
             }}
             data-testid="toolbar-test"
@@ -127,7 +128,7 @@ export function Toolbar() {
             </Button>
           )}
           {ingame && (
-            <Button icon={ShieldCheck} title="Unlatch and shut every door and lid, drive a skidpad, and run into a bollard at 50 km/h: each says pass or fail on screen" onClick={() => void checkInGame()} disabled={!canExport} data-testid="toolbar-check-in-game">
+            <Button icon={ShieldCheck} title="Unlatch and shut every door and lid, move the rams, drop it 1 m, drive a skidpad, and run into a bollard at 50 km/h: each says pass or fail on screen" onClick={() => void checkInGame()} disabled={!canExport} data-testid="toolbar-check-in-game">
               Check
             </Button>
           )}

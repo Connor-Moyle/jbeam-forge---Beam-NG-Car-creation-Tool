@@ -1,3 +1,4 @@
+import { gameText } from '../beamng/gameText';
 import { isJbeamObject, type JbeamObject, type JbeamValue } from '../jbeam/parse';
 import { slotTypesOf } from '../jbeam/slots';
 
@@ -74,7 +75,7 @@ export function slotRows(body: JbeamObject): SlotRow[] {
 
 export function partTitleOf(body: JbeamObject, name: string): string {
   const info = isJbeamObject(body.information) ? body.information : null;
-  return typeof info?.name === 'string' && info.name.trim() ? info.name.trim() : name;
+  return gameText(info?.name) || name;
 }
 
 /** A part and the defaults of its slots, all the way down. */

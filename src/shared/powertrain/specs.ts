@@ -1,3 +1,4 @@
+import { gameText } from '../beamng/gameText';
 import { isJbeamObject, type JbeamObject, type JbeamValue } from '../jbeam/parse';
 
 /**
@@ -17,17 +18,10 @@ export function powertrainDevices(part: JbeamObject): string[] {
 export const isEnginePart = (p: JbeamObject) => powertrainDevices(p).some((d) => d === 'combustionEngine' || d === 'electricMotor');
 export const isGearboxPart = (p: JbeamObject) => powertrainDevices(p).some((d) => /gearbox$/i.test(d));
 
-/** A part's display name (the game sometimes stores a per-language object). */
+/** A part's display name. */
 export function partTitle(part: JbeamObject, fallback: string): string {
   const info = isJbeamObject(part.information) ? part.information : null;
-  const n = info?.name;
-  // Untranslated keys ("ui.vehicleconfig.information.name.BRAND TCM 8.9L…"): keep the readable tail.
-  if (typeof n === 'string' && n.trim()) return n.trim().replace(/^ui\.[\w.]+\.name\.(BRAND\s+)?/, '');
-  if (isJbeamObject(n)) {
-    const s = Object.values(n).find((v): v is string => typeof v === 'string' && !!v.trim());
-    if (s) return s.trim();
-  }
-  return fallback;
+  return gameText(info?.name) || fallback;
 }
 
 export interface EngineSpecs {

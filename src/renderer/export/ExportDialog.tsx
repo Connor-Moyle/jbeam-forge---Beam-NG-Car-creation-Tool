@@ -154,7 +154,9 @@ export function ExportDialog() {
               <>
                 <p className={styles.heading}>Test it in BeamNG (docs/testing-in-beamng.md)</p>
                 <ol className={styles.steps}>
-                  {isInGame() ? (
+                  {isInGame() && result.mode !== 'install' ? (
+                    <li>The zip is in the game&rsquo;s user folder, kept out of mods so the game doesn&rsquo;t load it. Share it, or use “Install to BeamNG” to drive this car now.</li>
+                  ) : isInGame() ? (
                     <li>The game has loaded it already: close JBeam Forge (F10), open the vehicle selector and pick “{prepared?.bundle.projectName}”.</li>
                   ) : (
                     <>
@@ -240,7 +242,7 @@ export function ExportDialog() {
                 </ScrollArea>
               </section>
             )}
-            <p className={styles.note}>“Install to BeamNG” writes mods/unpacked/{slug} in your BeamNG user folder, replacing only an earlier export from JBeam Forge.</p>
+            <p className={styles.note}>“Install to BeamNG” writes mods/unpacked/{isInGame() ? `jbeam_forge_${slug}` : slug} in your BeamNG user folder, replacing only an earlier export from JBeam Forge.</p>
           </>
         )}
       </div>

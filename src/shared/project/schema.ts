@@ -23,7 +23,7 @@ import { EngineDesignSchema } from '../powertrain/design';
  * may tighten the type without a migration; anything else needs one.
  */
 export const PROJECT_FORMAT = 'jbforge';
-export const CURRENT_PROJECT_VERSION = 29;
+export const CURRENT_PROJECT_VERSION = 30;
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
 
@@ -130,6 +130,8 @@ export const SplitSchema = z.object({
 });
 
 export const PartSchema = z.object({
+  /** A seat from the game: where its occupant's hip goes, from the low corner of the seat's own nodes (absent = worked out from its shape). */
+  hip: z.tuple([z.number(), z.number(), z.number()]).optional(),
   id: z.string().min(1),
   /** Taxonomy entry this part instantiates (built-in, user or project custom). */
   taxonomyId: z.string().min(1),
@@ -151,8 +153,8 @@ export const PartSchema = z.object({
 
 const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
 export const NODE_ID = /^[A-Za-z][A-Za-z0-9_]*$/;
-/** edge/brace: the part's own skin and bracing; attach: to its parent; hinge…popopen: a hinged part's hinge, limiter, seals and mounts (Phase 9). */
-export const BEAM_KINDS = ['edge', 'brace', 'attach', 'hinge', 'mount', 'limit', 'support', 'popopen'] as const;
+/** edge/brace: the part's own skin and bracing; attach: to its parent; hinge…strut: a hinged part's hinge, limiter, seals, mounts and gas struts (Phase 9). */
+export const BEAM_KINDS = ['edge', 'brace', 'attach', 'hinge', 'mount', 'limit', 'support', 'popopen', 'strut'] as const;
 export const PROXY_MODE_VALUES = ['surface', 'decimate', 'hull', 'box', 'cylinder', 'lattice'] as const;
 export const BRACING_VALUES = ['none', 'light', 'standard', 'heavy'] as const;
 export const ATTACHMENT_STYLE_VALUES = ['bolted', 'clipped', 'rivets', 'welded'] as const;
@@ -174,6 +176,8 @@ export const StructNodeSchema = z.object({
   weight: z.number().positive(),
   /** Moved/edited by hand: regeneration keeps it (Phase 7). */
   manual: z.boolean().optional(),
+  /** Came with its beams from a car the game was running: the pair holds as it is, so the export adds no weight to it. */
+  asInGame: z.boolean().optional(),
   options: RowOptionsSchema.optional(),
 });
 
@@ -191,6 +195,29 @@ export const StructTriSchema = z.object({
   ids: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1)]),
   partId: z.string().min(1),
   options: RowOptionsSchema.optional(),
+});
+
+/** Holds the angle between two pairs of nodes (a hinge's points, a brace): brought over with a car from the game. */
+export const TorsionbarSchema = z.object({
+  partId: z.string().min(1),
+  ids: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1), z.string().min(1)]),
+  spring: z.number().nonnegative(),
+  damp: z.number().nonnegative(),
+  /** Absent = never bends, never breaks. */
+  deform: z.number().nonnegative().optional(),
+  strength: z.number().nonnegative().optional(),
+  precompressionAngle: z.number().optional(),
+});
+
+/** A line of nodes others slide along (a tailgate's hinge edge, a dashboard's mount): brought over with a car from the game. */
+export const RailSchema = z.object({
+  partId: z.string().min(1),
+  name: z.string().regex(NODE_ID),
+  links: z.array(z.string().min(1)).min(2),
+  looped: z.boolean(),
+  capped: z.boolean(),
+  /** What slides on it. Absent strength = never comes off. */
+  slides: z.array(z.object({ id: z.string().min(1), spring: z.number().nonnegative(), strength: z.number().nonnegative().optional(), tolerance: z.number().nonnegative(), fixed: z.boolean() })),
 });
 
 export const PartProxySchema = z.object({
@@ -767,8 +794,12 @@ export const ProjectV28Schema = ProjectV27Schema.extend({
 
 /** v29: a part may be generated as BeamNG-style rows (proxy mode 'lattice'); hydraulic rams (hydros). */
 export const ProjectV29Schema = ProjectV28Schema.extend({
-  formatVersion: z.literal(29),
+  formatVersion: z.literal(30),
   hydros: z.array(HydroSchema).optional(),
+  /** Torsion bars of a car brought over from the game (v30). */
+  torsionbars: z.array(TorsionbarSchema).optional(),
+  /** And its rails (v30). */
+  rails: z.array(RailSchema).optional(),
 });
 
 export const ProjectSchema = ProjectV29Schema;

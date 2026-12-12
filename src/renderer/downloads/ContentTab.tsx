@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FolderOpen, RefreshCw, Trash2, X } from 'lucide-react';
+import { Download, FolderOpen, Gamepad2, RefreshCw, Trash2, X } from 'lucide-react';
 import type { ContentKind, ContentManifest } from '@shared/content/manifest';
 import type { ContentInfo, ContentProgress, ContentRef, DownloadResult } from '@shared/content/types';
 import { call } from '@renderer/diagnostics/ipc';
@@ -157,6 +157,16 @@ export function ContentTab({ kind, info, onInfo }: { kind: ContentKind; info: Co
     }
   };
 
+  const toGame = async () => {
+    setError(null);
+    try {
+      const r = await call('content:toGame', { kind });
+      pushStatus(`${r.items} ${LABEL[kind].many} are in the game too: open JBeam Forge there and they're listed.`, 'success');
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
   const toggle = (id: string, on: boolean) => {
     const next = new Set(selected);
     if (on) next.add(id);
@@ -207,6 +217,9 @@ export function ContentTab({ kind, info, onInfo }: { kind: ContentKind; info: Co
           <span className={`${styles.mono} ${styles.grow}`} title={status.dir}>
             {status.dir}
           </span>
+          <Button size="sm" variant="ghost" icon={Gamepad2} disabled={busy || !installedCount} onClick={() => void toGame()} title="Put what you’ve downloaded where JBeam Forge inside BeamNG finds it" data-testid={`${kind}-to-game`}>
+            Use in the game too
+          </Button>
           <Button size="sm" variant="ghost" icon={FolderOpen} onClick={() => void call('content:reveal', { kind })}>
             Open folder
           </Button>

@@ -592,6 +592,25 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
       for (const r of refs) if (!own.has(r)) rigid.add(r);
     }
 
+  // A frame point that slides on one of the set's rails (a long-travel coilover's top, held by its
+  // body) goes wherever the track change or the user's own move took that rail. Left behind, the
+  // desert truck's towers sat 17 cm beside their coilovers; the game puts such a node on its rail
+  // at spawn, and the bolts broke before the car had moved.
+  const railShift = new Map<string, V3>();
+  for (const body of Object.values(input.parts)) {
+    if (!Array.isArray(body.slidenodes)) continue;
+    for (const r of readTable(body.slidenodes).records) {
+      const id = r.values['id:'];
+      const name = r.values.railName;
+      if (typeof id !== 'string' || typeof name !== 'string' || own.has(id) || railShift.has(id)) continue;
+      const rail = Object.values(input.parts).map((p) => (isJbeamObject(p.rails) ? p.rails[name] : undefined)).find(isJbeamObject);
+      const links = (Array.isArray(rail?.['links:']) ? rail['links:'] : []).filter((n): n is string => typeof n === 'string' && worldAt.has(n));
+      if (!links.length) continue;
+      const by = links.map((n) => [0, 1, 2].map((k) => worldAt.get(n)![k]! - baseAt.get(n)![k]! - input.offset[k]!) as V3).reduce(add);
+      railShift.set(id, by.map((v) => round6(v / links.length)) as V3);
+    }
+  }
+
   // The original car's body nodes → the new car's nearest node that can take them. When none is
   // close, the point stays where the set needs it, as a node of its own bolted to the nearest body
   // nodes: snapping the Autobello's front crossmember points 20-30 cm onto the two nearest body
@@ -622,6 +641,17 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
   const took = (ids: readonly string[]) => {
     for (const id of ids) bolted.set(id, (bolted.get(id) ?? 0) + 1);
   };
+  // Points only "optional" beams reach (the pickup's exhaust hangs from two crossmembers the long
+  // frames have): the game leaves such a beam out where the point isn't, and so does the new car,
+  // unless it has a node right there.
+  const needed = new Set<string>();
+  for (const body of Object.values(input.parts))
+    for (const [section, v] of Object.entries(body)) {
+      if (['information', 'slotType', 'slots', 'slots2', 'flexbodies', 'variables', 'nodes'].includes(section)) continue;
+      if (section !== 'beams' || !Array.isArray(v)) collectStrings(v, needed);
+      else for (const row of v.slice(1)) if (Array.isArray(row) && !row.some((c) => isJbeamObject(c) && c.optional === true)) collectStrings(row.slice(0, 2), needed);
+    }
+  const left = new Set<string>();
   const attached: Record<string, string> = {};
   const extra: [string, V3, number?][] = [];
   const mounts: [string, string][] = [];
@@ -634,7 +664,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     // A hub node the wheel part will bring is no part of the old body: made into a mounting point, it
     // sat at the wheel part's own coordinates (by the car's middle) with the arms beamed to it.
     if (takesWheelParts && HUB_NODE.test(id)) continue;
-    const at = add(pos, input.offset);
+    const at = add(add(pos, input.offset), railShift.get(id) ?? [0, 0, 0]);
     // A light node under stiff beams shakes the car apart: the Barstow gearbox's 20 MN/m beam to its
     // own exhaust landed on the Autobello's 0.4 kg exhaust node. Such nodes are passed over.
     const k = anchorSpring.get(id) ?? 0;
@@ -653,6 +683,8 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     if (best && best.d <= MOUNT_SNAP ** 2) {
       attached[id] = best.id;
       nodeIds.set(id, best.id);
+    } else if (best && !needed.has(id)) {
+      left.add(id);
     } else if (best) {
       const kept = `${input.nodePrefix}${id}`;
       nodeIds.set(id, kept);
@@ -802,12 +834,17 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
         part[section] = value.map((row, i) => (i > 0 && Array.isArray(row) && typeof row[0] === 'string' && col >= 0 && input.tuning[row[0]] !== undefined ? row.map((c, j) => (j === col ? input.tuning[row[0] as string]! : c)) : row));
       } else if ((section === 'beams' || section === 'triangles') && Array.isArray(value)) {
         // Two of the original car's nodes can land on one node of the new car: a beam between them
-        // is then zero length, and two beams the same ("zero size beam", "duplicated beam").
-        const seen = new Set<string>();
+        // is then zero length, and two beams the same ("zero size beam", "duplicated beam"). What the
+        // game itself has twice between the same two nodes stays: a spring, then its damper, then the
+        // stops. Dropped as repeats, the pickup's front axle had no dampers and the truck never stopped bobbing.
+        const seen = new Map<string, string>();
+        const alike = new Set<string>();
+        let running: JbeamObject = {};
         const n = section === 'beams' ? 2 : 3;
         // A point of the old car's frame: not the set's own, and not the gearbox's.
         const ofFrame = (id: JbeamValue | undefined) => typeof id === 'string' && !own.has(id) && !input.linkedNodes?.[id] && input.anchors[id] !== undefined;
         part[section] = (renameStrings(value, nodeIds) as JbeamValue[]).filter((row, i) => {
+          if (isJbeamObject(row)) running = { ...running, ...row };
           if (i === 0 || !Array.isArray(row) || row.slice(0, n).some((c) => typeof c !== 'string')) return true;
           // A beam from one point of the old car's frame to another (an engine's mount brackets, a
           // subframe's braces) was part of that frame. Here both its ends are bolted to the new body
@@ -815,11 +852,16 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
           // spawn and took the engine with them.
           const from = value[i];
           if (section === 'beams' && Array.isArray(from) && ofFrame(from[0]) && ofFrame(from[1])) return false;
+          if (Array.isArray(from) && from.slice(0, n).some((c) => left.has(c as string))) return false;
           const ids = row.slice(0, n) as string[];
           if (new Set(ids).size < n) return false;
           const key = [...ids].sort().join('|');
-          if (seen.has(key)) return false;
-          seen.add(key);
+          const was = Array.isArray(from) ? (from.slice(0, n) as string[]).sort().join('|') : key;
+          if ((seen.get(key) ?? was) !== was) return false;
+          seen.set(key, was);
+          const same = `${key} ${JSON.stringify([running, row.slice(n)])}`;
+          if (alike.has(same)) return false;
+          alike.add(same);
           return true;
         });
       } else part[section] = renameStrings(value, nodeIds);

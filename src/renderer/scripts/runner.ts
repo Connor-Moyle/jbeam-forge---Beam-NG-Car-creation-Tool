@@ -1,4 +1,5 @@
 import type { SandboxInput, SandboxResult } from '@shared/lua/sandbox';
+import { isInGame } from '@renderer/diagnostics/inGame';
 import { attachWorkerLogRelay } from '@renderer/diagnostics/workerRelay';
 
 /**
@@ -24,7 +25,10 @@ function kill(): void {
   detach = null;
 }
 
-export function runScriptTest(input: SandboxInput, timeoutMs = 15_000): Promise<SandboxResult> {
+export async function runScriptTest(input: SandboxInput, timeoutMs = 15_000): Promise<SandboxResult> {
+  // No workers in the game's interface: the same Lua VM runs here instead. Its own step limit ends an
+  // endless script, and the script reaches nothing outside the VM either way.
+  if (isInGame()) return (await import('@shared/lua/sandbox')).runSandbox(input);
   const w = ensure();
   const id = ++seq;
   return new Promise((resolve) => {

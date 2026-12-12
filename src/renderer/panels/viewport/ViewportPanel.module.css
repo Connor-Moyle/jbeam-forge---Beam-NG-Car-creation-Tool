@@ -149,3 +149,16 @@ button.pill:hover {
   font-size: var(--text-label);
   pointer-events: none;
 }
+
+/* Views from each side, for the view drawn without WebGL */
+.views {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  z-index: var(--z-overlay);
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}

@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import yazl from 'yazl';
-import { buildPartObjects, panelCategory } from '../../src/main/beamng/partObjects';
+import { buildPartObjects } from '../../src/main/beamng/partObjects';
+import { panelCategory } from '../../src/shared/beamng/cutSets';
 import { panelModFiles } from '../../src/shared/export/modKinds';
 import { parseJbeam } from '../../src/shared/jbeam/parse';
 

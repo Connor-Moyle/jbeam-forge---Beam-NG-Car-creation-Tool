@@ -3,11 +3,9 @@ import { placeTrigger, useTriggerUi } from '@renderer/triggers/commands';
 import { useSkinUi } from '@renderer/skins/commands';
 import { previewDefs } from '@renderer/skins/preview';
 import { triggerCorners } from '@shared/triggers/schema';
-import { addTriangleFromSelection, selectBeamsOfSelection, selectTrianglesOfSelection } from '@renderer/jbeam/commands';
 import { triKey } from '@shared/jbeam/workbench';
 import { useEffect, useRef, useState } from 'react';
 import { FileInput, MonitorX } from 'lucide-react';
-import { EmptyState } from '@renderer/ui/components/EmptyState';
 import { iconSize } from '@renderer/ui/tokens';
 import { reportError } from '@renderer/diagnostics/globalHandlers';
 import { allMeshes, useSceneStore } from '@renderer/app/stores/scene';
@@ -26,7 +24,7 @@ import { SIDE_FRAMES, startVinylSync, useVinylUi, vinylKey, vinylPointer } from 
 import { facePointer, startFacePaintSync, useFaceOverlays } from '@renderer/paint/facePaint';
 import { assignMaterial, MIME_MATERIAL } from '@renderer/materials/commands';
 import { slotsOf } from '@renderer/materials/seed';
-import { connectSelection, deleteSelection, invertSelection, mergeSelection, moveSelection, previewSelectionMove, selectAll, selectConnected, selectParts, splitSelectedBeams, mirrorSelection, addNodeAtSelection } from '@renderer/structure/editCommands';
+import { moveSelection, previewSelectionMove, selectParts } from '@renderer/structure/editCommands';
 import { EditToolbar } from '@renderer/structure/EditToolbar';
 import { applySplitSelection, useSplitTool } from '@renderer/split/splitTool';
 import { SplitToolbar } from '@renderer/split/SplitToolbar';
@@ -57,6 +55,8 @@ import { useMeshMove } from '@renderer/scene/meshMove';
 import { transformMeshes } from '@renderer/scene/meshCommands';
 import splitStyles from '@renderer/split/SplitToolbar.module.css';
 import { ViewportHeader } from './ViewportHeader';
+import { editKey } from './editKeys';
+import { SoftViewport } from './SoftViewport';
 import styles from './ViewportPanel.module.css';
 import { commitTransform, gizmoMatrix, modelKey, modelState, movedPoints, pickElement, selectedFaces, selectedPoints, useModelUi, type ModelState } from '@renderer/modelling/commands';
 import { edgesOf, livePoints } from '@shared/mesh/meshModel';
@@ -510,7 +510,7 @@ function ViewportCanvas({ antialias }: { antialias: boolean }) {
         e.preventDefault();
         return;
       }
-      if (edit.active && !splitting && editKey(e, rt)) {
+      if (edit.active && !splitting && editKey(e, () => rt.nudgeAxes())) {
         e.preventDefault();
         return;
       }
@@ -603,7 +603,15 @@ function ViewportCanvas({ antialias }: { antialias: boolean }) {
   if (fatal) throw fatal;
 
   if (glState === 'unsupported') {
-    return <EmptyState icon={MonitorX} message="WebGL 2 is unavailable, so the 3D viewport cannot start. Update your graphics driver, then use Help → Copy Diagnostic Info if it persists." />;
+    return (
+      <div className={styles.frame}>
+        <ViewportHeader />
+        <SoftViewport>
+          <EditToolbar />
+          <FocusPill />
+        </SoftViewport>
+      </div>
+    );
   }
 
   return (
@@ -732,33 +740,6 @@ function editView(
   const tris = edit.tris.length ? new Set(edit.tris) : null;
   const selectedTris = tris ? doc.tris.filter((t) => tris.has(triKey(t.ids))).map((t) => t.ids) : [];
   return { nodes, beams, selectedNodes: edit.nodes, selectedBeams: edit.beams, selectedTris };
-}
-
-/** Edit-mode keys. Returns true when the key was handled. */
-function editKey(e: KeyboardEvent, rt: ViewportRuntime): boolean {
-  const edit = useEditStore.getState();
-  if (isKey(e, 'nodeDelete')) deleteSelection();
-  else if (isKey(e, 'nodeSelectAll')) selectAll();
-  else if (isKey(e, 'nodeInvert')) invertSelection();
-  else if (isKey(e, 'nodeConnected')) selectConnected();
-  else if (isKey(e, 'nodeConnect')) connectSelection();
-  else if (isKey(e, 'nodeMerge')) mergeSelection();
-  else if (isKey(e, 'beamSplit')) splitSelectedBeams();
-  else if (isKey(e, 'nodeMirror')) mirrorSelection();
-  else if (isKey(e, 'nodeAdd')) addNodeAtSelection();
-  else if (isKey(e, 'triAdd')) addTriangleFromSelection();
-  else if (isKey(e, 'selectTris')) selectTrianglesOfSelection();
-  else if (isKey(e, 'selectBeams')) selectBeamsOfSelection();
-  else if (isKey(e, 'cancel') && (edit.nodes.length || edit.beams.length || edit.tris.length)) edit.clear();
-  else if (e.key.startsWith('Arrow') && edit.nodes.length) {
-    // The nudge step from Settings → Editing (5 mm); Shift × 5, Alt ÷ 5. Left/right and up/down follow the screen, snapped to the nearest axis.
-    const base = (useSettingsStore.getState().settings?.nudgeMm ?? 5) / 1000;
-    const step = e.shiftKey ? base * 5 : e.altKey ? base / 5 : base;
-    const { right, up } = rt.nudgeAxes();
-    const dir = e.key === 'ArrowRight' ? right : e.key === 'ArrowLeft' ? right.map((v) => -v) : e.key === 'ArrowUp' ? up : up.map((v) => -v);
-    moveSelection([dir[0]! * step, dir[1]! * step, dir[2]! * step], 'Nudge nodes');
-  } else return false;
-  return true;
 }
 
 /** Two-sided materials: the back material of each mesh whose (first) material has one. */

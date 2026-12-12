@@ -28,6 +28,7 @@ import { PANELS, type PanelId } from './panelRegistry';
 import { useShell } from './ShellContext';
 import { PRESET_LABELS } from './presets';
 import { useSettingsStore } from '@renderer/app/stores/settings';
+import { isInGame } from '@ingame/currentCar';
 import { featureHidden, panelHidden, workspaceHidden } from '@shared/appFeatures';
 import { CHANNELS } from '@renderer/panels/viewport/channels';
 import styles from './CommandPalette.module.css';
@@ -75,10 +76,10 @@ function PaletteBody({ close }: { close: () => void }) {
       hasStructure && { id: 'edit', label: edit.active ? 'Stop editing nodes & beams' : 'Edit nodes & beams', group: 'Action', hint: 'Tab', run: () => edit.setActive(!edit.active) },
       hasStructure && !featureHidden(hidden, 'testing') && {
         id: 'test',
-        label: 'Enter Test Mode',
+        label: isInGame() ? 'Testing: drive and check the car' : 'Enter Test Mode',
         group: 'Action',
         run: () => {
-          if (startTestMode()) shell.showPanel('test-results');
+          if (isInGame() || startTestMode()) shell.showPanel('test-results');
         },
       },
       { id: 'export', label: 'Export mod…', group: 'Action', run: () => void openExport() },

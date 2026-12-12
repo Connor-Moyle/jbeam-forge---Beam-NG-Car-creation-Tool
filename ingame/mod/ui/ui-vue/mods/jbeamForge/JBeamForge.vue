@@ -13,6 +13,7 @@
 // game: every service it needs goes through jbeamForge.lua.
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue"
 import { useBridge } from "@/bridge"
+import { acknowledgeRoute } from "./routeAck.js"
 
 // The game compiles this file itself, so paths are from the UI's root rather than this file.
 const BASE = "/ui/ui-vue/mods/jbeamForge/"
@@ -31,9 +32,7 @@ let gone = false
 // Tell the game's router the screen is up (it gives up on a route that doesn't say so).
 async function acknowledgeMount() {
   await nextTick()
-  const router = window.__luaRouter__
-  const result = await lua.extensions.ui_router.routeMounted(router?._pendingCanonicalRoute || "jbeamForge")
-  if (result?.success && router) router._pendingCanonicalRoute = null
+  const result = await acknowledgeRoute(window.__luaRouter__, route => lua.extensions.ui_router.routeMounted(route))
   if (!result?.success) callLua(`log("W", "jbeamForge", ${api.serializeToLua("the router did not take the screen: " + JSON.stringify(result))})`)
 }
 
@@ -78,7 +77,8 @@ onBeforeUnmount(() => {
   gone = true
   if (unmount) unmount()
   if (stylesheet) stylesheet.remove()
-  callLua("extensions.jbeamForge.close()")
+  // Already on the way to another screen: only say so (asking for "play" here cancelled that move).
+  callLua("extensions.jbeamForge.screenGone()")
 })
 </script>
 

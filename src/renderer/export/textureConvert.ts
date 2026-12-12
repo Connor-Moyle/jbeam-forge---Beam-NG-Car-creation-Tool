@@ -1,5 +1,6 @@
 import { TGALoader } from 'three/examples/jsm/loaders/TGALoader.js';
 import type { DdsJob } from '../../workers/dds.worker';
+import { isInGame } from '@renderer/diagnostics/inGame';
 import { call } from '@renderer/diagnostics/ipc';
 import { rlog } from '@renderer/diagnostics/logger';
 
@@ -64,6 +65,9 @@ export async function decodeImage(bytes: Uint8Array, path: string): Promise<{ wi
 
 /** Read, decode and encode one texture file as DDS. */
 export async function textureToDds(path: string, kind: TextureKind, opts: DdsOptions): Promise<Uint8Array> {
+  // The game's interface allows no workers, and encoding there would freeze it: the mod gets the
+  // picture as it is (the game reads PNG and JPG too) and the desktop app can convert it.
+  if (isInGame()) throw new Error('converting to DDS needs the desktop app');
   const bytes = await call('import:readFile', { path });
   const img = await decodeImage(bytes, path);
   const id = nextId++;

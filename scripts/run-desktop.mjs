@@ -3176,9 +3176,12 @@ const scenarios = [
       await hook(page, 'applyPreset', 'modelling');
       await page.getByTestId('scene-classify').click();
       await page.getByTestId('classify-apply').click();
+      // PRACTICE_MODE=lattice (etc.): the same car on another generate mode.
+      if (process.env.PRACTICE_MODE) await invoke('settings:update', { generateMode: process.env.PRACTICE_MODE });
       await page.getByTestId('toolbar-generate').click();
       for (let i = 0; i < 1800 && !((await hook(page, 'projectDoc')).nodes.length > 50); i++) await page.waitForTimeout(100);
       await page.waitForTimeout(1500);
+      if (process.env.PRACTICE_MODE) await invoke('settings:update', { generateMode: 'auto' });
       // A front suspension from the game.
       await page.getByTestId('toggle-suspension').click();
       await page.getByRole('button', { name: 'Set up axles' }).click();
@@ -3324,7 +3327,63 @@ const scenarios = [
       await page.getByTestId('config-name').fill('Stripped');
       await page.getByLabel('Front bumper part').click();
       await page.getByRole('option', { name: '(empty)' }).click();
+      // PRACTICE_CONFIGS=1: long-travel suspension and a V8 as options, and a configuration for each and both.
+      if (process.env.PRACTICE_CONFIGS) {
+        const [front, rear] = (process.env.PRACTICE_SUSPENSION ?? 'pickup/pickup_desert_suspension_IFS,pickup/pickup_desert_suspension_R').split(',');
+        await hook(page, 'fitSet', 'axleOption:0', front);
+        await hook(page, 'fitSet', 'axleOption:1', rear);
+        await hook(page, 'fitSet', 'engineOption', 'etk800/etk_engine_v8_4.4_petrol');
+        await page.waitForTimeout(1500);
+        const slots = () => page.getByTestId('config-slots').getByRole('combobox').evaluateAll((l) => l.map((e) => `${e.getAttribute('aria-label')} = ${e.textContent}`));
+        const pick = async (label, option) => {
+          await page.getByLabel(label).first().click();
+          const options = page.getByRole('option');
+          // A suspension by its place (the fitted one is first), an engine by what it is.
+          await (typeof option === 'number' ? options.nth(option) : options.filter({ hasText: option }).first()).click();
+        };
+        writeFileSync(join(outDir, 'practice-configs-slots.txt'), (await slots()).join('\n'));
+        const OTHER = 1;
+        for (const [name, susp, v8] of [['Long travel', true, false], ['V8', false, true], ['Long travel V8', true, true]]) {
+          await page.getByTestId('config-add').click();
+          await page.getByTestId('config-name').fill(name);
+          if (susp) {
+            await pick(/front axle suspension part/i, OTHER);
+            await pick(/rear axle suspension part/i, OTHER);
+          }
+          if (v8) await pick(/^engine part/i, /V8/i);
+        }
+        await shot(page, 'practice-configs');
+      }
       await page.getByTestId('toggle-configs').click();
+      // PRACTICE_RAM=1: the boot lid worked by a ram instead of its latch. PRACTICE_AERO=<lift>,<drag>: what its spoiler does with the air.
+      if (process.env.PRACTICE_RAM) {
+        const d = await hook(page, 'projectDoc');
+        const lid = d.parts.find((p) => p.taxonomyId === 'trunk');
+        await hook(page, 'updateHinge', lid.id, { latch: null, holdOpen: false });
+        await hook(page, 'applyPreset', 'moving');
+        await hook(page, 'selectPart', lid.id);
+        const now = await hook(page, 'projectDoc');
+        const far = now.nodes.filter((n) => n.partId === lid.id && !/(h1|h2|lt|lb)\d*$/.test(n.id)).sort((a, b) => b.pos[1] - a.pos[1])[0];
+        const body = now.parts.find((p) => p.taxonomyId === 'body').id;
+        const dist = (n) => Math.hypot(...n.pos.map((v, i) => v - far.pos[i]));
+        // A body node well below the lid's far edge: the ram pushes it up.
+        const foot = now.nodes.filter((n) => n.partId === body && far.pos[2] - n.pos[2] > 0.25 && dist(n) < 0.9).sort((a, b) => Math.abs(a.pos[0] - far.pos[0]) - Math.abs(b.pos[0] - far.pos[0]))[0];
+        assert(foot, 'a body node under the boot lid for the ram to stand on');
+        await page.getByTestId('moving-hydros').waitFor();
+        await hook(page, 'editSelect', [foot.id, far.id]);
+        await page.getByTestId('moving-add-hydro').click();
+        await page.getByTestId('hydro-preset').click();
+        await page.getByRole('option', { name: 'Light strut (hatch, wing)' }).click();
+        await page.getByTestId('hydro-keys').click();
+        await page.waitForTimeout(500);
+        await shot(page, 'practice-ram');
+      }
+      if (process.env.PRACTICE_AERO) {
+        const [lift, drag] = process.env.PRACTICE_AERO.split(',').map(Number);
+        const d = await hook(page, 'projectDoc');
+        const wing = d.parts.find((p) => p.taxonomyId === 'spoiler');
+        await hook(page, 'patchDoc', [{ path: ['proxy', 'parts', wing.id, 'aero'], value: { mode: 'custom', lift, stall: 0.22, drag } }]);
+      }
       await shot(page, 'practice-real-finished');
       // Export → Install, then read it back the way the game does.
       await page.getByTestId('toolbar-export').click();

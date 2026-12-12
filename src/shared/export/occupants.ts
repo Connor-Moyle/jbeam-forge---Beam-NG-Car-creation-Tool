@@ -38,12 +38,24 @@ const leftmost = (ns: readonly SeatNode[]) => ns.reduce((a, n) => (n.pos[0]! > a
 const rightmost = (ns: readonly SeatNode[]) => ns.reduce((a, n) => (n.pos[0]! < a.pos[0]! ? n : a));
 const mean = (ns: readonly SeatNode[], i: number) => ns.reduce((a, n) => a + n.pos[i]!, 0) / ns.length;
 
+const low = (nodes: readonly SeatNode[], axis: 0 | 1 | 2) => Math.min(...nodes.map((n) => n.pos[axis]!));
+
+/** The game's dummy puts its reference node here from where its slot is moved to (measured in 0.40). */
+const HIP_TO_REF = [0, 0.008, 0.236] as const;
+
+/** Where a seat's occupants sit, from their reference nodes in the game: see `hip` on a part. */
+export function hipOf(seat: readonly SeatNode[], refs: readonly (readonly [number, number, number])[]): [number, number, number] | undefined {
+  if (!seat.length || !refs.length) return undefined;
+  const at = (i: 0 | 1 | 2) => r3(refs.reduce((s, r) => s + r[i], 0) / refs.length - HIP_TO_REF[i] - low(seat, i));
+  return [at(0), at(1), at(2)];
+}
+
 /**
  * The slot row for a seat's occupant. The cushion is the seat's lower half of nodes, the
  * backrest its upper; the body sits 0.3 m behind the cushion's front edge, just above it,
  * reclined 15° like the stock seats.
  */
-export function seatOccupantSlot(seatId: string, label: string, nodes: readonly SeatNode[], opts: { driver: Hand | null; mesh?: string }): WritableValue[] {
+export function seatOccupantSlot(seatId: string, label: string, nodes: readonly SeatNode[], opts: { driver: Hand | null; mesh?: string; hip?: readonly [number, number, number] | undefined }): WritableValue[] {
   const zMin = Math.min(...nodes.map((n) => n.pos[2]!));
   const zMax = Math.max(...nodes.map((n) => n.pos[2]!));
   const zMid = (zMin + zMax) / 2;
@@ -76,7 +88,7 @@ export function seatOccupantSlot(seatId: string, label: string, nodes: readonly 
       coreSlot: true,
       // The hip sits just above the cushion's front lip, and never below a quarter of the seat's height
       // (the hull's front nodes can all be on the seat's base, under the cushion).
-      nodeMove: { x: r3(mean([picks.FL, picks.FR, picks.RL, picks.RR], 0)), y: r3(Math.min(frontY + 0.3, backY)), z: r3(Math.max(Math.max(...f.map((n) => n.pos[2]!)) + 0.03, zMin + 0.25 * (zMax - zMin))) },
+      nodeMove: opts.hip ? { x: r3(low(nodes, 0) + opts.hip[0]), y: r3(low(nodes, 1) + opts.hip[1]), z: r3(zMin + opts.hip[2]) } : { x: r3(mean([picks.FL, picks.FR, picks.RL, picks.RR], 0)), y: r3(Math.min(frontY + 0.3, backY)), z: r3(Math.max(Math.max(...f.map((n) => n.pos[2]!)) + 0.03, zMin + 0.25 * (zMax - zMin))) },
       nodeRotate1: { x: -15, y: 0, z: 0 },
       variables,
     },

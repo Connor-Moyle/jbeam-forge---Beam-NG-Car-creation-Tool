@@ -349,6 +349,10 @@ export interface InvokeContract {
   'content:download': { req: { kind: ContentKind; ref: string; ids: string[] | 'all' }; res: DownloadResult };
   'content:cancel': { req: { kind: ContentKind }; res: undefined };
   'content:remove': { req: { kind: ContentKind; ids: string[] | 'all' }; res: string[] };
+  /** Copy what's downloaded of a kind into the game's user folder, for JBeam Forge in the game. */
+  /** Put one engine, gearbox, suspension or panel of the catalogue where the in-game version lists it. */
+  'content:setToGame': { req: { id: string }; res: { dir: string } };
+  'content:toGame': { req: { kind: ContentKind }; res: { items: number; dir: string } };
   /** Show the content folder (or one kind's) in the file manager. */
   'content:reveal': { req: { kind?: ContentKind }; res: undefined };
   /** Publishing to the download library: the local copy of the content repository and what's changed in it. */
@@ -511,6 +515,8 @@ export const INVOKE_CHANNELS = [
   'content:download',
   'content:cancel',
   'content:remove',
+  'content:toGame',
+  'content:setToGame',
   'content:reveal',
   'publish:status',
   'ai:status',

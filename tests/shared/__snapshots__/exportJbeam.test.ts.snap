@@ -66,7 +66,8 @@ exports[`jbeam export > writes the body part deterministically (snapshot) 1`] = 
         ["h7",   0,       -0.7999, 1.455],
         ["hs1l", 0.3081,  -1.3976, 1.2296, {"collision":false, "selfCollision":false}],
         ["hs1r", -0.3081, -1.3976, 1.2296, {"collision":false, "selfCollision":false}],
-        {"group":""}
+        {"group":""},
+        {"selfCollision":false}
     ],
     "beams": [
         ["id1:", "id2:"],

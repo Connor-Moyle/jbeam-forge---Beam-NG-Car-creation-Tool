@@ -2,7 +2,7 @@ import { isJbeamObject, type JbeamObject } from '../jbeam/parse';
 import { readTable } from '../jbeam/tables';
 import { Solver, type SimModel } from '../sim/solver';
 import { coordinate, definedNodes, definedWeights, variableDefaults } from './transplant';
-import { setWheels } from './wheels';
+import { HUB_INNER, HUB_OUTER, setWheels } from './wheels';
 
 type V3 = readonly [number, number, number];
 
@@ -62,8 +62,8 @@ interface Rig {
 }
 
 /** A stand-in hub's two nodes: how far apart along the axle (m), and what each weighs (kg). */
-const HUB_WIDTH = 0.2;
 const HUB_KG = 8;
+const HUB_HALF = (HUB_OUTER - HUB_INNER) / 2;
 
 function buildRig(parts: Readonly<Record<string, JbeamObject>>, anchors: Readonly<Record<string, V3>>, tuning: Readonly<Record<string, number>>): Rig {
   const vars = variableDefaults(Object.values(parts));
@@ -87,7 +87,7 @@ function buildRig(parts: Readonly<Record<string, JbeamObject>>, anchors: Readonl
     }
   }
   // A hub that comes with the game's wheel part: its two nodes are put where the suspension's wheel
-  // slot puts the wheel, a hand's width apart along the axle. The beams the suspension has to them
+  // slot puts the wheel, as far apart along the axle as the game's are. The beams the suspension has to them
   // take their length from there, so the linkage is whole; how far out the real wheel sits depends
   // on the wheel fitted and changes these angles very little.
   for (const w of setWheels(parts)) {
@@ -97,7 +97,7 @@ function buildRig(parts: Readonly<Record<string, JbeamObject>>, anchors: Readonl
       const inner = `${end}w1${side}`;
       const outer = `${end}w1${side}${side}`;
       if (index.has(inner) || index.has(outer) || !referenced.has(inner) || !referenced.has(outer)) continue;
-      for (const [id, along] of [[inner, 0], [outer, HUB_WIDTH]] as const) {
+      for (const [id, along] of [[inner, -HUB_HALF], [outer, HUB_HALF]] as const) {
         index.set(id, ids.length);
         ids.push(id);
         pos.push(w.centre[0] + w.axis[0] * along, w.centre[1] + w.axis[1] * along, w.centre[2] + w.axis[2] * along);

@@ -1,9 +1,10 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { edges, signedVolume, vertexCount, weld, type ProxyMesh } from '../../src/shared/proxy/mesh';
 import { collapseShortEdges, orientOutward, removeDegenerate, subdivideLongEdges } from '../../src/shared/proxy/quality';
 import { convexHull, decimate, fitBox, fitCylinder, meshoptReady, principalAxes } from '../../src/shared/proxy/shapes';
 import { leftHalf, mirrorHalf, straddlesCentre } from '../../src/shared/proxy/symmetry';
 import { buildProxy } from '../../src/shared/proxy/build';
+import { forcePlainSimplifier } from '../../src/shared/proxy/simplify';
 
 /** UV sphere with duplicated seam vertices (like real exports). */
 function sphere(r = 1, seg = 32, rings = 16, cx = 0): ProxyMesh {
@@ -59,7 +60,37 @@ describe('mesh basics', () => {
   });
 });
 
-describe('decimate', () => {
+// BeamNG 0.40 runs its interface without WebAssembly: the plain version does the same jobs there.
+describe.each([['meshoptimizer', false], ['plain JavaScript', true]] as const)('decimate (%s)', (_name, plain) => {
+  beforeAll(() => forcePlainSimplifier(plain));
+  afterAll(() => forcePlainSimplifier(null));
+
+  it('stays on the surface, and a closed mesh stays closed', () => {
+    const out = decimate(sphere(), 60);
+    for (let i = 0; i < out.positions.length; i += 3) expect(Math.hypot(out.positions[i]!, out.positions[i + 1]!, out.positions[i + 2]!)).toBeCloseTo(1, 4);
+    expect(edges(out).length).toBe((out.index.length / 3) * 1.5);
+    expect(Math.abs(signedVolume(out))).toBeGreaterThan(((4 / 3) * Math.PI) * 0.8);
+  });
+
+  it('keeps an open panel’s corners', () => {
+    const out = decimate(panel(), 30);
+    for (const [x, y] of [[-0.7, -0.6], [0.7, -0.6], [-0.7, 0.6], [0.7, 0.6]] as const) {
+      let best = Infinity;
+      for (let i = 0; i < out.positions.length; i += 3) best = Math.min(best, Math.hypot(out.positions[i]! - x, out.positions[i + 1]! - y));
+      expect(best).toBeLessThan(0.05);
+    }
+  });
+
+  it('takes an empty, a flat and a broken mesh without falling over', () => {
+    expect(decimate({ positions: new Float32Array(), index: new Uint32Array() }, 8).index.length).toBe(0);
+    const flat = panel(20);
+    for (let i = 2; i < flat.positions.length; i += 3) flat.positions[i] = 0;
+    expect(vertexCount(decimate(flat, 8))).toBeLessThanOrEqual(12);
+    // Every triangle without any area.
+    const line = { positions: Float32Array.from({ length: 300 }, (_, i) => (i % 3 === 0 ? i / 300 : 0)), index: Uint32Array.from({ length: 294 }, (_, i) => Math.floor(i / 3) + (i % 3)) };
+    expect(() => decimate(line, 6)).not.toThrow();
+  });
+
   it('reaches the vertex budget on a closed mesh', () => {
     const out = decimate(sphere(), 30);
     expect(vertexCount(out)).toBeLessThanOrEqual(33);

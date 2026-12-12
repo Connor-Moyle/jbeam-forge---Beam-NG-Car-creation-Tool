@@ -11,6 +11,7 @@ import { Select } from '@renderer/ui/components/Select';
 import { Slider } from '@renderer/ui/components/Slider';
 import { Toggle } from '@renderer/ui/components/Toggle';
 import { HYDRO_INPUTS, HYDRO_PRESETS } from '@shared/hydros/schema';
+import { hingeTravel } from '@shared/hydros/travel';
 import { outputName } from '@shared/lua/templates';
 import { keysForHydro, removeHydro, updateHydro } from './commands';
 import styles from '@renderer/hinges/HingeSection.module.css';
@@ -22,6 +23,7 @@ import styles from '@renderer/hinges/HingeSection.module.css';
 export function HydroSection({ id }: { id: string }) {
   const hydro = useProjectStore((s) => s.doc?.hydros?.find((h) => h.id === id));
   const scripts = useProjectStore((s) => s.doc?.scripts);
+  const doc = useProjectStore((s) => s.doc);
   // The two end nodes, picked from the stable node list (a filter inside the selector is a new array every read: endless renders).
   const allNodes = useProjectStore((s) => s.doc?.nodes);
   const nodes = useMemo(() => (hydro && allNodes ? allNodes.filter((n) => n.id === hydro.id1 || n.id === hydro.id2) : undefined), [hydro, allNodes]);
@@ -32,7 +34,10 @@ export function HydroSection({ id }: { id: string }) {
   // Inputs: the game's own, and every script output (a key-driven ram follows its script's).
   const scriptInputs = (scripts ?? []).map((s) => ({ value: outputName(s.name, ''), label: `${s.label} (script)` }));
   const inputs = [...HYDRO_INPUTS, ...scriptInputs, ...(HYDRO_INPUTS.some((i) => i.value === hydro.input) || scriptInputs.some((i) => i.value === hydro.input) ? [] : [{ value: hydro.input, label: hydro.input }])];
-  const preset = HYDRO_PRESETS.find((p) => p.spring === hydro.spring && p.inRate === hydro.inRate && p.inLimit === hydro.inLimit && p.outLimit === hydro.outLimit)?.id ?? 'custom';
+  // A ram that works a hinge goes from shut to open, whatever the preset's own travel.
+  const hinged = doc ? hingeTravel(doc, hydro) : null;
+  const limits = (p: { inLimit: number; outLimit: number }) => hinged ?? { inLimit: p.inLimit, outLimit: p.outLimit };
+  const preset = HYDRO_PRESETS.find((p) => p.spring === hydro.spring && p.inRate === hydro.inRate && limits(p).inLimit === hydro.inLimit && limits(p).outLimit === hydro.outLimit)?.id ?? 'custom';
   const mm = (share: number) => `${Math.round(length * share * 1000)} mm`;
   return (
     <FieldGroup title="Hydraulic ram">
@@ -40,7 +45,7 @@ export function HydroSection({ id }: { id: string }) {
         <Input value={hydro.label} onChange={(e) => set({ label: e.target.value || 'Ram' }, 'Rename hydraulic ram')} aria-label="Ram name" />
       </Field>
       <p className={styles.note}>
-        Between nodes {hydro.id1} and {hydro.id2}, {mm(1)} long as built.
+        Between nodes {hydro.id1} and {hydro.id2}, {mm(1)} long as built.{hinged ? ' Its travel is set to take the hinged part from shut to open.' : ''}
       </p>
 
       <Field label="Start from" hint="Rams from the game’s own vehicles: pick the closest, then fine-tune.">
@@ -48,7 +53,7 @@ export function HydroSection({ id }: { id: string }) {
           value={preset}
           onChange={(pid) => {
             const p = HYDRO_PRESETS.find((x) => x.id === pid);
-            if (p) set({ inRate: p.inRate, outRate: p.outRate, inLimit: p.inLimit, outLimit: p.outLimit, spring: p.spring, damp: p.damp, strength: p.strength, ...(p.input ? { input: p.input } : {}) }, `Hydraulic ram: ${p.label}`);
+            if (p) set({ inRate: p.inRate, outRate: p.outRate, ...limits(p), spring: p.spring, damp: p.damp, strength: p.strength, ...(p.input ? { input: p.input } : {}) }, `Hydraulic ram: ${p.label}`);
           }}
           options={[...HYDRO_PRESETS.map((p) => ({ value: p.id, label: p.label })), { value: 'custom', label: 'Your own values' }]}
           aria-label="Ram preset"

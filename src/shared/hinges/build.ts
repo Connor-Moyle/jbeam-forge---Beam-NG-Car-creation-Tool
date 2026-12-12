@@ -2,6 +2,7 @@ import type { Project, StructBeam, StructNode } from '../project/schema';
 import { mountsHolding } from '../proxy/hold';
 import { dist, distToLine, rotateAbout } from './geometry';
 import type { Hinge, Vec3 } from './schema';
+import { pushesOpen, pushPair, strutPlaces } from './struts';
 
 /**
  * Turn a hinge into structure on its part: replaces the part's attachment
@@ -15,6 +16,7 @@ const HINGE_LINKS = 4; // body nodes each hinge node is braced to
 const MOUNT_LINKS = 4; // part nodes each hinge/latch node is tied into
 const SEAL_REACH = 0.12; // m: part and body nodes this close get a seal support
 const MAX_SEALS = 10;
+const SQUARE_ON = 0.3; // least a seal must point along the part's swing (cosine)
 
 function nearest(nodes: readonly StructNode[], to: readonly number[], n: number, exclude?: ReadonlySet<string>): StructNode[] {
   return nodes
@@ -156,30 +158,37 @@ export function buildHinge(doc: Doc, hinge: Hinge, partNodes: readonly StructNod
     // gave towards the part, and a bonnet's catch stood 10 mm off.
     for (const b of mountsFor(bodyNodes, lb.pos)) beams.push(beam(lb.id, b.id, 'mount'));
     if (hinge.popOpen) {
-      const push = nearest(partNodes, lp.pos, 2).at(-1);
-      if (push) beams.push(beam(lb.id, push.id, 'popopen'));
+      // Along the way the part swings, not just between near nodes: a door's nearest node was inboard
+      // of its latch, so the beam pushed the door into the car, onto its seals, and it shut again.
+      const push = pushPair(hinge, partNodes, bodyNodes);
+      if (push) beams.push(beam(push.body.id, push.part.id, 'popopen'));
     }
   }
 
-  // Seals: the closed part rests on the body (compression only), away from the hinge line.
+  // Seals: the closed part rests on the body (compression only), away from the hinge line. Only on
+  // nodes it lifts away from as it opens: one it has to pass would stop it opening.
   const seals = partNodes
-    .map((p) => ({ p, b: nearest(bodyNodes, p.pos, 1)[0], axisD: distToLine(p.pos, hinge.axis[0], hinge.axis[1]) }))
-    .filter((r) => r.b && dist(r.p.pos, r.b.pos) <= SEAL_REACH && r.axisD > 0.1)
+    .map((p) => ({ p, b: nearest(bodyNodes.filter((b) => dist(b.pos, p.pos) <= SEAL_REACH && pushesOpen(b.pos, p.pos, hinge) >= SQUARE_ON), p.pos, 1)[0], axisD: distToLine(p.pos, hinge.axis[0], hinge.axis[1]) }))
+    .filter((r) => r.b && r.axisD > 0.1)
     .sort((a, b) => b.axisD - a.axisD)
     .slice(0, MAX_SEALS);
   for (const s of seals) beams.push(beam(s.p.id, s.b!.id, 'support'));
+
+  // Struts: what keeps a lid up once it is open.
+  if (hinge.holdOpen ?? true) for (const [p, b] of strutPlaces(hinge, partNodes, bodyNodes)) beams.push(beam(p, b, 'strut'));
 
   return { nodes, beams, ids: { hinge: [hingeNodes[0]!.id, hingeNodes[1]!.id], latchPart, latchBody, limiter } };
 }
 
 /** Which node ids of a hinged part are its hinge/latch/limiter (from the beams stored in the document). */
-export function hingeIds(doc: Pick<Project, 'beams' | 'nodes'>, partId: string): HingeStructure['ids'] {
+export function hingeIds(doc: Pick<Project, 'beams' | 'nodes'> & Partial<Pick<Project, 'hinges'>>, partId: string): HingeStructure['ids'] {
   const own = doc.beams.filter((b) => b.partId === partId);
   const hingeNodes = [...new Set(own.filter((b) => b.kind === 'hinge').map((b) => b.id1))];
   const limit = own.find((b) => b.kind === 'limit');
-  const pop = own.find((b) => b.kind === 'popopen');
+  const named = doc.hinges?.find((h) => h.partId === partId)?.latchNodes;
+  if (named && named.every((id) => doc.nodes.some((n) => n.id === id))) return { hinge: [hingeNodes[0] ?? '', hingeNodes[1] ?? ''], latchPart: named[1], latchBody: named[0], limiter: limit ? [limit.id1, limit.id2] : null };
   // The latch nodes are <prefix>lt and <prefix>lb, with a number when the name was taken: two front
   // doors share the prefix, so the right door's are dflt2 and dflb2 (and it lost its latch).
   const latchPart = doc.nodes.find((n) => n.partId === partId && /lt\d*$/.test(n.id))?.id ?? null;
-  return { hinge: [hingeNodes[0] ?? '', hingeNodes[1] ?? ''], latchPart, latchBody: pop?.id1 ?? doc.nodes.find((n) => n.partId === partId && /lb\d*$/.test(n.id))?.id ?? null, limiter: limit ? [limit.id1, limit.id2] : null };
+  return { hinge: [hingeNodes[0] ?? '', hingeNodes[1] ?? ''], latchPart, latchBody: doc.nodes.find((n) => n.partId === partId && /lb\d*$/.test(n.id))?.id ?? null, limiter: limit ? [limit.id1, limit.id2] : null };
 }

@@ -120,6 +120,52 @@ local function vec(p)
   return {p.x, p.y, p.z}
 end
 
+-- What else a beam says goes over too, whatever it is: without its boundZone a door's detent pushed over the whole
+-- swing, without its longBoundRange a hood flew past its stop. These are its own columns, or the export's to say.
+local BEAM_SAID = {}
+for _, k in ipairs({'cid', 'id1', 'id2', 'id3', 'partName', 'partOrigin', 'partPath', 'slotType', 'optional', 'firstGroup', 'beamSpring', 'beamDamp', 'beamStrength', 'beamDeform', 'beamType',
+  'beamPrecompression', 'beamLongBound', 'beamShortBound', 'beamLimitSpring', 'beamLimitDamp', 'breakGroup', 'deformGroup', 'deformationTriggerRatio', 'disable', 'name'}) do BEAM_SAID[k] = true end
+
+-- And a node or a triangle: what touches what, how it burns and grips, and which triangles are only there for the air.
+local NODE_EXTRAS = {'frictionCoef', 'slidingFrictionCoef', 'nodeMaterial', 'staticCollision', 'dragCoef', 'chemEnergy', 'burnRate', 'flashPoint', 'smokePoint', 'specHeat', 'selfIgnitionCoef',
+  'vaporPoint', 'conductionRadius', 'baseTemp', 'containerBeam', 'isExhaust', 'surfaceCoef', 'noLoadCoef', 'fullLoadCoef', 'loadSensitivitySlope', 'softnessCoef', 'treadCoef'}
+local TRI_EXTRAS = {'triangleType', 'groundModel', 'dragCoef', 'liftCoef', 'skinDragCoef', 'stallAngle', 'externalCollisionBias', 'breakGroup'}
+
+local function extrasOf(row, keys)
+  local out = nil
+  for _, k in ipairs(keys) do
+    local x = row[k]
+    if (type(x) == 'number' and x == x and x < 1e30 and x > -1e30) or type(x) == 'boolean' or (type(x) == 'string' and x ~= '' and #x <= 200) then
+      out = out or {}
+      out[k] = x
+    end
+  end
+  return out or false
+end
+
+local function beamExtras(b)
+  local out = nil
+  for k, x in pairs(b) do
+    if type(k) == 'string' and not BEAM_SAID[k] and ((type(x) == 'number' and x == x and math.abs(x) < 1e30) or type(x) == 'boolean' or (type(x) == 'string' and x ~= '' and #x <= 200)) then
+      out = out or {}
+      out[k] = x
+    end
+  end
+  -- Said even when it's the plain kind: the export writes some groups' beams under a heading of another.
+  if type(b.breakGroup) == 'string' and b.breakGroup ~= '' then
+    out = out or {}
+    out.breakGroupType = out.breakGroupType or 0
+  end
+  return out or false
+end
+
+-- A force, or 'FLT_MAX' for one that never breaks or bends: infinity doesn't survive the trip as a
+-- number, and the copy's unbreakable beams broke at 65 kN.
+local function forceOf(x)
+  if type(x) ~= 'number' then return false end
+  return x > 1e30 and 'FLT_MAX' or x
+end
+
 local function currentVehicle()
   local veh = getPlayerVehicle(0)
   if not veh then return nil end
@@ -131,6 +177,8 @@ local function currentVehicle()
     id = veh:getID(),
     model = veh:getJBeamFilename(),
     dir = dir,
+    -- One of the game's own cars, or a mod's (the player's own, or somebody else's).
+    official = isOfficialContentVPath and isOfficialContentVPath(dir .. 'info.json') or false,
     config = {
       file = config.partConfigFilename,
       parts = config.parts,
@@ -141,8 +189,26 @@ local function currentVehicle()
     models = FS:findFiles(dir, '*.dae', -1, true, false),
     nodes = {},
     beams = {},
+    tris = {},
+    latches = {},
+    torsionbars = {},
+    rails = {},
+    triggers = {},
+    paths = {}, -- which slot each part sits in: "/<slot>/<slot>/<part>"
+    tree = {}, -- every slot of the car and what is in it, empty ones too
     flexbodies = {},
   }
+  local function slots(node, parent, path)
+    for slot, child in pairs(type(node.children) == 'table' and node.children or {}) do
+      if type(child) == 'table' then
+        local part = type(child.chosenPartName) == 'string' and child.chosenPartName or ''
+        local here = path .. slot .. '/'
+        out.tree[#out.tree + 1] = {slot = slot, part = part, parent = parent, path = here}
+        slots(child, part, here)
+      end
+    end
+  end
+  if type(config.partsTree) == 'table' then slots(config.partsTree, config.partsTree.chosenPartName or config.mainPartName or '', '/') end
   -- The structure as the game built it from the configuration: every value resolved.
   if vdata and vdata.nodes then
     local names = {}
@@ -150,14 +216,93 @@ local function currentVehicle()
       local n = vdata.nodes[cid]
       if n then
         names[cid] = n.name or tostring(cid)
-        out.nodes[#out.nodes + 1] = {id = names[cid], pos = vec(n.pos), weight = n.nodeWeight, part = n.partOrigin, collision = n.collision}
+        out.nodes[#out.nodes + 1] = {id = names[cid], pos = vec(n.pos), weight = n.nodeWeight, part = n.partOrigin, collision = n.collision, selfCollision = n.selfCollision == true,
+          -- No mesh hangs on it: a hinge or latch point. Left in the part's group, the copy's skin tore into spikes there.
+          loose = n.firstGroup == nil, more = extrasOf(n, NODE_EXTRAS)}
       end
     end
     if vdata.beams then
       for cid = 0, tableSizeC(vdata.beams) - 1 do
         local b = vdata.beams[cid]
         if b and names[b.id1] and names[b.id2] then
-          out.beams[#out.beams + 1] = {names[b.id1], names[b.id2], b.beamSpring, b.beamDamp, b.beamStrength, b.beamDeform, b.partOrigin, b.beamType}
+          -- Every place filled: a row with a gap goes over as an object with numbered keys, not a list.
+          out.beams[#out.beams + 1] = {
+            names[b.id1], names[b.id2], b.beamSpring or false, b.beamDamp or false, forceOf(b.beamStrength), forceOf(b.beamDeform), b.partOrigin or false, b.beamType or 0,
+            b.beamPrecompression or false, b.beamLongBound or false, b.beamShortBound or false, b.beamLimitSpring or false, b.beamLimitDamp or false,
+            type(b.breakGroup) == 'string' and b.breakGroup or false, beamExtras(b),
+          }
+        end
+      end
+    end
+    for _, section in ipairs({'nodes', 'flexbodies'}) do
+      for _, row in pairs(type(vdata[section]) == 'table' and vdata[section] or {}) do
+        if type(row) == 'table' and type(row.partOrigin) == 'string' and type(row.partPath) == 'string' then out.paths[row.partOrigin] = row.partPath end
+      end
+    end
+    if vdata.triangles then
+      for tid = 0, tableSizeC(vdata.triangles) - 1 do
+        local t = vdata.triangles[tid]
+        if t and names[t.id1] and names[t.id2] and names[t.id3] then
+          out.tris[#out.tris + 1] = {names[t.id1], names[t.id2], names[t.id3], t.partOrigin or false, extrasOf(t, TRI_EXTRAS)}
+        end
+      end
+    end
+    -- A tailgate's hinge points are held stiff by these: without them its top edge sank past the hinge.
+    for _, t in pairs(type(vdata.torsionbars) == 'table' and vdata.torsionbars or {}) do
+      if type(t) == 'table' and names[t.id1] and names[t.id2] and names[t.id3] and names[t.id4] then
+        out.torsionbars[#out.torsionbars + 1] = {ids = {names[t.id1], names[t.id2], names[t.id3], names[t.id4]}, part = t.partOrigin or false, spring = t.spring or 0, damp = t.damp or 0,
+          deform = forceOf(t.deform), strength = forceOf(t.strength), angle = type(t.precompressionAngle) == 'number' and t.precompressionAngle or false}
+      end
+    end
+    -- And its hinge edge slides on a rail, as a dashboard does on its mounts.
+    for name, r in pairs(type(vdata.rails) == 'table' and vdata.rails or {}) do
+      local links = type(r) == 'table' and r['links:']
+      if type(name) == 'string' and type(links) == 'table' then
+        local rail = {name = name, links = {}, slides = {}, looped = r.looped == true or r.looped == 1, capped = r.capped == true or r.capped == 1}
+        for _, cid in ipairs(links) do rail.links[#rail.links + 1] = names[cid] end
+        for _, s in pairs(type(vdata.slidenodes) == 'table' and vdata.slidenodes or {}) do
+          if type(s) == 'table' and s.railName == name and names[s.id] and s.attached ~= false and s.attached ~= 0 then
+            rail.part = rail.part or s.partOrigin
+            rail.slides[#rail.slides + 1] = {id = names[s.id], spring = type(s.spring) == 'number' and s.spring or false, strength = forceOf(s.strength), tolerance = tonumber(s.tolerance) or 0, fixed = not (s.fixToRail == false or s.fixToRail == 0)}
+          end
+        end
+        if #rail.links == #links and #rail.slides > 0 then out.rails[#out.rails + 1] = rail end
+      end
+    end
+    -- What can be clicked (handles, the hood's lever, switches): where each box is and what it runs.
+    local runs = {}
+    for _, l in pairs(type(vdata.triggerEventLinks2) == 'table' and vdata.triggerEventLinks2 or {}) do
+      if type(l) == 'table' and l.triggerInput == 'action0' and type(l.inputAction) == 'string' then runs[l.triggerId] = l.inputAction end
+    end
+    for _, t in pairs(type(vdata.triggers) == 'table' and vdata.triggers or {}) do
+      local ref, nx, ny = type(t) == 'table' and vdata.nodes[t.idRef], type(t) == 'table' and vdata.nodes[t.idX], type(t) == 'table' and vdata.nodes[t.idY]
+      local action = type(t) == 'table' and runs[t.cid]
+      if ref and nx and ny and action and action ~= 'enterSeat' and t.baseTranslation and t.size then
+        local o = vec3(ref.pos)
+        local ex = (vec3(nx.pos) - o):normalized()
+        local ey = vec3(ny.pos) - o
+        ey = (ey - ex * ex:dot(ey)):normalized()
+        local ez = ex:cross(ey)
+        -- A ball has one size, a box three.
+        local b, s = t.baseTranslation, type(t.size) == 'number' and {x = t.size, y = t.size, z = t.size} or t.size
+        local p = o + ex * (b.x or 0) + ey * (b.y or 0) + ez * (b.z or 0)
+        local function across(k) return math.abs(ex[k] * (s.x or 0)) + math.abs(ey[k] * (s.y or 0)) + math.abs(ez[k] * (s.z or 0)) end
+        out.triggers[#out.triggers + 1] = {name = t.name or 'trigger', part = t.partOrigin or false, action = action, pos = {p.x, p.y, p.z}, size = {across('x'), across('y'), across('z')}}
+      end
+    end
+    -- What opens: each latch and the two nodes it holds together.
+    for _, c in pairs(type(vdata.controller) == 'table' and vdata.controller or {}) do
+      local settings = type(c) == 'table' and c.fileName == 'advancedCouplerControl' and c.name and vdata[c.name]
+      local rows = type(settings) == 'table' and settings.couplerNodes
+      if type(rows) == 'table' and type(rows[1]) == 'table' and type(rows[2]) == 'table' then
+        local at = {}
+        for i, h in ipairs(rows[1]) do at[h] = i end
+        local a, b = rows[2][at.cid1 or 1], rows[2][at.cid2 or 2]
+        if type(a) == 'number' then a = names[a] end
+        if type(b) == 'number' then b = names[b] end
+        if type(a) == 'string' and type(b) == 'string' then
+          out.latches[#out.latches + 1] = {name = c.name, part = c.partOrigin or '', id1 = a, id2 = b, strength = tonumber(rows[2][at.autoCouplingStrength or 3]) or false,
+            push = {tonumber(settings.openForceMagnitude) or 0, tonumber(settings.openForceDuration) or 0, tonumber(settings.closeForceMagnitude) or 0, tonumber(settings.closeForceDuration) or 0}}
         end
       end
     end
@@ -205,6 +350,47 @@ channels['fs:read'] = function(req)
   return data
 end
 
+-- Many small text files in one go (a pack's material.json files): false for one that can't be read.
+channels['fs:readMany'] = function(req)
+  local out = {}
+  for i, p in ipairs(req.paths or {}) do
+    local path = cleanPath(p, false)
+    out[i] = path and FS:fileExists(path) and readFile(path) or false
+  end
+  return out
+end
+
+-- Take an item out of the library (settings/jbeamForge/library/<kind>/…, put there by the desktop app).
+channels['library:remove'] = function(req)
+  local gone = 0
+  for _, p in ipairs(req.paths or {}) do
+    local path = cleanPath(p, true)
+    if not path or not path:find('^/settings/jbeamForge/library/%a+/.') then error('Not in the library: ' .. tostring(p)) end
+    local files = FS:fileExists(path) and {path} or FS:findFiles(path .. '/', '*', -1, true, false) or {}
+    for _, f in ipairs(files) do if FS:removeFile(f) ~= false then gone = gone + 1 end end
+    if not FS:fileExists(path) then FS:directoryRemove(path) end
+  end
+  return gone
+end
+
+channels['os:clipboard'] = function(req)
+  setClipboard(tostring(req.text or ''))
+  return nil
+end
+
+-- A file or folder of the game's user folder, in the system's file manager.
+channels['os:reveal'] = function(req)
+  local path = cleanPath(req.path, false)
+  if not path then error('No such file: ' .. tostring(req.path)) end
+  Engine.Platform.exploreFolder(path)
+  return nil
+end
+
+-- What the game has logged so far this session (it is written out in lumps: the last lines may be missing).
+channels['log:read'] = function()
+  return readFile('/beamng.log') or ''
+end
+
 channels['fs:exists'] = function(req)
   local out = {}
   for i, p in ipairs(req.paths or {}) do
@@ -241,10 +427,81 @@ channels['fs:writeMany'] = function(req)
   return bytes
 end
 
+-- A folder holding one mod and nothing else: an installed one, or one being put together to zip.
+local function modFolder(path)
+  path = cleanPath(path, true)
+  if not path then return nil end
+  return (path:match('^/mods/unpacked/jbeam_forge_[%w_%-]+/$') or path:match('^/jbeam_forge_exports/[%w_%-]+/$')) and path or nil
+end
+
+-- Takes out of a mod folder what this export didn't write: a part renamed or removed since the last
+-- install would otherwise stay in the car. Returns how many files went.
+channels['fs:prune'] = function(req)
+  local root = modFolder(req.root)
+  if not root then error('Not a mod JBeam Forge made: ' .. tostring(req.root)) end
+  local keep = {}
+  for _, p in ipairs(req.keep or {}) do keep[(root .. p):lower()] = true end
+  local gone = 0
+  for _, p in ipairs(FS:findFiles(root, '*', -1, true, false) or {}) do
+    local path = p:sub(1, 1) == '/' and p or ('/' .. p)
+    if not keep[path:lower()] and FS:removeFile(path) ~= false then gone = gone + 1 end
+  end
+  return gone
+end
+
+-- A mod folder as a .zip beside it, the one to share or drop in mods/. The folder goes afterwards.
+channels['fs:zip'] = function(req)
+  local root = modFolder(req.root)
+  local to = type(req.to) == 'string' and req.to:match('^/jbeam_forge_exports/[%w_%-]+%.zip$')
+  if not root or not to or not root:find('^/jbeam_forge_exports/') then error('Not a place JBeam Forge may write: ' .. tostring(req.to)) end
+  if FS:fileExists(to) then FS:removeFile(to) end
+  local zip = ZipArchive()
+  if not zip:openArchiveName(to, 'w') then error('Could not write ' .. to) end
+  for _, p in ipairs(req.files or {}) do
+    if FS:fileExists(root .. p) then zip:addFile(root .. p, p) end
+  end
+  zip:close()
+  channels['fs:prune']({root = root, keep = {}})
+  FS:directoryRemove(root)
+  local stat = FS:stat(to)
+  if not stat or not stat.filesize or stat.filesize == 0 then error('Could not write ' .. to) end
+  return stat.filesize
+end
+
+-- Other mods with the same vehicle folder: the game mixes them all into one car.
+channels['mods:clashes'] = function(req)
+  local slug = tostring(req.slug or ''):match('^[%w_%-]+$')
+  if not slug then return {} end
+  local out = {}
+  for _, dir in ipairs(FS:directoryList('/mods/unpacked/', false, true) or {}) do
+    local name = dir:match('([^/]+)/?$')
+    if name and name ~= 'jbeam_forge_' .. slug and FS:directoryExists('/mods/unpacked/' .. name .. '/vehicles/' .. slug .. '/') then out[#out + 1] = name end
+  end
+  for _, file in ipairs(FS:findFiles('/mods/', '*.zip', 1, true, false) or {}) do
+    local zip = ZipArchive()
+    if zip:openArchiveName(file, 'r') then
+      for _, entry in ipairs(zip:getFileList() or {}) do
+        if entry:gsub('^/', ''):find('vehicles/' .. slug .. '/', 1, true) == 1 then
+          out[#out + 1] = file:match('([^/]+)$')
+          break
+        end
+      end
+    end
+    zip:close()
+  end
+  return out
+end
+
 channels['mods:refresh'] = function()
   -- A mod folder written while the game runs: let the mod manager mount it.
   if core_modmanager and core_modmanager.initDB then core_modmanager.initDB() end
   return nil
+end
+
+-- Only which car it is (vehicle:current sends all of it: too much to ask for every second).
+channels['vehicle:model'] = function()
+  local veh = getPlayerVehicle(0)
+  return veh and veh:getJBeamFilename() or nil
 end
 
 channels['vehicle:current'] = function()
@@ -447,9 +704,13 @@ channels['vehicle:measureStatus'] = function()
   return {stage = measure.stage, seconds = measure.t, result = measure.result}
 end
 
--- Checks the game's tester doesn't make: doors and lids open and shut, a skidpad, a 50 km/h pole.
--- One after another on the car being driven; the answers come back from the car's side.
+-- Checks the game's tester doesn't make: doors and lids open and shut, hydraulic rams move, a 1 m
+-- drop onto the wheels, a skidpad, a 50 km/h pole. One after another on the car being driven (all of
+-- them, or the ones asked for); the answers come back from the car's side.
+local CHECKS = {'doors', 'rams', 'drop', 'skidpad', 'pole'}
+local DROP_HEIGHT = 1
 local checks = nil
+local checksBegin -- below; the wait before the first check ends in checksUpdate
 
 local function checkCar(command)
   local car = getPlayerVehicle(0)
@@ -470,7 +731,7 @@ local function checksFinish(reason)
   if result.model then jsonWriteFile(STORE .. 'checks/' .. result.model .. '_' .. tostring(result.config) .. '.json', result, true) end
   log('I', logTag, 'checks ' .. tostring(result.model) .. ': ' .. jsonEncode(checks.out))
   local said = {}
-  for _, name in ipairs({'doors', 'skidpad', 'pole'}) do
+  for _, name in ipairs(CHECKS) do
     local c = checks.out[name]
     if c then said[#said + 1] = name .. (c.error and ' failed to run' or c.pass and ' passed' or ' FAILED') end
   end
@@ -481,15 +742,35 @@ end
 
 function M.onCheck(name, data)
   if not checks or checks.stage == 'done' then return end
+  if checks.stage ~= name then return end -- an answer that came after its check was given up on
   checks.out[name] = data
+  checks.stage = 'next'
+  checks.t = 0
+end
+
+-- Back where the checks began, at rest (the drop, skidpad and pole all leave the car elsewhere).
+local function checksHome(car)
+  if checks.home and spawn and spawn.safeTeleport then spawn.safeTeleport(car, checks.home.pos, checks.home.rot) end
+end
+
+local function checksNext(car)
+  local name = table.remove(checks.todo, 1)
+  if not name then return checksFinish('done') end
+  checks.stage = name
   checks.t = 0
   if name == 'doors' then
-    checks.stage = 'skidpad'
-    checkCar('skidpadCheck()')
+    checkCar('doorsCheck()')
+  elseif name == 'rams' then
+    checkCar('ramsCheck()')
+  elseif name == 'drop' then
+    checksHome(car)
+    checks.stage = 'drop-lift'
   elseif name == 'skidpad' then
-    checks.stage = 'line-up'
+    checksHome(car)
+    checks.stage = 'skidpad-start'
   elseif name == 'pole' then
-    checksFinish('done')
+    checksHome(car)
+    checks.stage = 'pole-spawn'
   end
 end
 
@@ -502,12 +783,20 @@ local function checksUpdate(dt)
   end
   local car = getPlayerVehicle(0)
   if not car then return checksFinish('the car is gone') end
-  if checks.stage == 'line-up' and checks.t > 3 then
-    -- Back where the checks began, at rest, with a bollard set up 45 m ahead.
-    if checks.home and spawn and spawn.safeTeleport then spawn.safeTeleport(car, checks.home.pos, checks.home.rot) end
-    checks.stage = 'pole-spawn'
+  if checks.stage == 'next' then
+    if checks.t > 1.5 then checksNext(car) end
+  elseif checks.stage == 'drop-lift' and checks.t > 3 then
+    local pos = car:getPosition()
+    car:setPositionNoPhysicsReset(vec3(pos.x, pos.y, pos.z + DROP_HEIGHT))
+    checks.stage = 'drop'
     checks.t = 0
-  elseif checks.stage == 'pole-spawn' and checks.t > 2 then
+    checkCar('dropCheck(' .. DROP_HEIGHT .. ')')
+  elseif checks.stage == 'skidpad-start' and checks.t > 3 then
+    checks.stage = 'skidpad'
+    checks.t = 0
+    checkCar('skidpadCheck()')
+  elseif checks.stage == 'pole-spawn' and checks.t > 3 then
+    -- A bollard 45 m ahead.
     local pos = car:getPosition()
     local dir = car:getDirectionVector()
     dir.z = 0
@@ -519,28 +808,39 @@ local function checksUpdate(dt)
       be:enterVehicle(0, car)
     else
       checks.out.pole = {error = 'no bollard could be set up'}
-      return checksFinish('done')
+      checks.stage = 'next'
+      return
     end
     checks.stage = 'pole'
     checks.t = 0
     checkCar('poleCheck(50, ' .. tostring(at.x) .. ', ' .. tostring(at.y) .. ')')
   elseif checks.t > 45 then
-    checksFinish('the ' .. tostring(checks.stage) .. ' check never answered')
+    -- One that never answers doesn't stop the ones after it.
+    checks.out[checks.stage] = {error = 'never answered'}
+    checks.stage = 'next'
+    checks.t = 0
   end
 end
 
-local function checksBegin()
+function checksBegin()
   local car = getPlayerVehicle(0)
   if not car then return checksFinish('there is no car to check') end
   checks.home = {pos = car:getPosition(), rot = quat(car:getRotation())}
-  checks.stage = 'doors'
-  checks.t = 0
-  checkCar('doorsCheck()')
+  checks.stage = 'next'
+  checks.t = 10
 end
 
 -- `wait`: seconds to let a car that is only now being put on the map arrive and settle.
+-- `only`: the checks to run, by name (all of them when not given).
 channels['vehicle:checks'] = function(req)
-  checks = {stage = 'wait', t = 0, out = {}, wait = type(req) == 'table' and tonumber(req.wait) or 0}
+  req = type(req) == 'table' and req or {}
+  local todo = {}
+  for _, name in ipairs(CHECKS) do
+    local asked = type(req.only) ~= 'table' or #req.only == 0
+    for _, o in ipairs(not asked and req.only or {}) do asked = asked or o == name end
+    if asked then todo[#todo + 1] = name end
+  end
+  checks = {stage = 'wait', t = 0, out = {}, todo = todo, wait = tonumber(req.wait) or 0}
   if checks.wait <= 0 then
     if not getPlayerVehicle(0) then error('No car to check: spawn one first') end
     checksBegin()
@@ -555,6 +855,35 @@ end
 
 function M.startChecks()
   return channels['vehicle:checks']()
+end
+
+-- Live tuning: what the Testing panel's sliders ask of the car being driven, and the map's gravity.
+-- Kept per car; another car starts from its own numbers.
+local tune = nil
+local stockGravity = nil
+
+function M.onTuned(found)
+  if tune then tune.found = found end
+end
+
+channels['vehicle:tune'] = function(req)
+  req = type(req) == 'table' and req or {}
+  local car = getPlayerVehicle(0)
+  if not car then error('No car to tune: get in one first') end
+  tune = {car = car:getID(), set = {spring = tonumber(req.spring) or 1, damper = tonumber(req.damper) or 1, height = tonumber(req.height) or 0, power = tonumber(req.power) or 1, gravity = tonumber(req.gravity) or 1}}
+  local s = tune.set
+  checkCar(string.format('tune({spring = %f, damper = %f, height = %f, power = %f})', s.spring, s.damper, s.height, s.power))
+  if core_environment and core_environment.setGravity then
+    stockGravity = stockGravity or core_environment.getGravity()
+    if s.gravity ~= 1 or math.abs(core_environment.getGravity() - stockGravity) > 0.001 then core_environment.setGravity(stockGravity * math.max(0, math.min(4, s.gravity))) end
+  end
+  return nil
+end
+
+channels['vehicle:tuned'] = function()
+  local car = getPlayerVehicle(0)
+  if not tune or not car or car:getID() ~= tune.car then return nil end
+  return {set = tune.set, found = tune.found}
 end
 
 channels['world:draw'] = function(req)
@@ -627,6 +956,14 @@ function M.close()
     log('I', logTag, 'closing')
     extensions.ui_router.navigate('play')
   end
+end
+
+-- The screen came down (F10, Esc, or the player went to another screen): no navigating from here,
+-- the game's router is already on its way somewhere.
+function M.screenGone()
+  isOpen = false
+  overlay = nil
+  pendingCheck = nil
 end
 
 function M.toggle()

@@ -7,7 +7,7 @@ import { createPart } from '../../src/shared/parts/ops';
 import type { StructBeam, StructNode } from '../../src/shared/project/schema';
 import { meshoptReady } from '../../src/shared/proxy/shapes';
 import type { ProxyMesh } from '../../src/shared/proxy/mesh';
-import { attachToParent, bridgeIslands, isFlat, braces, deriveStructure, nameNodes, placeRefNodes, positionTag, predictStability, STABILITY_OK } from '../../src/shared/proxy/derive';
+import { attachToParent, bridgeIslands, isFlat, braces, deriveStructure, nameNodes, placeRefNodes, positionTag, predictStability, refLean, STABILITY_OK } from '../../src/shared/proxy/derive';
 import { defaultProxySettings, generateStructure, removePartStructure, structureTotals, swapSafeParentNodes } from '../../src/shared/proxy/generate';
 import { kindDefaults, targetVertices } from '../../src/shared/proxy/presets';
 
@@ -181,6 +181,16 @@ describe('refNodes', () => {
     expect(pos(r.leftCorner)[0]).toBeGreaterThan(0);
     expect(pos(r.rightCorner)[0]).toBeLessThan(0);
     expect(new Set(Object.values(r)).size).toBe(6);
+  });
+
+  it('the axes run straight even when the nearest node to the left is up the side', () => {
+    const at = (id: string, pos: [number, number, number]) => ({ id, pos }) as StructNode;
+    // A body in rows: nothing at floor height straight out from the middle but a node 32 cm up; a level pair 40 cm back.
+    const rows = [at('c1', [0, 0, 0.17]), at('c2', [0, 0.4, 0.17]), at('c3', [0, 0.87, 0.17]), at('side', [0.77, 0, 0.49]), at('sideR', [-0.77, 0, 0.49]), at('sill', [0.75, 0.4, 0.18]), at('sillR', [-0.75, 0.4, 0.18]), at('roof', [0, 0, 1.38]), at('roof2', [0, 0.42, 1.38]), at('fl', [0.66, -1.95, 0.17]), at('fr', [-0.66, -1.95, 0.17])];
+    const r = placeRefNodes(rows)!;
+    expect(refLean(r, rows)).toBeLessThan(2);
+    expect([r.ref, r.left, r.up]).toEqual(['c2', 'sill', 'roof2']);
+    expect(refLean({ ref: 'c1', back: 'c3', left: 'side' }, rows)).toBeGreaterThan(20);
   });
 });
 

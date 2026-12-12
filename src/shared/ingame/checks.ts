@@ -7,7 +7,11 @@ export interface CheckResult {
   error?: string;
   /** doors */
   latches?: number;
-  list?: { name: string; opened: boolean; shutAgain: boolean; moved: number }[];
+  list?: { name: string; opened?: boolean; shutAgain?: boolean; moved?: number; length?: number; shortest?: number; longest?: number; travel?: number; settled?: number; off?: boolean }[];
+  /** rams */
+  rams?: number;
+  /** drop: how high, m. */
+  height?: number;
   /** skidpad: sideways pull held round the circle, g. */
   g?: number;
   broke?: number;
@@ -18,15 +22,28 @@ export interface CheckResult {
   stillShut?: number;
 }
 
+/** The checks there are, in the order they run. */
+export const CHECKS = [
+  { id: 'doors', label: 'Doors and lids', title: 'Unlatch every door and lid, then shut them again' },
+  { id: 'rams', label: 'Rams', title: 'Move every hydraulic ram to both ends' },
+  { id: 'drop', label: 'Drop 1 m', title: 'Drop it onto its wheels: suspension travel, and what breaks' },
+  { id: 'skidpad', label: 'Skidpad', title: 'Drive a circle: how hard it corners, in g' },
+  { id: 'pole', label: '50 km/h pole', title: 'Run into a bollard at 50 km/h' },
+] as const;
+export type CheckId = (typeof CHECKS)[number]['id'];
+
 const plain = (name: string) => name.replace(/_?coupler$/i, '').replace(/Latch$/i, '').replace(/_/g, ' ').trim();
 
-/** One line for each check, pass or fail first. */
-export function checkLines(checks: Readonly<Record<string, CheckResult>>): { name: string; pass: boolean; text: string }[] {
-  const out: { name: string; pass: boolean; text: string }[] = [];
+/** An empty list from Lua comes over as {}. */
+const rows = <T>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
+
+/** One line for each check, pass or fail first; `none` where the car has nothing to check. */
+export function checkLines(checks: Readonly<Record<string, CheckResult>>): { name: string; pass: boolean; none?: boolean; text: string }[] {
+  const out: { name: string; pass: boolean; none?: boolean; text: string }[] = [];
   const d = checks.doors;
   if (d) {
-    const stuck = (d.list ?? []).filter((l) => !l.opened).map((l) => plain(l.name));
-    const ajar = (d.list ?? []).filter((l) => l.opened && !l.shutAgain).map((l) => plain(l.name));
+    const stuck = rows(d.list).filter((l) => !l.opened).map((l) => plain(l.name));
+    const ajar = rows(d.list).filter((l) => l.opened && !l.shutAgain).map((l) => plain(l.name));
     const text = d.error
       ? `could not run (${d.error})`
       : !d.latches
@@ -37,6 +54,21 @@ export function checkLines(checks: Readonly<Record<string, CheckResult>>): { nam
             ? `all ${d.latches} opened; ${ajar.join(', ')} did not shut again`
             : `all ${d.latches} opened and shut again`;
     out.push({ name: 'Doors and lids', pass: !d.error && !stuck.length && !ajar.length, text });
+  }
+  const r = checks.rams;
+  if (r) {
+    const stuck = rows(r.list).filter((l) => (l.longest ?? 0) - (l.shortest ?? 0) < 5);
+    const text = r.error
+      ? `could not run (${r.error})`
+      : !r.rams
+        ? 'the car has no rams besides its steering'
+        : `${rows(r.list).map((l) => `${l.name} ${l.shortest} to ${l.longest} mm`).join('; ')}${stuck.length ? ` (${stuck.map((l) => l.name).join(', ')} did not move)` : ''}${r.broke ? `; ${r.broke} beams broke` : ''}`;
+    out.push({ name: 'Hydraulic rams', pass: !!r.pass, ...(!r.error && !r.rams ? { none: true } : {}), text });
+  }
+  const f = checks.drop;
+  if (f) {
+    const off = rows(f.list).filter((l) => l.off).map((l) => l.name);
+    out.push({ name: `${f.height ?? 1} m drop`, pass: !!f.pass, text: f.error ? `could not run (${f.error})` : `${rows(f.list).length ? 'wheel travel ' : 'no wheels to measure'}${rows(f.list).map((l) => `${l.name} ${l.travel} mm`).join(', ')}; ${f.broke ?? 0} beams broke${off.length ? `; ${off.join(', ')} came off` : ''}` });
   }
   const s = checks.skidpad;
   if (s) out.push({ name: 'Skidpad', pass: !!s.pass, text: s.error ? `could not run (${s.error})` : `held ${(s.g ?? 0).toFixed(2)} g${s.broke ? `, and ${s.broke} beam${s.broke === 1 ? '' : 's'} broke on the way` : ''}${(s.g ?? 0) < 0.35 ? ' (under 0.35 g: it slides or tips before it grips)' : ''}` });

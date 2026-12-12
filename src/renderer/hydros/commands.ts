@@ -2,6 +2,7 @@ import { projectStore } from '@renderer/app/stores/project';
 import { addFromTemplate } from '@renderer/scripts/commands';
 import { outputName } from '@shared/lua/templates';
 import { HYDRO_DEFAULTS, type Hydro } from '@shared/hydros/schema';
+import { hingeTravel } from '@shared/hydros/travel';
 
 /**
  * Hydraulic rams (Moving parts → Hydraulics): a ram between two nodes picked in edit mode, its
@@ -20,7 +21,7 @@ export function addHydro(nodeIds: readonly string[]): { id: string } | { error: 
   if (Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]) < 0.05) return { error: 'The two nodes are less than 5 cm apart: a ram needs some length to move.' };
   const id = newId();
   const n = (doc.hydros ?? []).length + 1;
-  const hydro: Hydro = { id, partId: a.partId, label: `Ram ${n}`, id1: a.id, id2: b.id, input: 'steering_input', ...HYDRO_DEFAULTS };
+  const hydro: Hydro = { id, partId: a.partId, label: `Ram ${n}`, id1: a.id, id2: b.id, input: 'steering_input', ...HYDRO_DEFAULTS, ...hingeTravel(doc, { id1: a.id, id2: b.id }) };
   projectStore.getState().execute({ label: 'Add hydraulic ram', apply: (d) => void (d.hydros = [...(d.hydros ?? []), hydro]) });
   return { id };
 }

@@ -99,6 +99,8 @@ export function buildSimModel(doc: Doc, tax: TaxonomyLookup, parts: readonly Par
     model.beamB[k] = index.get(b.id2)!;
     model.spring[k] = v.beamSpring;
     model.damp[k] = v.beamDamp;
+    // The sandbox has no precompression: a strut there only damps the lid, never pulls it shut.
+    if (b.kind === 'strut') model.spring[k] = 0;
     model.deform[k] = v.beamDeform;
     model.strength[k] = k >= own.length && hinge ? hinge.latchStrength : (v.beamStrength ?? Infinity);
     model.expansionLimit[k] = v.deformLimitExpansion;

@@ -1,5 +1,6 @@
 import { isJbeamObject, parseJbeam, type JbeamObject } from '../jbeam/parse';
 import { readTable } from '../jbeam/tables';
+import { powertrainChain } from '../powertrain/chain';
 
 /**
  * The written jbeam as the game will assemble it, for one configuration: walk the slot tree from
@@ -17,7 +18,8 @@ function slotRows(p: JbeamObject): { name: string; def: string }[] {
   return [];
 }
 
-export function installProblems(files: readonly { part: string; text: string }[], mainPart: string, choices: Readonly<Record<string, string>>, ownPrefix: string): string[] {
+/** The mod's parts by name, and which of them one configuration installs. */
+function assemble(files: readonly { part: string; text: string }[], mainPart: string, choices: Readonly<Record<string, string>>, ownPrefix: string): { parts: Map<string, JbeamObject>; installed: Set<string>; problems: string[] } {
   const parts = new Map<string, JbeamObject>();
   for (const f of files) {
     try {
@@ -45,6 +47,17 @@ export function installProblems(files: readonly { part: string; text: string }[]
       queue.push(choice);
     }
   }
+  return { parts, installed, problems };
+}
+
+/** Where the engine's power stops in this configuration when it reaches no wheel, or null when it does (or there is no engine). */
+export function powerStopsAt(files: readonly { part: string; text: string }[], mainPart: string, choices: Readonly<Record<string, string>>, ownPrefix: string): string | null {
+  const { parts, installed } = assemble(files, mainPart, choices, ownPrefix);
+  return powertrainChain([...installed].map((n) => parts.get(n)).filter((p): p is JbeamObject => !!p)).endsAt;
+}
+
+export function installProblems(files: readonly { part: string; text: string }[], mainPart: string, choices: Readonly<Record<string, string>>, ownPrefix: string): string[] {
+  const { parts, installed, problems } = assemble(files, mainPart, choices, ownPrefix);
   // The same node in two parts at the same place is the game's own habit (a shock part restating
   // its mount): it merges them. Two places under one name is what pulls a car apart.
   // A part of a borrowed set restating its set's node somewhere else is the game's design too (a

@@ -8,6 +8,7 @@
  *   node scripts/dev/game-test.mjs [--vehicle-mod=<folder with vehicles/ or a .zip>] [--vehicle=practice_car]
  *        [--config=vehicles/practice_car/default.pc] [--ingame=release/jbeam_forge_ingame.zip] [--level=gridmap_v2]
  *        [--timeout=600] [--out=artifacts/game-test] [--measure]
+ *        [--user=<separate user folder>] [--drive]
  *
  * --measure: run each car through the game's own performance tests (0-100, top speed, braking,
  * off-road) on the autotest map and report the figures.
@@ -21,11 +22,11 @@ import { carsFromLog, printCars } from './game-log-cars.mjs';
 const arg = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const vehicleMod = arg('vehicle-mod');
-const vehicle = arg('vehicle');
+let vehicle = arg('vehicle');
 // A batch: --vehicles=a,b,c or --vehicles=all (every vehicle folder in --vehicle-mod).
 const vehiclesArg = arg('vehicles');
 const batch = !vehiclesArg ? null : vehiclesArg === 'all' ? readdirSync(join(resolve(vehicleMod), 'vehicles')).filter((d) => statSync(join(resolve(vehicleMod), 'vehicles', d)).isDirectory()) : vehiclesArg.split(',');
-const config = arg('config');
+let config = arg('config');
 // "car" (an exported mod's default.pc, or the game's own default for a stock car) or "car:vehicles/car/x.pc".
 const batchEntry = (v) => {
   const [name, pc] = v.split(':');
@@ -39,6 +40,9 @@ const level = arg('level', measure ? 'autotest' : 'gridmap_v2');
 const timeoutS = Number(arg('timeout', '600'));
 const out = resolve(ROOT, arg('out', join('artifacts', 'game-test', new Date().toISOString().replace(/[:.]/g, '-'))));
 const EXE = 'BeamNG.drive.x64.exe';
+// --user=<folder>: a separate user folder for the test, so the player's own mods and settings stay out of it.
+const userFolder = arg('user') ? resolve(arg('user')) : undefined;
+const gameArgs = userFolder ? ['-userpath', userFolder] : [];
 
 function say(msg) {
   console.log(`game-test: ${msg}`);
@@ -50,7 +54,7 @@ function locate() {
   const text = existsSync(ini) ? readFileSync(ini, 'utf8') : '';
   const get = (k) => new RegExp(`^\\s*${k}\\s*=\\s*(.+)$`, 'm').exec(text)?.[1]?.trim();
   const install = arg('install', get('installPath') ?? 'C:/Program Files (x86)/Steam/steamapps/common/BeamNG.drive');
-  const userRoot = get('userFolder') ?? join(process.env.LOCALAPPDATA ?? '', 'BeamNG', 'BeamNG.drive');
+  const userRoot = userFolder ?? get('userFolder') ?? join(process.env.LOCALAPPDATA ?? '', 'BeamNG', 'BeamNG.drive');
   return { install, user: join(userRoot, 'current') };
 }
 
@@ -88,10 +92,41 @@ function zipHas(zip, prefix) {
   });
 }
 
+// The vehicle folders a mod carries (a folder, or a zip).
+async function vehiclesIn(mod) {
+  if (!mod.toLowerCase().endsWith('.zip')) {
+    const dir = join(mod, 'vehicles');
+    return existsSync(dir) ? readdirSync(dir).filter((d) => statSync(join(dir, d)).isDirectory()) : [];
+  }
+  const names = new Set();
+  await new Promise((done, fail) => {
+    yauzl.open(mod, { lazyEntries: true }, (err, z) => {
+      if (err || !z) return fail(err ?? new Error(`can't read ${mod}`));
+      z.on('entry', (e) => {
+        const name = /^vehicles\/([^/]+)\//i.exec(e.fileName)?.[1];
+        if (name) names.add(name);
+        z.readEntry();
+      });
+      z.on('end', done);
+      z.on('error', fail);
+      z.readEntry();
+    });
+  });
+  return [...names];
+}
+
 async function main() {
   if (process.platform !== 'win32') throw new Error('this runs the Windows game');
   if (running()) throw new Error('BeamNG.drive is running: close it first (only one copy can run).');
   if (!existsSync(ingame)) throw new Error(`no in-game build at ${ingame}: run npm run build:ingame`);
+  // --vehicle-mod on its own: spawn the car it carries.
+  if (vehicleMod && !vehicle && !batch) {
+    const found = (await vehiclesIn(resolve(vehicleMod))).filter((v) => v !== 'common');
+    if (found.length !== 1) throw new Error(`${basename(vehicleMod)} has ${found.length} vehicles (${found.join(', ') || 'none'}): say which with --vehicle`);
+    vehicle = found[0];
+    config ??= `vehicles/${vehicle}/default.pc`;
+    say(`testing ${vehicle} (${config})`);
+  }
   const { install, user } = locate();
   const exe = join(install, 'Bin64', EXE);
   if (!existsSync(exe)) throw new Error(`the game isn't at ${install}`);
@@ -154,7 +189,7 @@ async function main() {
     rmSync(join(store, 'selftest-result.json'), { force: true });
     writeFileSync(join(store, 'selftest.json'), JSON.stringify({ level, steps: [], ...(measure ? { measure: true } : {}), ...(drive ? { drive: true } : {}), ...(vehicle ? { vehicle } : {}), ...(config ? { config } : {}), ...(batch ? { vehicles: batch.map(batchEntry) } : {}) }));
     say(`starting BeamNG.drive (${level}${vehicle ? `, ${vehicle}` : ''})`);
-    const game = spawn(exe, [], { cwd: install, detached: true, stdio: 'ignore' });
+    const game = spawn(exe, gameArgs, { cwd: install, detached: true, stdio: 'ignore' });
     game.unref();
 
     const started = Date.now();
@@ -224,6 +259,7 @@ async function main() {
       rmSync(store2, { force: true });
     }
     writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
+    if (result?.f10) say(`F10: ${result.f10.opened ? 'opened JBeam Forge' : 'did NOT open JBeam Forge'} (bound to ${result.f10.bound || 'nothing'})`);
     say(`results in ${out}`);
     console.log(JSON.stringify({ ...summary, errors: `${summary.errors.length} error lines (summary.json)`, jbeamForge: summary.jbeamForge.slice(-12) }, null, 2));
   } finally {

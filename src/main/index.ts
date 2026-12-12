@@ -90,7 +90,7 @@ async function start(): Promise<void> {
   const fetchFn: FetchFn = (url, init) => net.fetch(url, init);
   content = new ContentService(where.root, fetchFn, scoped('content'), hooks);
   const updates = new UpdateService(join(userData, 'updates'), fetchFn, scoped('updates'));
-  const contentCtx: ContentContext = { settings, updates, packs, logger: scoped('content'), getWindow: () => mainWindow, content: () => content!, where: () => where, portableDir };
+  const contentCtx: ContentContext = { settings, updates, packs, logger: scoped('content'), getWindow: () => mainWindow, content: () => content!, where: () => where, portableDir, gameUserDir: async () => settings.get().beamngUserDir ?? (await beamng.detect()).userDir };
   registerContentHandlers(contentCtx);
   registerAiHandlers(settings, new AiKeys(userData), scoped('ai'));
   registerExtensionHandlers(new ExtensionService(join(userData, 'extensions'), scoped('extensions'), app.isPackaged ? join(process.resourcesPath, 'example-extensions') : join(app.getAppPath(), 'examples', 'extensions')), new ExtensionFiles(join(userData, 'extension-grants.json'), join(userData, 'extension-models'), scoped('extensions')), projects);

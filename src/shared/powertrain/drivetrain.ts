@@ -530,3 +530,108 @@ export function applyDrivetrainToAxle(parts: Record<string, JbeamObject>, plan: 
   }
   return changed;
 }
+
+/** How another suspension for an axle joins the car's driveline while it is the one installed. */
+export interface AlternatePlan {
+  /** Its devices that go. */
+  drop: Set<string>;
+  /** Device → the input it takes instead. */
+  rewire: Map<string, [string, number]>;
+  /** Devices added to its root part: type, name, inputName, inputIndex, options. */
+  rows: JbeamValue[][];
+}
+
+/**
+ * The suspensions an axle offers beside the fitted one come wired for their own car: the desert
+ * truck's rear axle asked for a "driveshaft" that only the fitted ETK suspension brought, so with the
+ * truck's installed the engine revved and the car stood still. Each takes its power from the same
+ * device as the fitted suspension does, and rolls freely on an axle that isn't driven.
+ */
+export function planAlternate(plan: DrivetrainPlan, axleIndex: number, fitted: Readonly<Record<string, JbeamObject>>, parts: Readonly<Record<string, JbeamObject>>): AlternatePlan {
+  const out: AlternatePlan = { drop: new Set(), rewire: new Map(), rows: [] };
+  const axle = plan.axles.find((a) => a.index === axleIndex);
+  const rows = powertrainRows(parts);
+  const own = new Set(rows.map((r) => r.name));
+  const entries = rows.filter((r) => !own.has(r.input));
+  const all = () => {
+    for (const r of rows) out.drop.add(r.name);
+    return out;
+  };
+  if (!axle) return out;
+  const text = (v: JbeamValue | undefined) => (typeof v === 'string' ? v : '');
+  const added = (plan.rows ?? []).slice(1);
+  // The shafts the plan put straight on the wheels turn this suspension's as well.
+  const wheelsOf = (p: Readonly<Record<string, JbeamObject>>) => new Set(wheelNames(p));
+  const mine = wheelsOf(parts);
+  if (axle.given && added.some((r) => isJbeamObject(r[4]) && mine.has(text(r[4].connectedWheel)) && text(r[1]).startsWith('jbf_halfshaft_'))) return all();
+  // A differential outside the suspension (the gearbox's own, or the one added for this axle) turns its wheel shafts.
+  const outside = axle.given || (!axle.driveable && !plan.drop.has(axleIndex) && axle.entries.length > 0) ? axle.entries[0]?.input : undefined;
+  if (!axle.driven && !outside) return all();
+  const diff = rows.find((r) => r.type === 'differential');
+  if (outside) {
+    if (!diff) for (const e of entries) out.rewire.set(e.name, [outside, e.index]);
+    else {
+      // Its own differential, and what led to it, would gear the drive down twice.
+      for (let at: PtRow | undefined = diff; at && !out.drop.has(at.name); ) {
+        out.drop.add(at.name);
+        const from: string = at.input;
+        at = rows.find((r) => r.name === from);
+      }
+      for (const r of rows) if (r.input === diff.name) out.rewire.set(r.name, [outside, r.index]);
+    }
+    return out;
+  }
+  const first = axle.entries[0];
+  if (!first) return all();
+  const feed = plan.rewire.get(axleIndex)?.get(first.device) ?? ([first.input, first.index] as [string, number]);
+  if (diff) {
+    for (const e of entries) out.rewire.set(e.name, feed);
+    return out;
+  }
+  // No differential in this one, and the fitted one's left with it: it gets one of its own.
+  const ratio = powertrainRows(fitted).find((r) => r.type === 'differential')?.options?.gearRatio;
+  const names = [...new Set(entries.map((e) => e.input))];
+  const name = names.length === 1 ? names[0]! : `jbf_differential_${axleIndex + 1}`;
+  out.rows.push(['differential', name, feed[0], feed[1], { diffType: 'open', gearRatio: typeof ratio === 'number' && ratio > 0 ? ratio : DEFAULT_FINAL_DRIVE, friction: 2, uiName: `${axle.name} differential`, defaultVirtualInertia: 0.25 }]);
+  if (entries.length) for (const e of entries) out.rewire.set(e.name, [name, /L\d*(_\w+)?$/.test(e.name) ? 1 : /R\d*(_\w+)?$/.test(e.name) ? 2 : e.index]);
+  else
+    for (const [side, index] of [['L', 1], ['R', 2]] as const)
+      for (const w of mine) if (new RegExp(`${side}\\d*(_\\w+)?$`).test(w)) out.rows.push(['shaft', `jbf_halfshaft_${w}`, name, index, { connectedWheel: w, friction: 1.5 }]);
+  return out;
+}
+
+/** Apply it to the suspension's (transplanted) parts; returns the parts changed. */
+export function applyAlternate(parts: Record<string, JbeamObject>, root: string, plan: AlternatePlan): string[] {
+  const changed = new Set<string>();
+  for (const [part, body] of Object.entries(parts)) {
+    const table = body.powertrain;
+    if (!Array.isArray(table) || !Array.isArray(table[0])) continue;
+    const header = table[0].map(String);
+    const [n, i, x] = [header.indexOf('name'), header.indexOf('inputName'), header.indexOf('inputIndex')];
+    if (n < 0 || i < 0) continue;
+    const rows = table.flatMap((row, at): JbeamValue[] => {
+      const name = at > 0 && Array.isArray(row) ? row[n] : undefined;
+      if (typeof name !== 'string' || !Array.isArray(row)) return [row];
+      const to = plan.rewire.get(name);
+      if (!to && !plan.drop.has(name)) return [row];
+      changed.add(part);
+      if (!to) return [];
+      const copy = [...row];
+      copy[i] = to[0];
+      if (x >= 0) copy[x] = to[1];
+      return [copy];
+    });
+    if (!changed.has(part)) continue;
+    if (rows.slice(1).some(Array.isArray)) body.powertrain = rows;
+    else delete body.powertrain;
+  }
+  const body = parts[root];
+  if (body && plan.rows.length) {
+    const standard = ['type', 'name', 'inputName', 'inputIndex'];
+    const table = Array.isArray(body.powertrain) && Array.isArray(body.powertrain[0]) ? body.powertrain : [standard];
+    const header = (table[0] as JbeamValue[]).map(String);
+    body.powertrain = [...table, ...plan.rows.map((r): JbeamValue => [...header.map((h) => r[standard.indexOf(h)] ?? ''), ...r.slice(4)])];
+    changed.add(root);
+  }
+  return [...changed];
+}

@@ -4,7 +4,7 @@
  * (it picks up the new mod files and spawns each car fresh), and stop it at the end. Saves the game's
  * start and the map's load on every run.
  *
- *   node scripts/dev/game-session.mjs start [--aside=practice_car] [--level=gridmap_v2]
+ *   node scripts/dev/game-session.mjs start [--aside=practice_car] [--level=gridmap_v2] [--user=<separate user folder>, on every command]
  *   node scripts/dev/game-session.mjs run --vehicle-mod=<folder> [--vehicles=all|a,b,car:vehicles/car/x.pc] [--drive] [--timeout=1200]
  *   node scripts/dev/game-session.mjs stop
  *
@@ -19,6 +19,9 @@ import { carsFromLog, printCars } from './game-log-cars.mjs';
 const arg = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const EXE = 'BeamNG.drive.x64.exe';
+// --user=<folder>: a separate user folder for the test, so the player's own mods and settings stay out of it.
+const userFolder = arg('user') ? resolve(arg('user')) : undefined;
+const gameArgs = userFolder ? ['-userpath', userFolder] : [];
 const say = (msg) => console.log(`game-session: ${msg}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const running = () => spawnSync('tasklist', ['/FI', `IMAGENAME eq ${EXE}`], { encoding: 'utf8' }).stdout.includes(EXE);
@@ -28,7 +31,7 @@ function locate() {
   const text = existsSync(ini) ? readFileSync(ini, 'utf8') : '';
   const get = (k) => new RegExp(`^\\s*${k}\\s*=\\s*(.+)$`, 'm').exec(text)?.[1]?.trim();
   const install = arg('install', get('installPath') ?? 'C:/Program Files (x86)/Steam/steamapps/common/BeamNG.drive');
-  const userRoot = get('userFolder') ?? join(process.env.LOCALAPPDATA ?? '', 'BeamNG', 'BeamNG.drive');
+  const userRoot = userFolder ?? get('userFolder') ?? join(process.env.LOCALAPPDATA ?? '', 'BeamNG', 'BeamNG.drive');
   return { install, user: join(userRoot, 'current') };
 }
 
@@ -47,6 +50,7 @@ async function start(opts = { aside: arg('aside', ''), level: arg('level', 'grid
   if (existsSync(stateFile)) throw new Error(`${stateFile} is still there: run stop first`);
   if (existsSync(backup) && readdirSync(backup).length) throw new Error(`${backup} still holds mods from a run that didn't finish`);
   mkdirSync(backup, { recursive: true });
+  mkdirSync(join(mods, 'unpacked'), { recursive: true });
   mkdirSync(store, { recursive: true });
   const moved = [];
   const aside = (path) => {
@@ -68,7 +72,7 @@ async function start(opts = { aside: arg('aside', ''), level: arg('level', 'grid
   for (const f of ['queue.json', 'queue-done.json', 'quit.json', 'selftest-result.json']) rmSync(join(store, f), { force: true });
   writeFileSync(join(store, 'selftest.json'), JSON.stringify({ level: opts.level, steps: [], serve: true }));
   say('starting BeamNG.drive');
-  spawn(join(install, 'Bin64', EXE), [], { cwd: install, detached: true, stdio: 'ignore' }).unref();
+  spawn(join(install, 'Bin64', EXE), gameArgs, { cwd: install, detached: true, stdio: 'ignore' }).unref();
   // Ready once the map has loaded.
   for (let i = 0; i < 100; i++) {
     await sleep(3000);

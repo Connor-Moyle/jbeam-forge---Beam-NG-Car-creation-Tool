@@ -9,8 +9,11 @@ import { meshoptReady } from '../../src/shared/proxy/shapes';
 import { generateStructure } from '../../src/shared/proxy/generate';
 import { buildJbeamFiles } from '../../src/shared/export/jbeam';
 import { parseJbeam } from '../../src/shared/jbeam/parse';
-import { edgeHinge, guessHinge, hingeEdge, limiterBound, rotateAbout } from '../../src/shared/hinges/geometry';
+import { dist, edgeHinge, guessHinge, hingeEdge, limiterBound, rotateAbout } from '../../src/shared/hinges/geometry';
 import { HINGE_DEFAULTS, hingeAction, HingeSchema, type Hinge } from '../../src/shared/hinges/schema';
+import { checkStrap, closingPush, openingMove, openingPush, pushesOpen, strutPlaces, strutValues, weightMoment } from '../../src/shared/hinges/struts';
+import { beamPhysics } from '../../src/shared/proxy/beamValues';
+import { buildHinge } from '../../src/shared/hinges/build';
 import { buildSimModel } from '../../src/shared/sim/model';
 import { hingeSwing, hingeYank } from '../../src/shared/sim/scenarios';
 
@@ -102,6 +105,24 @@ describe('hinge geometry', () => {
     expect(g.handles.map((h) => h.inside)).toEqual([false, true]);
   });
 
+  it('stands a door’s hinge upright at its skin, though its front edge leans in with the glass', () => {
+    const door = [[0.8, -0.92, 0.3], [0.74, -0.94, 0.6], [0.62, -0.93, 0.88], [0.6, -0.5, 1.3], [0.78, 0.37, 0.3], [0.78, 0.37, 0.75], [0.54, 0.37, 1.31]] as [number, number, number][];
+    const g = guessHinge('door', door, [[0, 0, 0.5]]);
+    expect(g.axis[0].slice(0, 2)).toEqual(g.axis[1].slice(0, 2));
+    expect(g.axis[0][0]).toBe(0.8);
+    const right = guessHinge('door', door.map(([x, y, z]) => [-x, y, z]), [[0, 0, 0.5]]);
+    expect(right.axis[0][0]).toBe(-0.8);
+  });
+
+  it('a door whose front edge has nodes only near the top still gets an upright hinge of a fair length', () => {
+    // The practice car's door in rows: the only two nodes at its front edge, 8 cm apart and askew.
+    const door: [number, number, number][] = [[0.7145, -0.9353, 0.8313], [0.6528, -0.9282, 0.8784], [0.78, -0.6, 0.35], [0.78, -0.1, 0.35], [0.78, 0.35, 0.35], [0.78, 0.35, 0.8], [0.55, 0.3, 1.3], [0.56, -0.3, 1.3]];
+    const { axis } = guessHinge('door', door, [[0, 0, 0.5]]);
+    expect(axis[0][0]).toBeCloseTo(axis[1][0], 6);
+    expect(axis[0][1]).toBeCloseTo(axis[1][1], 6);
+    expect(Math.abs(axis[1][2] - axis[0][2])).toBeGreaterThan(0.3);
+  });
+
   it('maps parts to the game’s own input actions', () => {
     expect(hingeAction('door', 'FL')).toEqual({ action: 'door_FL', coupler: 'door_FL_coupler' });
     expect(hingeAction('trunk', null)).toEqual({ action: 'trunk', coupler: 'trunkCoupler' });
@@ -166,6 +187,17 @@ describe('hinged parts in generation and export', () => {
     expect(file.text).toMatch(/"beamLongBound":\d/);
   });
 
+  it('the pull that shuts it is sized against struts as they are set, not the ones that would be fitted', () => {
+    const { doc, door } = carWithDoor(true);
+    const pop = doc.beams.find((b) => b.partId === door.id && b.kind === 'popopen')!;
+    const pull = (options?: Record<string, number>) => {
+      const beams = [...doc.beams, { id1: pop.id2, id2: pop.id1, partId: door.id, kind: 'strut' as const, ...(options ? { options } : {}) }];
+      const text = JSON.stringify(buildJbeamFiles({ ...doc, beams }, tax, { meshNames: new Map(), author: 'me' }));
+      return Number(/closeForceMagnitude[^0-9]+([0-9.]+)/.exec(text)?.[1]);
+    };
+    expect(pull({ beamSpring: 20_000, beamPrecompression: 4 })).toBeGreaterThan(pull() * 1.5);
+  });
+
   it('an unhinged door keeps its temporary bolts and no controller', () => {
     const { doc, door } = carWithDoor(false);
     expect(doc.beams.some((b) => b.partId === door.id && b.kind === 'attach')).toBe(true);
@@ -189,6 +221,95 @@ describe('hinged parts in generation and export', () => {
     expect(opened).toBeLessThan(hinge.openAngle + 20);
     const yanked = hingeYank(model, hinge);
     expect(yanked.summary[0]).toMatch(/Tore off at the hinges/);
+  });
+});
+
+describe('opening the right way', () => {
+  type P = [number, number, number];
+  const n = (id: string, partId: string, pos: P, weight = 1) => ({ id, partId, pos, weight });
+  const base = { id: 'h', handles: [], action: 'door_FL', ...HINGE_DEFAULTS };
+
+  it('a door whose nearest node is inboard of its latch is still pushed outwards, and no seal is in its way', () => {
+    // The practice car's left door in the game: its pop-open beam ran to an inboard node and shoved it into the car.
+    const door = [n('a', 'd', [0.8, -0.9, 0.3]), n('b', 'd', [0.8, -0.9, 0.9]), n('in', 'd', [0.65, 0.37, 0.81]), n('skin', 'd', [0.82, 0.3, 0.6]), n('in2', 'd', [0.66, 0.3, 0.74]), n('top', 'd', [0.54, 0.37, 1.31])];
+    const body = [n('p1', 'b', [0.7, -1, 0.3]), n('p2', 'b', [0.7, -1, 0.9]), n('jamb', 'b', [0.74, 0.47, 0.81]), n('out', 'b', [0.88, 0.32, 0.62]), n('floor', 'b', [0.3, 0.4, 0.2]), n('far', 'b', [0.2, -0.5, 1])];
+    const hinge: Hinge = { ...base, partId: 'd', axis: [[0.8, -0.95, 0.3], [0.8, -0.95, 0.9]], direction: 1, openAngle: 70, latch: [0.77, 0.34, 0.75] };
+    hinge.direction = openingMove([0.77, 0.34, 0.75], hinge)[0] > 0 ? 1 : -1;
+    const built = buildHinge({ nodes: [...door, ...body], beams: [] }, hinge, door, body, 'd');
+    const at = new Map([...door, ...body, ...built.nodes].map((x) => [x.id, x.pos]));
+    const pop = built.beams.find((b) => b.kind === 'popopen')!;
+    expect(pushesOpen(at.get(pop.id1)!, at.get(pop.id2)!, hinge)).toBeGreaterThan(0.3);
+    for (const s of built.beams.filter((b) => b.kind === 'support')) expect(pushesOpen(at.get(s.id2)!, at.get(s.id1)!, hinge), `${s.id1}-${s.id2}`).toBeGreaterThan(0.3);
+    expect(built.beams.some((b) => b.kind === 'strut')).toBe(false); // a door has none
+  });
+
+  it('a door’s check strap uses up the latch’s push as it comes fully open, and a lid has none', () => {
+    const door: Hinge = { ...base, partId: 'd', axis: [[0.75, -0.9, 0.3], [0.75, -0.9, 0.9]], direction: 1, openAngle: 70, latch: [0.75, 0.35, 0.7] };
+    door.direction = openingMove(door.latch!, door)[0] > 0 ? 1 : -1;
+    const push = { force: 50, seconds: 0.45 };
+    const [part, body] = [[0.75, -0.4, 0.6], [0.6, -0.8, 0.6]] as [P, P];
+    const c = checkStrap(door, part, body, push);
+    // Swing it: a 30 kg door 1.25 m long, pushed at its latch and slowed only by the strap.
+    const inertia = (30 * 1.25 ** 2) / 3;
+    const length = (deg: number) => dist(rotateAbout(part, door.axis[0], door.axis[1], deg * door.direction), body);
+    let [angle, speed] = [0, 0];
+    const dt = 0.001;
+    for (let t = 0; t < 6; t += dt) {
+      const deg = (angle * 180) / Math.PI;
+      const grip = (length(deg + 0.5) - length(deg - 0.5)) / (Math.PI / 180);
+      speed += (((t < push.seconds ? push.force * 1.25 : 0) - c * grip * grip * speed) / inertia) * dt;
+      angle += speed * dt;
+    }
+    expect((angle * 180) / Math.PI).toBeGreaterThan(55);
+    expect((angle * 180) / Math.PI).toBeLessThan(90); // the stop is at 70
+    expect(checkStrap(lid, part, body, push)).toBe(0);
+  });
+
+  it('a lid is pulled shut harder than its struts hold it up, a door gently, and both until they latch', () => {
+    const at = new Map([...hood, ...shell].map((x) => [x.id, x.pos]));
+    const places = strutPlaces(lid, hood, shell).map(([p, b]) => ({ part: at.get(p)!, body: at.get(b)! }));
+    const struts = places.map((s) => ({ ...s, ...strutValues(lid, hood, s.part, s.body, 2) }));
+    const pair = { part: [0, -2, 0.9] as P, body: [0, -1.9, 0.6] as P };
+    const held = closingPush(lid, hood, pair, struts);
+    expect(held.force).toBeGreaterThan(closingPush(lid, hood, pair, []).force); // the struts need beating
+    expect(held.force).toBeLessThan(1500);
+    expect(held.seconds).toBe(3);
+    const door: Hinge = { ...lid, axis: [[0.8, -1, 0.3], [0.8, -1, 0.9]] };
+    expect(closingPush(door, hood, pair, []).force).toBe(60);
+  });
+
+  it('the pop-open beam’s own drag is far below the latch’s push', () => {
+    expect(beamPhysics('popopen', 'panel_metal', 'bolted', 'door').beamDamp * 0.3).toBeLessThan(50 / 4); // at 0.3 m/s
+  });
+
+  const hood = [-0.6, 0, 0.6].flatMap((x, i) => [0, 1, 2, 3, 4].map((j) => n(`h${i}${j}`, 'h', [x, -1 - j * 0.25, 0.9], 1.2)));
+  const shell = [-0.7, 0.7].flatMap((x, i) => [0, 1, 2, 3, 4].map((j) => n(`b${i}${j}`, 'b', [x, -0.9 - j * 0.25, 0.6])));
+  const lid: Hinge = { ...base, partId: 'h', action: 'hoodRelease', axis: [[-0.6, -1, 0.9], [0.6, -1, 0.9]], direction: -1, openAngle: 70, latch: [0, -2, 0.9] };
+
+  it('a lid gets a strut each side that outweighs it when open, and not when shut', () => {
+    expect(openingMove([0, -2, 0.9], lid)[2]).toBeGreaterThan(0); // it lifts
+    const places = strutPlaces(lid, hood, shell);
+    expect(places).toHaveLength(2);
+    const pos = new Map([...hood, ...shell].map((x) => [x.id, x.pos]));
+    const turning = (deg: number) =>
+      places.reduce((sum, [p, b]) => {
+        const v = strutValues(lid, hood, pos.get(p)!, pos.get(b)!, 2);
+        expect(v.precompression).toBeGreaterThan(1);
+        const len = (d: number) => Math.hypot(...rotateAbout(pos.get(p)!, lid.axis[0], lid.axis[1], -d).map((c, k) => c - pos.get(b)![k]!));
+        return sum + v.spring * (v.precompression * len(0) - len(deg)) * ((len(deg + 0.5) - len(deg - 0.5)) / (Math.PI / 180));
+      }, 0);
+    expect(turning(69)).toBeGreaterThan(weightMoment(hood, lid, 69) * 1.3);
+    const built = buildHinge({ nodes: [...hood, ...shell], beams: [] }, lid, hood, shell, 'h');
+    expect(built.beams.filter((b) => b.kind === 'strut')).toHaveLength(2);
+    expect(buildHinge({ nodes: [...hood, ...shell], beams: [] }, { ...lid, holdOpen: false }, hood, shell, 'h').beams.some((b) => b.kind === 'strut')).toBe(false);
+  });
+
+  it('the opening push lifts a lid, without throwing it, and a door gets 50 N', () => {
+    const push = openingPush(lid, hood);
+    const turning = push.force * 1; // the latch is 1 m from the hinge
+    expect(turning).toBeGreaterThan(weightMoment(hood, lid) * 1.3);
+    expect(turning).toBeLessThan(weightMoment(hood, lid) * 1.8);
+    expect(openingPush({ ...lid, axis: [[0.8, -1, 0.3], [0.8, -1, 0.9]] }, hood).force).toBe(50);
   });
 });
 

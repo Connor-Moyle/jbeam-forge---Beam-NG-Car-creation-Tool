@@ -34,4 +34,9 @@ describe('the in-game checks, as told to the modder', () => {
     expect(checkLines({ pole: { pass: false, hit: false, kmh: 52 } })[0]!.text).toContain('never reached the pole');
     expect(checkLines({ skidpad: { error: 'no input' } })[0]).toMatchObject({ pass: false });
   });
+
+  it('reads an empty list, which Lua sends as {}: a car with no wheels', () => {
+    const none = {} as unknown as [];
+    expect(checkLines({ drop: { pass: true, broke: 0, list: none }, doors: { latches: 1, pass: true, list: none } }).map((l) => l.text)).toEqual(['all 1 opened and shut again', 'no wheels to measure; 0 beams broke']);
+  });
 });

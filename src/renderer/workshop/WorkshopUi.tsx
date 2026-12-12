@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CarFront, ChevronLeft } from 'lucide-react';
+import { CarFront, ChevronLeft, Gamepad2 } from 'lucide-react';
 import type { LibraryStatus, SuspensionSet } from '@shared/ipc-contract';
 import { tuningVariables } from '@shared/suspension/transplant';
 import { call } from '@renderer/diagnostics/ipc';
 import { objectThumbnail } from '@renderer/materials/preview';
 import { useSetData } from '@renderer/suspension/commands';
+import { isInGame } from '@ingame/currentCar';
+import { useUiStore } from '@renderer/app/stores/ui';
 import { Button } from '@renderer/ui/components/Button';
+import { IconButton } from '@renderer/ui/components/IconButton';
 import { Checkbox } from '@renderer/ui/components/Checkbox';
 import { Select } from '@renderer/ui/components/Select';
 import type { SetChoices, SlotOption } from '@shared/suspension/options';
@@ -85,6 +88,12 @@ function NothingYet() {
       off();
     };
   }, []);
+  if (isInGame())
+    return (
+      <p className={styles.note} data-testid="workshop-none">
+        Nothing here yet. In the JBeam Forge desktop app, pick the engine, gearbox or suspension you want and press the gamepad button beside it: it is put in the game, and listed here next time you open this.
+      </p>
+    );
   const game = status?.folders.find((x) => x.kind === 'beamng');
   if (!status || status.scanning)
     return (
@@ -100,6 +109,16 @@ function NothingYet() {
       </Button>
     </div>
   );
+}
+
+async function sendToGame(s: SuspensionSet): Promise<void> {
+  const say = useUiStore.getState().pushStatus;
+  try {
+    await call('content:setToGame', { id: s.id });
+    say(`${s.vehicleName} ${s.name} is in the game too: JBeam Forge there can fit it.`, 'success', 7000);
+  } catch (err) {
+    say(err instanceof Error ? err.message : String(err), 'danger', 9000);
+  }
 }
 
 /** Type → brand → car → that car's sets; `details` adds a spec line or chart per set. */
@@ -176,6 +195,7 @@ export function SetPicker({ title, sets, onBack, onFit, details, testId }: { tit
                   </span>
                   {details?.(s)}
                 </div>
+                {!isInGame() && <IconButton icon={Gamepad2} size="sm" label="Use in the game too: JBeam Forge inside BeamNG can fit it" onClick={() => void sendToGame(s)} data-testid="workshop-to-game" />}
                 <Button variant="primary" size="sm" disabled={busy} onClick={() => void fit(s)} data-testid="workshop-fit">
                   Fit
                 </Button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoryOf, indexDae, partsOf, subsetDae, suspensionClosure } from '../../src/main/beamng/partObjects';
+import { categoryOf, indexDae, partsOf, subsetDae, suspensionClosure } from '../../src/shared/beamng/cutSets';
 
 const DAE = `<?xml version="1.0"?>
 <COLLADA><asset><unit name="meter" meter="1"/><up_axis>Z_UP</up_axis></asset>
@@ -87,7 +87,7 @@ describe('what a suspension brings along', () => {
 
 describe('nodes of a suspension its car’s body also holds', () => {
   it('are found from the body’s beams, not from parts that go in the set’s own slots or replace it', async () => {
-    const { heldByBody } = await import('../../src/main/beamng/partObjects');
+    const { heldByBody } = await import('../../src/shared/beamng/cutSets');
     const closure = {
       susp_F: { slotType: 'susp_F', slots2: [['name', 'allowTypes', 'default'], ['spring_F', ['spring_F'], 'spring_F']], nodes: [['id', 'posX', 'posY', 'posZ'], ['fx0', 0, -1.1, 0.3], ['fh5r', -0.6, -1.2, 0.3]], beams: [['id1:', 'id2:'], ['fx0', 'fh5r']] },
     };
@@ -101,7 +101,7 @@ describe('nodes of a suspension its car’s body also holds', () => {
   });
 
   it('are placed by the car as the game ships it, not by a stretched frame that names the same nodes', async () => {
-    const { stockFirst } = await import('../../src/main/beamng/partObjects');
+    const { stockFirst } = await import('../../src/shared/beamng/cutSets');
     const { definedNodes } = await import('../../src/shared/suspension/transplant');
     const N = ['id', 'posX', 'posY', 'posZ'];
     const own = new Map<string, Record<string, unknown>>([
@@ -115,7 +115,7 @@ describe('nodes of a suspension its car’s body also holds', () => {
   });
 
   it('bring the glow map entry a material swap names from the car’s main part (the Scintilla’s brake discs)', async () => {
-    const { borrowedGlows } = await import('../../src/main/beamng/partObjects');
+    const { borrowedGlows } = await import('../../src/shared/beamng/cutSets');
     const glow = { simpleFunction: { brakeGlow_FR: 1 }, off: 'disc', on: 'disc_glow' };
     const closure = { brakes: { slotType: 'brakes', flexbodies: [['mesh', '[group]:', 'nonFlexMaterials'], ['disc', ['wheel_FR'], [], { materialOverride: { disc: 'disc_FR' } }]] } };
     const car = new Map<string, Record<string, unknown>>([
@@ -126,12 +126,26 @@ describe('nodes of a suspension its car’s body also holds', () => {
   });
 
   it('are not held by a damper: a beam with next to no spring', async () => {
-    const { heldByBody } = await import('../../src/main/beamng/partObjects');
+    const { heldByBody } = await import('../../src/shared/beamng/cutSets');
     const closure = { box: { slotType: 'box', nodes: [['id', 'posX', 'posY', 'posZ'], ['em1l', 0.4, -1.4, 0.5], ['tra1', 0.3, -1.2, 0.4]] } };
     const car = new Map<string, Record<string, unknown>>([
       ['box', closure.box],
       ['mounts', { slotType: 'mounts', nodes: [['id', 'posX', 'posY', 'posZ'], ['f1', 0.5, -1.4, 0.5]], beams: [['id1:', 'id2:'], { beamSpring: 100, beamDamp: 1000 }, ['em1l', 'f1'], { beamSpring: 2001000 }, ['tra1', 'f1']] }],
     ]);
     expect(heldByBody(closure as never, car as never)).toEqual(['tra1']);
+  });
+
+  it('are not held by a part that itself only hangs from the car (the pickup’s muffler on its rubbers)', async () => {
+    const { heldByBody } = await import('../../src/shared/beamng/cutSets');
+    const N = ['id', 'posX', 'posY', 'posZ'];
+    const closure = { exhaust: { slotType: 'exhaust', nodes: [N, ['ex2r', -0.3, 0, 0.3], ['ex4r', -0.3, 0.4, 0.3]] } };
+    const muffler = (hanger: number) =>
+      new Map<string, Record<string, unknown>>([
+        ['exhaust', closure.exhaust],
+        ['frame', { slotType: 'frame', nodes: [N, ['f18', -0.4, 1, 0.5]], beams: [['id1:', 'id2:'], { beamSpring: 4001000 }, ['ex4r', 'f18']] }],
+        ['muffler', { slotType: 'muffler', nodes: [N, ['ex6r', -0.3, 1, 0.3]], beams: [['id1:', 'id2:'], { beamSpring: 1410940 }, ['ex6r', 'ex2r', { isExhaust: 'mainEngine' }], { beamSpring: hanger }, ['ex6r', 'f18'], { beamType: '|SUPPORT', beamSpring: 940940 }, ['ex6r', 'f18']] }],
+      ]);
+    expect(heldByBody(closure as never, muffler(19740) as never)).toEqual(['ex4r']);
+    expect(heldByBody(closure as never, muffler(1001000) as never)).toEqual(['ex2r', 'ex4r']);
   });
 });

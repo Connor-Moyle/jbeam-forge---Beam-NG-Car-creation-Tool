@@ -734,12 +734,50 @@ export function placeRefNodes(body: readonly StructNode[]): { ref: string; back:
     return n;
   };
   const span = Math.max(Math.max(...ys) - Math.min(...ys), 1);
-  const ref = pick([cx, cy, zLow]);
-  const back = pick([ref.pos[0], ref.pos[1] + span * 0.25, ref.pos[2]]);
-  const left = pick([ref.pos[0] + span * 0.2, ref.pos[1], ref.pos[2]]);
-  const up = pick([ref.pos[0], ref.pos[1], ref.pos[2] + (zHigh - zLow) * 0.5]);
+  // The game takes the car's own axes from ref → back and ref → left: what counts is how straight those
+  // run, not how near a chosen spot the node is. (The nearest node to the left of a car generated in
+  // rows was 32 cm up its side: the game saw the parked car leaning 22°.)
+  const straight = (from: StructNode, axis: 0 | 1 | 2, reach: number) => {
+    let best: { n: StructNode; off: number } | null = null;
+    for (const n of body) {
+      const d = [0, 1, 2].map((k) => n.pos[k]! - from.pos[k]!);
+      const along = d[axis]!;
+      if (n === from || along < 0.25) continue;
+      // Off line as an angle, and a little for being far from the usual distance.
+      const off = Math.hypot(...d.filter((_, k) => k !== axis)) / along + 0.05 * Math.abs(along - reach);
+      if (!best || off < best.off) best = { n, off };
+    }
+    return best;
+  };
+  const height = (zHigh - zLow) * 0.5;
+  const floor = [...body].map((n) => ({ n, d: Math.hypot(n.pos[0] - cx, n.pos[1] - cy, n.pos[2] - zLow) })).sort((a, b) => a.d - b.d).slice(0, 24);
+  let axes: { ref: StructNode; back: StructNode; left: StructNode; up: StructNode; cost: number } | null = null;
+  for (const { n, d } of floor) {
+    const [b, l, u] = [straight(n, 1, span * 0.25), straight(n, 0, span * 0.2), straight(n, 2, height)];
+    if (!b || !l || !u) continue;
+    const cost = b.off + l.off + 0.5 * u.off + 0.3 * (d - floor[0]!.d);
+    if (!axes || cost < axes.cost) axes = { ref: n, back: b.n, left: l.n, up: u.n, cost };
+  }
+  if (axes && new Set([axes.ref, axes.back, axes.left, axes.up]).size < 4) axes = null;
+  const ref = axes?.ref ?? pick([cx, cy, zLow]);
+  if (axes) for (const n of [axes.ref, axes.back, axes.left, axes.up]) used.add(n.id);
+  const back = axes?.back ?? pick([ref.pos[0], ref.pos[1] + span * 0.25, ref.pos[2]]);
+  const left = axes?.left ?? pick([ref.pos[0] + span * 0.2, ref.pos[1], ref.pos[2]]);
+  const up = axes?.up ?? pick([ref.pos[0], ref.pos[1], ref.pos[2] + height]);
   const yFront = Math.min(...ys);
   const leftCorner = pick([Math.max(...xs), yFront, zLow]);
   const rightCorner = pick([Math.min(...xs), yFront, zLow]);
   return { ref: ref.id, back: back.id, left: left.id, up: up.id, leftCorner: leftCorner.id, rightCorner: rightCorner.id };
+}
+
+/** How far (degrees) the axes the game takes from these nodes lean from the car's own. */
+export function refLean(r: { ref: string; back: string; left: string }, body: readonly StructNode[]): number {
+  const at = (id: string) => body.find((n) => n.id === id)?.pos;
+  const [ref, back, left] = [at(r.ref), at(r.back), at(r.left)];
+  if (!ref || !back || !left) return 90;
+  const lean = (p: StructNode['pos'], axis: 0 | 1) => {
+    const d = [0, 1, 2].map((k) => p[k]! - ref[k]!);
+    return (Math.atan2(Math.hypot(...d.filter((_, k) => k !== axis)), d[axis]!) * 180) / Math.PI;
+  };
+  return Math.max(lean(back, 1), lean(left, 0));
 }

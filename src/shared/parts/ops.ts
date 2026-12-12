@@ -9,7 +9,7 @@ import { placement, positionCompat } from '../taxonomy/positions';
  * touch anything else, so every one of them is undoable and unit-testable.
  */
 
-type Doc = Pick<Project, 'meta' | 'parts' | 'assignments' | 'ignoredMeshes'> & Partial<Pick<Project, 'variables'>>;
+type Doc = Pick<Project, 'meta' | 'parts' | 'assignments' | 'ignoredMeshes'> & Partial<Pick<Project, 'variables' | 'torsionbars' | 'rails'>>;
 
 export interface TaxonomyLookup {
   entry(id: string): TaxonomyEntry | undefined;
@@ -173,6 +173,8 @@ export function deletePart(doc: Doc, partId: string): void {
   }
   doc.parts.splice(doc.parts.indexOf(part), 1);
   // Its in-game settings go with it (documents from before v13 have none).
+  if (doc.rails) doc.rails = doc.rails.filter((r) => r.partId !== partId);
+  if (doc.torsionbars) doc.torsionbars = doc.torsionbars.filter((t) => t.partId !== partId);
   if (doc.variables) doc.variables = doc.variables.filter((v) => v.partId !== partId);
 }
 

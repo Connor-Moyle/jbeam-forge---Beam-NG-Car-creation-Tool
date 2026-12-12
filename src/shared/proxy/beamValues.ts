@@ -15,7 +15,7 @@ export interface BeamPhysics {
   deformLimitExpansion: number;
   breakGroup: string | null;
   /** Non-normal beams (hinges, Phase 9). Absent = |NORMAL. */
-  beamType?: 'BOUNDED' | 'SUPPORT';
+  beamType?: 'BOUNDED' | 'SUPPORT' | 'NORMAL';
   precompression?: number;
   longBound?: number;
   shortBound?: number;
@@ -58,9 +58,14 @@ export function beamPhysics(kind: StructBeam['kind'], preset: BeamPresetId, atta
       return { beamSpring: 1_001_000, beamDamp: 50, beamDeform: 8_000, beamStrength: 200_000, deformLimitExpansion: e, breakGroup: `${partName}_supportBeams`, beamType: 'SUPPORT', longBound: 30 };
     case 'popopen':
       // The game's own doors: 2.3 % of the beam's length, enough to move the edge off the catch.
-      // It goes with the hinge when the part is torn off, and never on its own: at 10 kN its damper
-      // alone broke it as two cars settled at spawn, and their bonnets no longer popped open.
-      return { beamSpring: hinge.popForce ?? HINGE_STOP_DEFAULTS.popForce, beamDamp: 1_320, beamDeform: 40_000, beamStrength: null, deformLimitExpansion: e, breakGroup: `${partName}_hinge`, beamType: 'SUPPORT', longBound: 25, precompression: 1.023, breakGroupType: 1 };
+      // It goes with the hinge when the part is torn off, and never on its own. Hardly damped: at
+      // 1,320 its drag was four times the latch's push, and the practice car's doors stopped 4 cm
+      // out and latched again.
+      return { beamSpring: hinge.popForce ?? HINGE_STOP_DEFAULTS.popForce, beamDamp: 30, beamDeform: 40_000, beamStrength: null, deformLimitExpansion: e, breakGroup: `${partName}_hinge`, beamType: 'SUPPORT', longBound: 25, precompression: 1.023, breakGroupType: 1 };
+    case 'strut':
+      // A gas strut: soft and strongly compressed (both set from the lid's weight on export), strong
+      // enough that slamming the lid doesn't bend it.
+      return { beamSpring: 350, beamDamp: 100, beamDeform: 10_000, beamStrength: 20_000, deformLimitExpansion: e, breakGroup: `${partName}_hinge`, beamType: 'NORMAL', longBound: 1, breakGroupType: 1 };
     default:
       break;
   }

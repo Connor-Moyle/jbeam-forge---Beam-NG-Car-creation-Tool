@@ -1,7 +1,7 @@
-import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import { Vector3 } from 'three';
 import { compact, vertexCount, weld, type ProxyMesh } from './mesh';
+import { simplifierReady, simplify, simplifySloppy, type SimplifyFlag } from './simplify';
 
 /**
  * Proxy shape builders (SPEC §4.4):
@@ -10,7 +10,7 @@ import { compact, vertexCount, weld, type ProxyMesh } from './mesh';
  *   box/cylinder — primitive fit on principal axes (PCA) (driveshafts, arms)
  */
 
-export const meshoptReady: Promise<void> = MeshoptSimplifier.ready;
+export const meshoptReady: Promise<void> = simplifierReady;
 
 /**
  * Simplify towards `targetVertices`. Tries border locking first (keeps the
@@ -23,11 +23,11 @@ export function decimate(input: ProxyMesh, targetVertices: number): ProxyMesh {
   if (vertexCount(welded) <= targetVertices || welded.index.length === 0) return welded;
   // meshopt: target index count must be a multiple of 3 within [3, input length].
   const valid = (n: number) => Math.min(welded.index.length, Math.max(3, Math.floor(n / 3) * 3));
-  const attempt = (flags: ('LockBorder' | 'Prune')[]) => {
+  const attempt = (flags: SimplifyFlag[]) => {
     let targetIndices = valid(targetVertices * 6);
     let best: ProxyMesh = welded;
     for (let i = 0; i < 8; i++) {
-      const [idx] = MeshoptSimplifier.simplify(welded.index, welded.positions, 3, targetIndices, 1, flags);
+      const idx = simplify(welded.index, welded.positions, targetIndices, flags);
       if (idx.length === 0) break;
       const out = compact(welded.positions, idx);
       if (out.index.length === 0) break;
@@ -55,7 +55,7 @@ function sloppy(welded: ProxyMesh, targetVertices: number): ProxyMesh {
   let targetIndices = Math.min(welded.index.length, Math.max(3, Math.floor((targetVertices * 6) / 3) * 3));
   let best = welded;
   for (let i = 0; i < 10; i++) {
-    const [idx] = MeshoptSimplifier.simplifySloppy(welded.index, welded.positions, 3, null, targetIndices, 1);
+    const idx = simplifySloppy(welded.index, welded.positions, targetIndices);
     if (idx.length === 0) break;
     const out = weld(welded.positions, idx, 1e-4);
     if (out.index.length === 0) break;
@@ -71,7 +71,13 @@ export function convexHull(input: ProxyMesh, targetVertices: number, depth = 0):
   const pts: Vector3[] = [];
   for (let i = 0; i < input.positions.length; i += 3) pts.push(new Vector3(input.positions[i], input.positions[i + 1], input.positions[i + 2]));
   if (pts.length < 4) return weld(input.positions, input.index);
-  const hull = new ConvexHull().setFromPoints(pts);
+  const hull = new ConvexHull();
+  try {
+    hull.setFromPoints(pts);
+  } catch {
+    // Every point on one line (or in one place): there is nothing to wrap.
+    return weld(input.positions, input.index);
+  }
   const positions: number[] = [];
   const index: number[] = [];
   const ids = new Map<Vector3, number>();
@@ -104,7 +110,7 @@ function decimateClosed(m: ProxyMesh, targetVertices: number): ProxyMesh {
   let targetIndices = Math.min(welded.index.length, Math.max(3, Math.floor((targetVertices * 6) / 3) * 3));
   let best = welded;
   for (let i = 0; i < 10; i++) {
-    const [idx] = MeshoptSimplifier.simplify(welded.index, welded.positions, 3, targetIndices, 1, []);
+    const idx = simplify(welded.index, welded.positions, targetIndices, []);
     if (idx.length === 0) break;
     best = compact(welded.positions, idx);
     if (vertexCount(best) <= targetVertices * 1.1) break;

@@ -17,6 +17,7 @@ import { defaultSettings, stageImport } from '@renderer/import/pipeline';
 import { cornerTargets } from '@renderer/objects/placeObject';
 import { assignToNewPart } from '@renderer/parts/commands';
 import { IDENTITY_EDIT, IDENTITY_MATRIX, isIdentityTransform, mirroredName, multiply, type M } from '@shared/mesh/meshEdit';
+import { correctOldTracks } from '@shared/suspension/track';
 import { ownWheelFittings, setTrack, setWheels } from '@shared/suspension/wheels';
 import { bakeSlotOffsets } from '@shared/suspension/transplant';
 import { axleTags, SET_KINDS } from '@shared/export/jbeam';
@@ -141,6 +142,12 @@ export async function loadFittedSets(): Promise<void> {
     ...(doc?.panel ? [doc.panel.setId] : []),
   ];
   if (ids.length) await useSetData.getState().ensure(ids);
+  // A project from before 0.21: its suspensions' widths were measured too narrow.
+  const real = (id: string) => setTrack(useSetData.getState().data[id]?.parts ?? {});
+  if (doc && correctOldTracks(structuredClone(doc.axles ?? []), real)) {
+    projectStore.getState().execute({ label: 'Correct suspension widths', apply: (d) => void correctOldTracks(d.axles, real) });
+    useUiStore.getState().pushStatus('The fitted suspensions’ widths were measured 63 cm too narrow before 0.21 and are now corrected: check the Track of each axle before you export.', 'warning', 12000);
+  }
   // Axles beyond the first of their end: the game's wheels they carry as their own copies.
   const own = ownWheelFittings(doc?.axles ?? [], (id) => useSetData.getState().data[id]?.parts);
   const wheelParts: Record<string, Record<string, JbeamObject>> = {};

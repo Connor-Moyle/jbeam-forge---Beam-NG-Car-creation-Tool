@@ -4,25 +4,26 @@ import { triggerCorners, type Trigger } from '../triggers/schema';
 import { SHELL_KINDS, type TaxonomyEntry } from '../taxonomy/schema';
 import { isJbeamObject, type JbeamObject, type JbeamValue } from '../jbeam/parse';
 import { serializeJbeam, JbeamComment, type WritableObject, type WritableValue } from '../jbeam/serialize';
-import { readTable, writeTable, type WritableRecord } from '../jbeam/tables';
+import { closeTable, readTable, writeTable, type WritableRecord } from '../jbeam/tables';
 import { materialDefaults, partPrice } from '../parts/materials';
 import { ATTACHMENT_VALUES, BEAM_PRESET_VALUES, type BeamPresetId, type BeamValues } from '../proxy/presets';
 import { partRole, partSettings, swapSafeParentNodes } from '../proxy/generate';
-import { placeRefNodes } from '../proxy/derive';
+import { placeRefNodes, refLean } from '../proxy/derive';
 import { beamPhysics, DEFORM_LIMIT_EXPANSION } from '../proxy/beamValues';
 import { couplerFor, type Hinge } from '../hinges/schema';
 import { hingeIds } from '../hinges/build';
 import { limiterBound } from '../hinges/geometry';
+import { checkStrap, closingPush, openingPush, popPrecompression, pushPair, strutValues } from '../hinges/struts';
 import { bakeSlotOffsets, definedNodes, definedWeights, scaleSteering, setGroups, transplantSuspension } from '../suspension/transplant';
 import { trackChange } from '../suspension/track';
 import type { M } from '../mesh/meshEdit';
 import { blockNodes } from '../powertrain/placement';
 import { firstSlotType } from '../jbeam/slots';
-import { nodesTouchingOtherParts } from './contact';
+import { nodesBlockingHinges, nodesTouchingOtherParts, restOfTrim } from './contact';
 import { applyDrivelineEdits } from '../powertrain/driveline';
 import { exportableProps, propRow, PROPS_HEADER } from '../props/props';
 import type { PartScripts } from '../lua/export';
-import { applyDrivetrainToAxle, applyDrivetrainToGearbox, DEFAULT_DRIVETRAIN, planDrivetrain, renameClashingNames } from '../powertrain/drivetrain';
+import { applyAlternate, applyDrivetrainToAxle, applyDrivetrainToGearbox, DEFAULT_DRIVETRAIN, planAlternate, planDrivetrain, renameClashingNames } from '../powertrain/drivetrain';
 import { camerasInternalSection } from '../cameras/cameras';
 import { seatIds, seatOccupantSlot, type Hand } from './occupants';
 import { applyChoices, type SetChoices, type SetOptions } from '../suspension/options';
@@ -32,7 +33,7 @@ import type { Hydro } from '../hydros/schema';
 import { AUTO_AERO, partAero } from '../aero/aero';
 import { applyPowertrainEdits } from '../powertrain/edits';
 import { engineRevRange, fitShiftingToEngine, type RevRange } from '../powertrain/shiftFit';
-import { heaviestPerNode, softenedValue, stabilise, type StabiliseBeam } from '../proxy/stability';
+import { heaviestPerNode, PHYSICS_DT, softenedValue, stabilise, type StabiliseBeam } from '../proxy/stability';
 import { setWheels } from '../suspension/wheels';
 import { mainAdditions } from './drivable';
 
@@ -48,7 +49,7 @@ import { mainAdditions } from './drivable';
  * Node groups are per *slot*, so parts riding on a slot keep working whichever variant is installed.
  */
 
-type Doc = Pick<Project, 'meta' | 'parts' | 'assignments' | 'ignoredMeshes' | 'nodes' | 'beams' | 'tris' | 'proxy' | 'hinges'> & Partial<Pick<Project, 'axles' | 'sources' | 'powertrain' | 'variables' | 'features' | 'props' | 'cameras' | 'triggers' | 'hydros'>>;
+type Doc = Pick<Project, 'meta' | 'parts' | 'assignments' | 'ignoredMeshes' | 'nodes' | 'beams' | 'tris' | 'proxy' | 'hinges'> & Partial<Pick<Project, 'torsionbars' | 'rails' | 'axles' | 'sources' | 'powertrain' | 'variables' | 'features' | 'props' | 'cameras' | 'triggers' | 'hydros'>>;
 
 export interface TaxonomyLookup {
   entry(id: string): TaxonomyEntry | undefined;
@@ -87,6 +88,10 @@ const WHEEL_ZONE_SIDE = 0.22;
 interface Softening {
   beams: Map<StructBeam, { k: number; c: number }>;
   weights: Map<string, number>;
+  /** Rams, eased like the beams. */
+  rams: Map<Hydro, { k: number; c: number }>;
+  /** What each node weighs in the exported car (kg). */
+  weightOf: (id: string) => number | undefined;
 }
 
 export interface SuspensionSetData {
@@ -233,7 +238,8 @@ export function flexGroupOf(doc: Doc, part: Part): string | null {
 
 /**
  * Can these nodes carry a mesh? The game fits each vertex to a node and two more that aren't in
- * line with it, so a flexbody group needs three nodes not all on one line.
+ * line with it, so a flexbody group needs three nodes not all on one line, and past three more than
+ * one off it: the Covet's dashboard, four nodes in a row and one above, still had no frame in the game.
  */
 export function holdsMesh(points: readonly (readonly [number, number, number])[]): boolean {
   if (points.length < 3) return false;
@@ -253,11 +259,12 @@ export function holdsMesh(points: readonly (readonly [number, number, number])[]
   }
   const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
   const len = Math.hypot(...ab);
-  return points.some((p) => {
+  const off = points.filter((p) => {
     const ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]] as const;
     const cross = Math.hypot(ap[1] * ab[2] - ap[2] * ab[1], ap[2] * ab[0] - ap[0] * ab[2], ap[0] * ab[1] - ap[1] * ab[0]);
     return cross / len > 0.02;
-  });
+  }).length;
+  return off >= (points.length > 3 ? 2 : 1);
 }
 
 /**
@@ -270,7 +277,7 @@ export function flexGroupsOf(doc: Doc, part: Part, group: string): string[] {
     const p = byId.get(partId);
     return p ? slotTypeOf(doc.parts, p) : null;
   };
-  const nodesOf = (slot: string) => doc.nodes.filter((n) => slotOfNode(n.partId) === slot).map((n) => n.pos);
+  const nodesOf = (slot: string) => doc.nodes.filter((n) => slotOfNode(n.partId) === slot && n.options?.group !== '').map((n) => n.pos);
   const groups = [group];
   const points = nodesOf(group);
   for (let cur = part.parentPartId ? byId.get(part.parentPartId) : undefined, guard = 0; cur && !holdsMesh(points) && guard < 64; cur = cur.parentPartId ? byId.get(cur.parentPartId) : undefined, guard++) {
@@ -361,17 +368,18 @@ function nodesSection(nodes: readonly StructNode[], group: string, preset: BeamP
     ...inline(n.options, 'node'),
   }));
   const table = writeTable(['id', 'posX', 'posY', 'posZ'], records, { resetValues: { group: '' } });
-  return [...table, { group: '' }];
+  return closeTable([...table, { group: '' }], { collision: true, selfCollision: false });
 }
 
 /** Glass shatters: its beams deforming past a little trigger its flexbodies to swap to the damaged material. */
 export const glassBreakGroup = (part: Pick<Part, 'name'>) => `${part.name}_break`;
 export const damagedMaterialName = (name: string) => `${name}_dmg`;
 
-function beamsSection(part: Part, beams: readonly StructBeam[], preset: BeamPresetId, attachStyle: keyof typeof ATTACHMENT_VALUES, hinge: Hinge | undefined, pos: (id: string) => [number, number, number] | undefined, vars: PartVars = {}, glass = false, soft?: Softening, shell = false): WritableValue[] {
+function beamsSection(part: Part, beams: readonly StructBeam[], preset: BeamPresetId, attachStyle: keyof typeof ATTACHMENT_VALUES, hinge: Hinge | undefined, pos: (id: string) => [number, number, number] | undefined, vars: PartVars = {}, glass = false, soft?: Softening, shell = false, lifted: readonly StructNode[] = []): WritableValue[] {
   const a = ATTACHMENT_VALUES[attachStyle];
   const common = { beamType: '|NORMAL', beamPrecompression: 1, deformLimitExpansion: DEFORM_LIMIT_EXPANSION };
-  const order = { edge: 0, brace: 1, attach: 2, mount: 3, hinge: 4, limit: 5, support: 6, popopen: 7 } as const;
+  const order = { edge: 0, brace: 1, attach: 2, mount: 3, hinge: 4, limit: 5, support: 6, popopen: 7, strut: 8 } as const;
+  const struts = beams.filter((b) => b.kind === 'strut').length;
   // Eased beams sit together within their kind, so their values are written once.
   const ease = (b: StructBeam) => soft?.beams.get(b)?.k ?? 1;
   // A beam between two nodes in the same place (a hinge pivot landing on a panel node) holds nothing
@@ -389,6 +397,18 @@ function beamsSection(part: Part, beams: readonly StructBeam[], preset: BeamPres
     const p2 = pos(b.id2);
     const bound = b.kind === 'limit' && hinge && p1 && p2 ? limiterBound(p1, p2, hinge.axis, hinge.openAngle * hinge.direction) : 1;
     const v = beamPhysics(b.kind, preset, attachStyle, part.name, hinge, bound);
+    if (b.kind === 'strut' && hinge && p1 && p2) {
+      const strut = strutValues(hinge, lifted, p1, p2, struts);
+      v.beamSpring = strut.spring;
+      v.precompression = strut.precompression;
+    }
+    if (b.kind === 'limit' && hinge && p1 && p2) v.beamDamp = Math.max(v.beamDamp, checkStrap(hinge, p1, p2, openingPush(hinge, lifted)));
+    // An end stop's damping is felt all at once when the door gets there: no more than its lighter end holds.
+    if (v.limitDamp) {
+      const lightest = Math.min(soft?.weightOf(b.id1) ?? Infinity, soft?.weightOf(b.id2) ?? Infinity);
+      v.limitDamp = Math.min(v.limitDamp, Math.floor((STOP_DAMP_RATIO * lightest) / PHYSICS_DT));
+    }
+    if (b.kind === 'popopen' && p1 && p2) v.precompression = popPrecompression(p1, p2);
     const special: JbeamObject = v.beamType
       ? {
           beamType: `|${v.beamType}`,
@@ -426,6 +446,7 @@ function beamsSection(part: Part, beams: readonly StructBeam[], preset: BeamPres
   const firstLimit = sorted.findIndex((b) => b.kind === 'limit');
   const firstSeal = sorted.findIndex((b) => b.kind === 'support');
   const firstPop = sorted.findIndex((b) => b.kind === 'popopen');
+  const firstStrut = sorted.findIndex((b) => b.kind === 'strut');
   if (sorted.length) comments.set(0, 'skin');
   if (firstBrace > 0) comments.set(firstBrace, 'bracing');
   if (firstAttach >= 0) comments.set(firstAttach, `attachment to parent (${a.label.toLowerCase()})`);
@@ -433,8 +454,9 @@ function beamsSection(part: Part, beams: readonly StructBeam[], preset: BeamPres
   if (firstLimit >= 0) comments.set(firstLimit, `opening limit (${hinge?.openAngle ?? '?'}°)`);
   if (firstSeal >= 0) comments.set(firstSeal, 'seal supports');
   if (firstPop >= 0) comments.set(firstPop, 'pops open when unlatched');
+  if (firstStrut >= 0) comments.set(firstStrut, 'gas struts');
   const table = writeTable(['id1:', 'id2:'], records, { resetValues: { breakGroup: '', deformGroup: '', deformationTriggerRatio: '' }, comments });
-  return firstAttach >= 0 && a.breakGroup ? [...table, { breakGroup: '' }] : table;
+  return closeTable(table, { beamType: '|NORMAL', beamPrecompression: 1, beamLongBound: 1, beamShortBound: 1, breakGroup: '', breakGroupType: 0, deformGroup: '', deformationTriggerRatio: '' });
 }
 
 function trianglesSection(tris: readonly StructTri[], group: string, preset: BeamPresetId, aero?: { lift: number; stall: number; drag: number; pos: (id: string) => [number, number, number] | undefined; downforce?: string }): WritableValue[] {
@@ -454,7 +476,7 @@ function trianglesSection(tris: readonly StructTri[], group: string, preset: Bea
     const rowOnly = lift || own ? { ...lift, ...own } : undefined;
     return { values: { 'id1:': t.ids[0], 'id2:': t.ids[1], 'id3:': t.ids[2] }, options: { ...(aero ? { dragCoef: aero.drag } : {}), groundModel: gm, group, ...rowOnly }, ...(rowOnly ? { inlineOptions: rowOnly } : {}) };
   });
-  return [...writeTable(['id1:', 'id2:', 'id3:'], records, { resetValues: { group: '' }, inlineKeys: ['liftCoef', 'stallAngle'] }), { group: '' }];
+  return [...writeTable(['id1:', 'id2:', 'id3:'], records, { resetValues: { group: '' }, inlineKeys: ['liftCoef', 'stallAngle'] }), ...(aero ? [{ group: '', dragCoef: 100 }] : [{ group: '' }])];
 }
 
 function slotsFor(doc: Doc, children: readonly Part[], coreSlotType: string | null): WritableValue[] {
@@ -484,19 +506,20 @@ export function fuelStoragesOf(parts: Readonly<Record<string, JbeamObject>>): st
   return [...names];
 }
 
-/**
- * The push that opens a part when its latch lets go, N. A door swings on an upright hinge and 50 N
- * moves it; a bonnet or boot lid has to be lifted, and 50 N is less than it weighs: in the game the
- * boot lid of three test cars didn't move at all when unlatched. A lid gets a little more than its
- * own weight.
- */
-export function openForce(hinge: Pick<Hinge, 'axis'>, nodes: readonly Pick<StructNode, 'weight'>[]): number {
-  const [a, b] = hinge.axis;
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1;
-  const lying = Math.abs(b[2] - a[2]) / length < 0.5;
-  if (!lying) return 50;
-  const kg = nodes.reduce((s, n) => s + n.weight, 0);
-  return Math.round(Math.min(900, Math.max(50, kg * 9.81 * 1.2)));
+/** A hinged part and everything fitted to it (a door's glass and mirror, a spoiler on a boot lid): what moves with it. */
+function ridingParts(doc: Pick<Doc, 'parts'>, partId: string): Set<string> {
+  const on = new Set([partId]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of doc.parts) if (!on.has(p.id) && !p.variantOf && p.parentPartId && on.has(p.parentPartId)) grew = !!on.add(p.id);
+  }
+  return on;
+}
+
+/** The nodes of what moves with a hinged part: what its struts lift. */
+function ridingNodes(doc: Pick<Doc, 'parts' | 'nodes'>, partId: string): StructNode[] {
+  const on = ridingParts(doc, partId);
+  return doc.nodes.filter((n) => on.has(n.partId));
 }
 
 /** Build every jbeam file of the mod. */
@@ -569,6 +592,8 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     return t;
   };
   const axleSets: { index: number; t: ReturnType<typeof transplantSuspension> }[] = [];
+  /** The other suspensions each axle offers. */
+  const otherSets: typeof axleSets = [];
   // A drive shaft or differential that pushed against its own car's engine block (its torque
   // reaction nodes e3r, e4r, e2l) pushes against the block of the engine fitted here. Left to
   // stand-ins bolted to the body, one of them sat 146 mm out of place at rest.
@@ -592,6 +617,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const tags = axleTags(axle, i);
     const others = (axle.alternates ?? []).flatMap((alt) => {
       const a = bring(alt.setId, alt.sourceId, tags.get(alt.sourceId) ?? `${axleTag(i)}2`, mountNodes, axle.tuning, undefined, undefined, alt.choices, axle.edits, blockOfEngine, unique);
+      if (a) otherSets.push({ index: i, t: a });
       return a ? [a.rootSlotType] : [];
     });
     for (const n of names) usedNames.add(n);
@@ -706,6 +732,12 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   if (axleSets.length && (engineParts || gearboxParts)) {
     const axles = fullDoc.axles ?? [];
     const plan = planDrivetrain({ engine: engineParts, gearbox: gearboxParts, axles: axleSets.map(({ index, t }) => ({ index, name: axles[index]!.name, y: axles[index]!.y, parts: t.parts })) }, pt?.drivetrain ?? DEFAULT_DRIVETRAIN);
+    // First the other suspensions each axle offers (they read the fitted one's as it came).
+    for (const { index, t } of otherSets)
+      for (const part of applyAlternate(t.parts, t.rootPart, planAlternate(plan, index, axleSets.find((a) => a.index === index)!.t.parts, t.parts))) {
+        const file = files.find((f) => f.part === part);
+        if (file) file.text = serializeJbeam({ [part]: t.parts[part]! });
+      }
     for (const { index, t } of axleSets) {
       for (const part of applyDrivetrainToAxle(t.parts, plan, index)) {
         const file = files.find((f) => f.part === part);
@@ -804,7 +836,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
       .map((k) => opts.meshNames.get(k)!)
       .sort();
 
-  const softening = softenForGame(doc, tax, ownNodes, foreign);
+  const softening = softenForGame(doc, tax, ownNodes, foreign, fullDoc.hydros ?? [], fullDoc.variables ?? []);
   const nodePos = new Map<string, [number, number, number]>();
   for (const n of doc.nodes) if (!nodePos.has(n.id)) nodePos.set(n.id, n.pos);
   opts.onStability?.({ softened: softening.softened, addedKg: softening.addedKg, heavier: softening.weights.size });
@@ -823,6 +855,20 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   // was drawn for, the tyre rides tucked up into the arch, and arch nodes that collided with it
   // were pushed out of shape and held the wheel back.
   const touching = new Set(touchingParts);
+  // And what stands in the way of a door, bonnet or lid on its way open.
+  const blocking = (hinges: readonly Hinge[]) =>
+    nodesBlockingHinges(
+      doc.nodes.map((n) => ({ id: n.id, pos: n.pos, partId: n.partId })),
+      doc.tris.map((t) => ({ ids: t.ids, partId: t.partId })),
+      hinges.map((h) => ({ axis: h.axis, openAngle: h.openAngle, direction: h.direction, moving: ridingParts(doc, h.partId) })),
+    );
+  // Side doors swing about an upright line; they alone are slammed hard enough to hook trim beside them.
+  const upright = (h: Hinge) => Math.abs(h.axis[1][2] - h.axis[0][2]) > 0.7 * Math.hypot(...h.axis[1].map((x, i) => x - h.axis[0][i]!));
+  const doorsWay = blocking(doc.hinges.filter(upright));
+  const bodyId = bodyPart(doc, tax)?.id;
+  const structure = new Set(doc.parts.filter((p) => (SHELL_KINDS as readonly string[]).includes(p.taxonomyId) || p.id === bodyId || p.variantOf === bodyId).map((p) => p.id));
+  for (const h of doc.hinges) for (const id of ridingParts(doc, h.partId)) structure.add(id);
+  for (const list of [doorsWay, blocking(doc.hinges.filter((h) => !upright(h))), restOfTrim(doc.nodes, doorsWay, structure)]) for (const id of list) touching.add(id);
   for (const axle of fullDoc.axles ?? []) {
     const parts = axle.fitted ? opts.suspensions?.[axle.fitted.setId]?.parts : undefined;
     if (!axle.fitted || !parts) continue;
@@ -849,7 +895,8 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     // mesh's frame on two nodes no distance apart and the skin there tears into spikes. Nor do they
     // collide: they are points of a mechanism, not surface, and one a few centimetres under the
     // part's own skin was pushed away by it.
-    const helpers = doc.hinges.some((h) => h.partId === part.id) ? hingeIds(doc, part.id) : null;
+    // A car opened from the game hinges on its door's real corners: those stay as the game had them.
+    const helpers = doc.hinges.some((h) => h.partId === part.id && !h.latchNodes) ? hingeIds(doc, part.id) : null;
     const helperIds = new Set(helpers ? [...helpers.hinge, helpers.latchPart, helpers.latchBody].filter((x): x is string => !!x) : []);
     const nodes = (own ? ownNodes(part) : []).map((n) => (helperIds.has(n.id) ? { ...n, options: { ...n.options, group: '', collision: false, selfCollision: false } } : n));
     const beams = own ? doc.beams.filter((b) => b.partId === part.id) : [];
@@ -859,7 +906,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const groups = !nodes.length ? wheelGroups.get(part.id) : undefined;
     const meshes = meshesOf(part.id);
     const seatId = nodes.length >= 4 ? seatIdOf.get(part.variantOf ?? part.id) : undefined;
-    const occupant = seatId ? seatOccupantSlot(seatId, part.displayName, nodes, { driver: (part.variantOf ?? part.id) === driverSeat ? hand : null, mesh: meshes[0] }) : null;
+    const occupant = seatId ? seatOccupantSlot(seatId, part.displayName, nodes, { driver: (part.variantOf ?? part.id) === driverSeat ? hand : null, mesh: meshes[0], hip: part.hip }) : null;
 
     const content: Record<string, WritableValue> = {
       information: { authors: opts.author || 'JBeam Forge', name: part.displayName, value: partPrice(part, entry) },
@@ -880,7 +927,10 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     if (bodyShell && doc.proxy.refNodes) {
       // The reference nodes were placed on the stock shell: a version without those node names places its own.
       const ids = new Set(nodes.map((n) => n.id));
-      const r = Object.values(doc.proxy.refNodes).every((id) => ids.has(id)) ? doc.proxy.refNodes : (placeRefNodes(nodes) ?? doc.proxy.refNodes);
+      const kept = Object.values(doc.proxy.refNodes).every((id) => ids.has(id)) ? doc.proxy.refNodes : null;
+      const placed = kept && refLean(kept, nodes) <= 5 ? null : placeRefNodes(nodes);
+      // Placed again as well when they lean: projects from before they were picked by straightness.
+      const r = kept && (!placed || refLean(placed, nodes) >= refLean(kept, nodes)) ? kept : (placed ?? doc.proxy.refNodes);
       content.refNodes = [['ref:', 'back:', 'left:', 'up:', 'leftCorner:', 'rightCorner:'], [r.ref, r.back, r.left, r.up, r.leftCorner, r.rightCorner]];
       content.cameraExternal = cameraFor(nodes);
       // A seat's occupant brings the driver's and passengers' views: the stock cars leave those cameras out.
@@ -911,13 +961,23 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     if (nodes.length) content.nodes = nodesSection(nodes, slotType, preset, partVars, softening, touching);
     const hinge = own ? doc.hinges.find((h) => h.partId === part.id) : undefined;
     const posOf = (id: string) => nodePos.get(id);
-    if (beams.length) content.beams = beamsSection(part, beams, preset, settings.attachment, hinge, posOf, partVars, glass, softening, shell);
+    if (beams.length) content.beams = beamsSection(part, beams, preset, settings.attachment, hinge, posOf, partVars, glass, softening, shell, hinge ? ridingNodes(doc, part.id) : []);
     const aero = partAero(part.taxonomyId, settings) ?? undefined;
     // A seat's triangles wrap its mesh's hull, where the occupant sits: they would push the body out.
     if (tris.length && !occupant) content.triangles = trianglesSection(tris, slotType, preset, aero && { ...aero, pos: posOf, downforce: partVars.downforce });
     if (hinge && nodes.length) Object.assign(content, hingeSections(doc, part, hinge, nodes));
     const rams = (fullDoc.hydros ?? []).filter((h) => h.partId === part.id && nodePos.has(h.id1) && nodePos.has(h.id2));
-    if (rams.length) content.hydros = hydrosSection(rams);
+    if (rams.length) content.hydros = hydrosSection(rams, softening);
+    const bars = own ? (fullDoc.torsionbars ?? []).filter((t) => t.partId === part.id && t.ids.every((id) => posOf(id))) : [];
+    if (bars.length) content.torsionbars = [['id1:', 'id2:', 'id3:', 'id4:'], ...bars.map((t) => [...t.ids, { spring: num(t.spring), damp: num(t.damp), deform: t.deform ?? 'FLT_MAX', strength: t.strength ?? 'FLT_MAX', ...(t.precompressionAngle ? { precompressionAngle: num(t.precompressionAngle) } : {}) }])];
+    const rails = own ? (fullDoc.rails ?? []).filter((r) => r.partId === part.id && r.links.every((id) => posOf(id)) && r.slides.some((s) => posOf(s.id))) : [];
+    if (rails.length) {
+      content.rails = Object.fromEntries(rails.map((r) => [r.name, { 'links:': r.links, looped: r.looped, capped: r.capped }]));
+      content.slidenodes = [
+        ['id:', 'railName', 'attached', 'fixToRail', 'tolerance', 'spring', 'strength', 'capStrength'],
+        ...rails.flatMap((r) => r.slides.filter((s) => posOf(s.id)).map((s) => [s.id, r.name, true, s.fixed, num(s.tolerance), num(s.spring), s.strength ?? 'FLT_MAX', s.strength ?? 'FLT_MAX'])),
+      ];
+    }
     const clickable = (doc.triggers ?? []).filter((t) => t.partId === part.id);
     if (clickable.length && nodes.length >= 3) addTriggers(content, clickable, nodes);
     const scripted = opts.scripts?.get(part.id);
@@ -949,7 +1009,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
 }
 
 /** Hydraulic rams: the game's hydros table, each row with its input and motion as inline options. */
-function hydrosSection(rams: readonly Hydro[]): WritableValue[] {
+function hydrosSection(rams: readonly Hydro[], soft: Softening): WritableValue[] {
   return [
     ['id1:', 'id2:'],
     ...rams.map((h) => [
@@ -962,14 +1022,17 @@ function hydrosSection(rams: readonly Hydro[]): WritableValue[] {
         outRate: num(h.outRate),
         inLimit: num(h.inLimit),
         outLimit: num(h.outLimit),
-        beamSpring: h.spring,
-        beamDamp: h.damp,
+        beamSpring: softenedValue(h.spring, soft.rams.get(h)?.k ?? 1),
+        beamDamp: softenedValue(h.damp, soft.rams.get(h)?.c ?? 1),
         beamDeform: Math.round(h.strength * 0.5),
         beamStrength: h.strength,
       },
     ]),
   ];
 }
+
+/** c·Δt/m an end stop may reach (a step's velocity change diverges at 2). */
+const STOP_DAMP_RATIO = 1.5;
 
 /** Spring or damping set by hand on a beam (its row options): never eased. */
 const handSet = (b: StructBeam) => !!b.options && ('beamSpring' in b.options || 'beamDamp' in b.options);
@@ -996,8 +1059,9 @@ function foreignBeams(part: JbeamObject): StabiliseBeam[] {
  * Every exported beam and node together, eased so no node is past what the game's 2000 Hz step holds
  * (see proxy/stability.ts). Our beams soften; the game's and hand-set ones stay, and their nodes get weight.
  */
-function softenForGame(doc: Doc, tax: TaxonomyLookup, ownNodes: (part: Part) => StructNode[], foreign: readonly { slot: string; parts: readonly JbeamObject[] }[]): Softening & { softened: number; addedKg: number } {
+function softenForGame(doc: Doc, tax: TaxonomyLookup, ownNodes: (part: Part) => StructNode[], foreign: readonly { slot: string; parts: readonly JbeamObject[] }[], hydros: readonly Hydro[], variables: readonly TuningVar[]): Softening & { softened: number; addedKg: number } {
   const weights = new Map<string, number>();
+  const lightestOf = new Map<string, number>();
   const ours: StructBeam[] = [];
   const list: StabiliseBeam[] = [];
   const pos = new Map<string, [number, number, number]>();
@@ -1012,8 +1076,14 @@ function softenForGame(doc: Doc, tax: TaxonomyLookup, ownNodes: (part: Part) => 
     const entry = tax.entry(part.taxonomyId);
     const nodes = entry ? ownNodes(part) : [];
     if (!entry || !nodes.length) continue;
+    // Adjustable in the game: it has to hold with the weight slider at its lowest and the stiffness at its highest.
+    const stiffest = Math.max(1, ...variables.filter((x) => x.partId === part.id && x.setting === 'stiffness').map((x) => x.max));
+    const lightest = Math.min(1, ...variables.filter((x) => x.partId === part.id && x.setting === 'mass').map((x) => Math.max(0.01, x.min)));
     // Variants share node names (one is fitted at a time): the lightest decides.
-    for (const n of nodes) weights.set(n.id, Math.min(weights.get(n.id) ?? Infinity, n.weight));
+    for (const n of nodes) {
+      weights.set(n.id, Math.min(weights.get(n.id) ?? Infinity, n.weight * lightest));
+      if (lightest < 1) lightestOf.set(n.id, Math.min(lightestOf.get(n.id) ?? 1, lightest));
+    }
     const settings = partSettings(doc, part, entry);
     const preset = materialDefaults(entry, part.constructionMaterial).beamPreset;
     const hinge = doc.hinges.find((h) => h.partId === part.id);
@@ -1024,24 +1094,30 @@ function softenForGame(doc: Doc, tax: TaxonomyLookup, ownNodes: (part: Part) => 
       const v = beamPhysics(b.kind, preset, settings.attachment, part.name, hinge, bound);
       if (v.beamType === 'BOUNDED') continue;
       const own = b.options ?? {};
-      const spring = typeof own.beamSpring === 'number' ? own.beamSpring : v.beamSpring;
+      const spring = (typeof own.beamSpring === 'number' ? own.beamSpring : v.beamSpring) * (b.kind === 'edge' || b.kind === 'brace' ? stiffest : 1);
       const damp = typeof own.beamDamp === 'number' ? own.beamDamp : v.beamDamp;
       ours.push(b);
-      list.push({ id1: b.id1, id2: b.id2, spring, damp, fixed: handSet(b) });
+      list.push({ id1: b.id1, id2: b.id2, spring, damp, fixed: handSet(b) || b.kind === 'strut' });
     }
   }
   // Alternatives of one slot are never fitted together: per node, the one that loads it most counts, not their sum
   // (fifteen engines' mounts summed onto the same nodes had the body weigh 2.7 t).
   const slots = [...new Set(foreign.map((f) => f.slot))];
   const foreignList = slots.flatMap((slot) => heaviestPerNode(foreign.filter((f) => f.slot === slot).map((f) => f.parts.flatMap(foreignBeams)), new Set(weights.keys())));
-  const r = stabilise(weights, [...list, ...foreignList]);
+  const ramList = hydros.map((h) => ({ id1: h.id1, id2: h.id2, spring: h.spring, damp: h.damp, fixed: false }));
+  // A node the game was running with these very beams holds as it is; one that something else now pulls on may not.
+  const loaded = new Set([...list.filter((b) => !b.fixed), ...ramList, ...foreignList].flatMap((b) => [b.id1, b.id2]));
+  const asInGame = new Set(doc.nodes.filter((n) => n.asInGame && !loaded.has(n.id)).map((n) => n.id));
+  const r = stabilise(asInGame.size ? new Map([...weights].filter(([id]) => !asInGame.has(id))) : weights, [...list, ...ramList, ...foreignList]);
+  for (const [id, x] of lightestOf) if (r.weights.has(id)) r.weights.set(id, Math.ceil((r.weights.get(id)! / x) * 1000) / 1000);
   const beams = new Map<StructBeam, { k: number; c: number }>();
   ours.forEach((b, i) => {
     const k = r.springScale[i]!;
     const c = r.dampScale[i]!;
     if (k < 1 || c < 1) beams.set(b, { k, c });
   });
-  return { beams, weights: r.weights, softened: r.softened, addedKg: r.addedKg };
+  const rams = new Map(hydros.map((h, i) => [h, { k: r.springScale[ours.length + i]!, c: r.dampScale[ours.length + i]! }]));
+  return { beams, rams, weights: r.weights, weightOf: (id) => r.weights.get(id) ?? (weights.has(id) ? weights.get(id)! / (lightestOf.get(id) ?? 1) : undefined), softened: r.softened, addedKg: r.addedKg };
 }
 
 /**
@@ -1055,23 +1131,43 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
   const kind = latchKindOf(part.taxonomyId);
   const latch = latchEvents(kind, doc.features?.sound?.latch[kind]);
   if (ids.latchPart && ids.latchBody) {
+    // Between which nodes the game pushes it open and shut: the latch's own two are in one place.
+    const byId = new Map(doc.nodes.map((n) => [n.id, n]));
+    const pop = doc.beams.find((b) => b.partId === part.id && b.kind === 'popopen');
+    const own = nodes.filter((n) => !/(h1|h2|lt|lb)\d*$/.test(n.id) && n.id !== ids.latchPart && n.id !== ids.latchBody);
+    const from = pop ? { body: byId.get(pop.id1), part: byId.get(pop.id2) } : pushPair(hinge, own, doc.nodes.filter((n) => n.partId === part.parentPartId));
+    // A car opened from the game pushes on the latch itself, as hard and as long as the game does.
+    const force = !hinge.push && from?.body && from.part ? [from.body.id, from.part.id] : [ids.latchBody, ids.latchPart];
+    const riding = ridingNodes(doc, part.id);
+    const push = hinge.push ? { force: hinge.push[0], seconds: hinge.push[1] } : openingPush(hinge, riding, from?.part?.pos ?? hinge.latch);
+    const strutBeams = doc.beams.filter((b) => b.partId === part.id && b.kind === 'strut').flatMap((b) => {
+      const [p, q] = [byId.get(b.id1)?.pos, byId.get(b.id2)?.pos];
+      return p && q ? [{ part: p, body: q, set: b.options }] : [];
+    });
+    // The pull that shuts it works against the struts as they are written: one set by hand counts as set.
+    const struts = strutBeams.map(({ set, ...s }) => {
+      const fitted = strutValues(hinge, riding, s.part, s.body, strutBeams.length);
+      const { beamSpring, beamPrecompression } = set ?? {};
+      return { ...s, spring: typeof beamSpring === 'number' ? beamSpring : fitted.spring, precompression: typeof beamPrecompression === 'number' ? beamPrecompression : fitted.precompression };
+    });
+    const shut = hinge.push ? { force: hinge.push[2], seconds: hinge.push[3] } : closingPush(hinge, riding, from?.body && from.part ? { part: from.part.pos, body: from.body.pos } : null, struts);
     out.controller = [['fileName'], ['advancedCouplerControl', { name: coupler }]];
     out[coupler] = {
       couplerNodes: [
-        ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup'],
-        [ids.latchBody, ids.latchPart, hinge.latchStrength, hinge.autoLatch ? 0.01 : 0, 0.005, 0.2, 0.1, `${part.name}_latch`],
+        ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup', 'forceCid1', 'forceCid2'],
+        [ids.latchBody, ids.latchPart, hinge.latchStrength, hinge.autoLatch ? 0.01 : 0, 0.005, 0.2, 0.1, `${part.name}_latch`, force[0]!, force[1]!],
       ],
       groupType: 'autoCoupling',
       attachSoundVolume: 1,
       detachSoundVolume: 1,
       'soundNode:': [ids.latchPart],
       attachSoundEvent: latch.attach,
-      detachSoundEvent: latch.detach,
+      detachSoundEvent: hinge.moreLatches?.length ? latch.release : latch.detach,
       breakSoundEvent: '',
-      openForceMagnitude: openForce(hinge, nodes),
-      openForceDuration: 0.45,
-      closeForceMagnitude: 60,
-      closeForceDuration: 0.5,
+      openForceMagnitude: push.force,
+      openForceDuration: push.seconds,
+      closeForceMagnitude: shut.force,
+      closeForceDuration: shut.seconds,
     };
   }
   // Trigger ids: the action for the first outside handle (the stock convention), _int for inside, numbered after that.
@@ -1090,6 +1186,28 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
     out.triggerEventLinks2 = [['triggerId:triggers2', 'triggerInput', 'inputAction'], ...triggers.map((t) => [t.id, 'action0', hinge.action])];
   }
   out.actionsEnabled = [['id'], [hinge.action]];
+  for (const m of hinge.moreLatches ?? []) {
+    if (m.name in out || !m.nodes.every((id) => doc.nodes.some((n) => n.id === id))) continue;
+    out.controller = [...((out.controller as WritableValue[] | undefined) ?? [['fileName']]), ['advancedCouplerControl', { name: m.name }]];
+    out[m.name] = {
+      couplerNodes: [
+        ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup'],
+        [m.nodes[0], m.nodes[1], m.strength, 0.01, 0.005, 0.2, 0.1, `${part.name}_latch`],
+      ],
+      groupType: 'autoCoupling',
+      attachSoundVolume: 0,
+      detachSoundVolume: 1,
+      'soundNode:': [m.nodes[1]],
+      attachSoundEvent: latch.attach,
+      detachSoundEvent: latch.detach,
+      breakSoundEvent: '',
+      openForceMagnitude: m.push[0],
+      openForceDuration: m.push[1],
+      closeForceMagnitude: m.push[2],
+      closeForceDuration: m.push[3],
+    };
+    out.actionsEnabled = [...(out.actionsEnabled), [m.name.replace(/Coupler$/, '')]];
+  }
   return out;
 }
 

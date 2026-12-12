@@ -1,5 +1,18 @@
-import type { EventChannel, ExportBundle, ForgeApi, InvokeChannel, IpcResult, RecentProject } from '@shared/ipc-contract';
+import type { EventChannel, ExportBundle, ForgeApi, InvokeChannel, IpcResult, LibraryItem, RecentProject, SuspensionSet } from '@shared/ipc-contract';
+import { vehicleLogReport } from '@shared/beamng/logReport';
+import type { LibraryScript } from '@shared/lua/types';
+import type { MaterialDef } from '@shared/materials/schema';
+import type { TaxonomyEntry } from '@shared/taxonomy/schema';
+import { GAME_SETS, setFromFile } from '@shared/content/sets';
 import { measuredFigures } from '@shared/export/performance';
+import type { Tune, TuneFound } from '@shared/ingame/tune';
+import type { GameLatch } from '@shared/ingame/latches';
+import type { ContentKind } from '@shared/content/manifest';
+import { GAME_LIBRARY, ITEM_FILE, mapPaths, readPackMaterial, readPackObject } from '@shared/content/library';
+import { parseLibraryScript } from '@shared/lua/library/share';
+import type { GameSlot } from '@shared/ingame/runningGear';
+import { gameFile } from './gameFile';
+import { cutDrivenCar, type DrivenCar } from './ownSets';
 import { checksMessage, type CheckResult } from '@shared/ingame/checks';
 import { LAYOUT_VERSION, StoredLayoutSchema } from '@shared/layout-schema';
 import { DEFAULT_SETTINGS, mergeSettings, SettingsPatchSchema, type Settings } from '@shared/settings-schema';
@@ -28,22 +41,46 @@ export interface GameBridge {
 }
 
 /** The car being driven, as the game built it (jbeamForge.lua → currentVehicle). */
+type Maybe<T> = T | false | null | undefined;
+export type GameBeam = [string, string, Maybe<number>?, Maybe<number>?, Maybe<number | 'FLT_MAX'>?, Maybe<number | 'FLT_MAX'>?, Maybe<string>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<string>?, Maybe<Record<string, number | boolean | string>>?];
+
 export interface GameVehicle {
   id: number;
   model: string;
   dir: string;
+  /** It comes with the game (not a mod's car). */
+  official?: boolean;
   config: { file?: string; parts?: Record<string, string>; vars?: Record<string, number>; paints?: unknown };
   jbeamFiles: string[];
   models: string[];
-  nodes: { id: string; pos: [number, number, number] | null; weight?: number; part?: string; collision?: boolean }[];
-  /** [node1, node2, spring, damp, strength, deform, part, type] */
-  beams: [string, string, number?, number?, number?, number?, string?, number?][];
+  nodes: { id: string; pos: [number, number, number] | null; weight?: number; part?: string; collision?: boolean; selfCollision?: boolean; loose?: boolean; more?: Maybe<Record<string, number | boolean | string>> }[];
+  /** [node1, node2, spring, damp, strength, deform, part, type, precompression, long bound, short bound, limit spring, limit damp, break group, its other settings]; false where the game has no value. */
+  beams: GameBeam[];
+  /** [node1, node2, node3, part] */
+  torsionbars: { ids: string[]; part?: Maybe<string>; spring: number; damp: number; deform?: Maybe<number | 'FLT_MAX'>; strength?: Maybe<number | 'FLT_MAX'>; angle?: Maybe<number> }[];
+  triggers: { name: string; part?: Maybe<string>; action: string; pos: [number, number, number]; size: [number, number, number] }[];
+  rails: { name: string; part?: Maybe<string>; links: string[]; looped: boolean; capped: boolean; slides: { id: string; spring: Maybe<number>; strength?: Maybe<number | 'FLT_MAX'>; tolerance: number; fixed: boolean }[] }[];
+  tris: [string, string, string, Maybe<string>?, Maybe<Record<string, number | boolean | string>>?][];
+  latches: GameLatch[];
+  /** Part → the slots it sits in, then itself: "/body/door_FL/mirror_L/mirror_L". */
+  paths: Record<string, string>;
   flexbodies: { mesh: string; nodes?: string[]; part?: string }[];
+  /** Every slot of the car and the part in it. */
+  tree: GameSlot[];
   refNodes?: Record<'ref' | 'back' | 'left' | 'up' | 'leftCorner' | 'rightCorner', string | undefined>;
 }
 
 /** A list from Lua: an empty Lua table comes over as {} rather than []. */
 const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
+/** One row from Lua: with a gap in it, it comes over as { "1": …, "2": …, "7": … }. */
+const row = (v: unknown): unknown[] => {
+  if (Array.isArray(v)) return v as unknown[];
+  if (!v || typeof v !== 'object') return [];
+  const out: unknown[] = [];
+  for (const [k, x] of Object.entries(v)) if (/^[1-9]\d?$/.test(k)) out[Number(k) - 1] = x;
+  return Array.from(out);
+};
 
 /** The car as Lua sends it, with every list a list. */
 export function gameVehicle(raw: GameVehicle | null): GameVehicle | null {
@@ -53,17 +90,31 @@ export function gameVehicle(raw: GameVehicle | null): GameVehicle | null {
     jbeamFiles: list(raw.jbeamFiles),
     models: list(raw.models),
     nodes: list<GameVehicle['nodes'][number]>(raw.nodes).map((n) => ({ ...n, pos: Array.isArray(n.pos) && n.pos.length === 3 ? n.pos : null })),
-    beams: list(raw.beams),
+    beams: list(raw.beams).map(row).filter((b): b is GameBeam => typeof b[0] === 'string' && typeof b[1] === 'string'),
+    torsionbars: list<GameVehicle['torsionbars'][number]>(raw.torsionbars).filter((t) => Array.isArray(t.ids) && t.ids.length === 4),
+    triggers: list<GameVehicle['triggers'][number]>(raw.triggers).filter((t) => typeof t.name === 'string' && typeof t.action === 'string' && Array.isArray(t.pos) && t.pos.length === 3 && Array.isArray(t.size) && t.size.length === 3),
+    rails: list<GameVehicle['rails'][number]>(raw.rails).filter((r) => typeof r.name === 'string' && Array.isArray(r.links) && Array.isArray(r.slides)),
+    tris: list<GameVehicle['tris'][number]>(raw.tris).filter((t) => Array.isArray(t) && t.length >= 3),
+    latches: list<GameLatch>(raw.latches),
+    tree: list<GameSlot>(raw.tree).filter((r) => typeof r.slot === 'string' && typeof r.path === 'string'),
+    paths: raw.paths && typeof raw.paths === 'object' && !Array.isArray(raw.paths) ? raw.paths : {},
     flexbodies: list<GameVehicle['flexbodies'][number]>(raw.flexbodies).map((f) => ({ ...f, nodes: list<string>(f.nodes) })),
   };
 }
 
+export interface GameLibraryItem {
+  path: string;
+  name: string;
+  category: string;
+}
+
 const PROJECTS = '/settings/jbeamForge/projects/';
 const NOT_HERE = 'ENOSYS';
+const MY_SCRIPTS = `/${GAME_LIBRARY}/scripts/mine/`;
 
 type Handler = (req: never) => unknown;
 
-export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; game: { vehicle: () => Promise<GameVehicle | null>; spawn: (model: string, config?: string) => Promise<void>; close: () => Promise<void>; draw: (structure: { nodes: [number, number, number][]; beams: [number, number][] } | null) => Promise<void> } } {
+export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; game: { vehicle: () => Promise<GameVehicle | null>; cutCar: (car: GameVehicle) => Promise<DrivenCar>; spawn: (model: string, config?: string) => Promise<void>; close: () => Promise<void>; draw: (structure: { nodes: [number, number, number][]; beams: [number, number][] } | null) => Promise<void> } } {
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
   const emit = (channel: EventChannel, payload: unknown) => listeners.get(channel)?.forEach((l) => l(payload));
 
@@ -115,6 +166,60 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
   };
   const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
   const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'mod';
+
+  /** The packs the desktop app put in the game's user folder. One that doesn't read is left out. */
+  const readLibrary = async <T>(kind: ContentKind, read: (text: string, folder: string, rel: string) => T): Promise<{ path: string; item: T }[]> => {
+    const root = `/${GAME_LIBRARY}/${kind}/`;
+    const found = list<string>(await lua<string[]>('fs:list', { dir: root, pattern: '*', depth: -1 }))
+      .map((p) => (p.startsWith('/') ? p : `/${p}`))
+      .filter(ITEM_FILE[kind])
+      .sort();
+    const out: { path: string; item: T }[] = [];
+    for (let i = 0; i < found.length; i += 100) {
+      const some = found.slice(i, i + 100);
+      const texts = list<string | false>(await lua('fs:readMany', { paths: some }));
+      some.forEach((path, k) => {
+        const text = texts[k];
+        if (!text) return;
+        // A script is one file; a material or a mesh is its folder.
+        const own = kind === 'scripts' ? path : path.slice(0, path.lastIndexOf('/'));
+        try {
+          out.push({ path: own, item: read(text, own, own.slice(root.length)) });
+        } catch (err) {
+          console.warn(`library: ${path} left out:`, err instanceof Error ? err.message : err);
+        }
+      });
+    }
+    return out;
+  };
+
+  /** Materials saved in the game, textures beside them. */
+  const saved = {
+    list: async () => (await store.read<LibraryItem[]>('materials.json')) ?? [],
+    write: async (items: LibraryItem[]) => {
+      await store.write('materials.json', items);
+      return items;
+    },
+  };
+
+  const readSets = async (): Promise<SuspensionSet[]> => {
+    const found = list<string>(await lua<string[]>('fs:list', { dir: `/${GAME_SETS}/`, pattern: 'set.json', depth: -1 })).map((p) => (p.startsWith('/') ? p : `/${p}`)).sort();
+    if (!found.length) return [];
+    const texts = list<string | false>(await lua('fs:readMany', { paths: found }));
+    return found.flatMap((path, i) => {
+      const dir = dirOf(path);
+      try {
+        const text = texts[i];
+        return text ? [setFromFile(text, (JSON.parse(text) as { id?: string }).id ?? dir.slice(GAME_SETS.length + 2, -1), (file) => dir + file)] : [];
+      } catch (err) {
+        console.warn(`library: ${path} left out:`, err instanceof Error ? err.message : err);
+        return [];
+      }
+    });
+  };
+  let lastExport: string | null = null;
+
+  const written = (b: ExportBundle) => [...b.files.map((f) => f.path), ...b.copies.map((c) => c.to)];
 
   const handlers: Partial<Record<InvokeChannel, Handler>> = {
     'settings:get': () => loadSettings(),
@@ -179,7 +284,7 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
       return out;
     },
     'tutorial:demoModel': () => ({ path: `${bridge.base}demo-car/demo_car.obj` }),
-    'import:readFile': async (req: { path: string }) => bytesOf(await lua<string>('fs:read', { path: req.path, binary: true })),
+    'import:readFile': async (req: { path: string }) => (await gameFile(req.path)) ?? bytesOf(await lua<string>('fs:read', { path: req.path, binary: true })),
     'import:resolveTextures': async (req: { sourcePath: string; refs: string[]; textureDirs: string[] }) => {
       const dirs = [dirOf(req.sourcePath), ...req.textureDirs.map((d) => (d.endsWith('/') ? d : `${d}/`))];
       const resolved: Record<string, string | null> = {};
@@ -194,15 +299,62 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
     'sources:watch': () => undefined,
     'library:status': () => ({ scanning: false, folders: [] }),
     'library:rescan': () => ({ ok: true }),
-    'materials:library': () => [],
-    'materials:pack': () => [],
-    'objects:list': () => [],
-    'scripts:library': () => ({ scripts: [], errors: [] }),
+    'materials:library': () => saved.list(),
+    'materials:saveToLibrary': async ({ name, category, def }: { name: string; category: string; def: MaterialDef }) => {
+      const id = `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const copies: { from: string; to: string }[] = [];
+      const stored = mapPaths({ ...def, id, origin: null }, (from) => {
+        const had = copies.find((c) => c.from === from);
+        if (had) return had.to;
+        const file = from.split('/').pop()!;
+        const to = `/${GAME_LIBRARY}/saved/${id}/${copies.some((c) => c.to.endsWith(`/${file}`)) ? `${copies.length}_` : ''}${file}`;
+        copies.push({ from, to });
+        return to;
+      });
+      if (copies.length) await lua('fs:writeMany', { files: [], copies });
+      return saved.write([...(await saved.list()), { id, name, category, savedAt: new Date().toISOString(), def: stored }]);
+    },
+    'materials:removeFromLibrary': async ({ id }: { id: string }) => {
+      const items = await saved.list();
+      if (!items.some((i) => i.id === id)) return items;
+      await lua('library:remove', { paths: [`/${GAME_LIBRARY}/saved/${id}`] });
+      return saved.write(items.filter((i) => i.id !== id));
+    },
+    'materials:pack': () => readLibrary('textures', readPackMaterial).then((l) => l.map((x) => x.item)),
+    'objects:list': () => readLibrary('meshes', readPackObject).then((l) => l.map((x) => x.item)),
+    'scripts:library': async () => ({ scripts: (await readLibrary('scripts', (text, _folder, rel) => parseLibraryScript(text, rel))).map((x) => ({ path: x.path, source: x.path.startsWith(MY_SCRIPTS) ? ('mine' as const) : ('downloaded' as const), entry: x.item })), errors: [] }),
+    'scripts:save': async ({ entry }: { entry: LibraryScript }) => {
+      const path = `${MY_SCRIPTS}${slugify(entry.name)}.jbscript`;
+      await lua('fs:writeMany', { files: [{ path, text: JSON.stringify(entry, null, 2) }] });
+      return path;
+    },
+    'scripts:delete': async ({ path }: { path: string }) => {
+      if (!path.startsWith(MY_SCRIPTS)) throw new Error('Only your own scripts are deleted here: take a downloaded one out in Downloads.');
+      await lua('library:remove', { paths: [path] });
+    },
+    'scripts:reveal': () => lua('os:reveal', { path: MY_SCRIPTS }),
     'extensions:list': () => [],
-    'taxonomy:getUser': () => [],
-    'suspension:catalogue': () => [],
-    'powertrain:catalogue': () => [],
-    'panels:catalogue': () => [],
+    'taxonomy:getUser': async () => (await store.read<TaxonomyEntry[]>('kinds.json')) ?? [],
+    'taxonomy:saveUser': async ({ entries }: { entries: TaxonomyEntry[] }) => {
+      await store.write('kinds.json', entries);
+      return entries;
+    },
+    // Engines, gearboxes, suspensions and panels the desktop app sent here.
+    'suspension:catalogue': async () => (await readSets()).filter((s) => s.kind === 'suspension'),
+    'powertrain:catalogue': async () => (await readSets()).filter((s) => s.kind === 'engine' || s.kind === 'gearbox'),
+    'panels:catalogue': async () => (await readSets()).filter((s) => s.kind === 'panel'),
+    'suspension:set': async ({ id }: { id: string }) => {
+      const set = (await readSets()).find((s) => s.id === id);
+      if (!set) return null;
+      const dir = dirOf(set.jbeam);
+      const [parts, anchors, options, held] = list<string | false>(await lua('fs:readMany', { paths: ['jbeam.json', 'anchors.json', 'options.json', 'held.json'].map((f) => dir + f) }));
+      if (!parts) return null;
+      return { parts: JSON.parse(parts) as unknown, anchors: anchors ? (JSON.parse(anchors) as unknown) : {}, root: set.part, held: held ? (JSON.parse(held) as unknown) : [], ...(options ? { options: JSON.parse(options) as unknown } : {}) };
+    },
+    'clipboard:writeText': ({ text }: { text: string }) => lua('os:clipboard', { text }),
+    'export:reveal': () => (lastExport ? lua('os:reveal', { path: lastExport }) : undefined),
+    'shell:showItemInFolder': ({ path }: { path: string }) => lua('os:reveal', { path }),
+    'beamng:logReport': async ({ vehicle }: { vehicle: string }) => ({ ...vehicleLogReport(await lua<string>('log:read'), vehicle), logTime: Date.now() }),
     // Export → Install: straight into the game's mods folder, mounted at once.
     'export:install': async (bundle: ExportBundle) => {
       const root = `/mods/unpacked/jbeam_forge_${slugify(bundle.slug)}/`;
@@ -210,27 +362,51 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
         files: bundle.files.map((f) => ({ path: root + f.path, ...(f.base64 !== undefined ? { base64: f.base64 } : { text: f.text ?? '' }) })),
         copies: bundle.copies.map((c) => ({ from: c.from, to: root + c.to })),
       });
+      await lua('fs:prune', { root, keep: written(bundle) });
       await lua('mods:refresh');
-      return { path: root, bytes };
+      const clashes = list<string>(await lua<string[]>('mods:clashes', { slug: bundle.slug }));
+      lastExport = root;
+      return { path: root, bytes, ...(clashes.length ? { clashes } : {}) };
     },
-    // Save .zip / JBeam only: the game can't write a zip, so the files go in a folder of the game's
-    // user folder instead (outside mods/, so the game doesn't load it), the same files a zip holds.
+    // Save .zip / JBeam only: a real zip in the game's user folder, outside mods/ so the game
+    // doesn't load it. Its files are put together in a folder beside it, gone once it is written.
     'export:zip': async (bundle: ExportBundle) => {
-      const root = `/jbeam_forge_exports/${slugify(bundle.slug)}/`;
-      const bytes = await lua<number>('fs:writeMany', {
+      const name = `${slugify(bundle.slug)}${bundle.files.some((f) => f.path.endsWith('/README_jbeam_only.txt')) ? '_jbeam_only' : ''}`;
+      const root = `/jbeam_forge_exports/${name}_writing/`;
+      const to = `/jbeam_forge_exports/${name}.zip`;
+      await lua<number>('fs:writeMany', {
         files: bundle.files.map((f) => ({ path: root + f.path, ...(f.base64 !== undefined ? { base64: f.base64 } : { text: f.text ?? '' }) })),
         copies: bundle.copies.map((c) => ({ from: c.from, to: root + c.to })),
       });
-      return { path: root, bytes };
+      const bytes = await lua<number>('fs:zip', { root, to, files: written(bundle) });
+      lastExport = to;
+      return { path: to, bytes };
     },
   };
 
   const game = {
     vehicle: () => lua<GameVehicle | null>('vehicle:current').then(gameVehicle),
+    /** The driven car's suspensions, engine and gearbox cut into the set folder the pickers read, and a model of the rest. */
+    cutCar: (car: GameVehicle) => cutDrivenCar(lua, car),
     spawn: (model: string, config?: string) => lua<void>('vehicle:spawn', { model, ...(config ? { config } : {}) }),
     measure: (model: string, config?: string) => lua<{ model: string; config: string }>('vehicle:measure', { model, ...(config ? { config } : {}) }),
+    model: () => lua<string | null>('vehicle:model'),
     telemetry: () => lua<Record<string, unknown> | null>('vehicle:telemetry'),
-    checks: (wait = 0) => lua<{ started: boolean }>('vehicle:checks', { wait }),
+    checks: (wait = 0, only: string[] = []) => lua<{ started: boolean }>('vehicle:checks', { wait, only }),
+    checksStatus: () => lua<{ stage: string; checks: Record<string, CheckResult> } | null>('vehicle:checksStatus'),
+    tune: (set: Tune) => lua<void>('vehicle:tune', set),
+    tuned: () => lua<{ set: Tune; found?: TuneFound } | null>('vehicle:tuned'),
+    measureStatus: () => lua<{ stage: string; result?: { info?: Record<string, number> } } | null>('vehicle:measureStatus'),
+    /** What the desktop app put here of one kind: the in-game Downloads lists it. */
+    library: async (kind: ContentKind): Promise<GameLibraryItem[]> => {
+      if (kind === 'scripts') return (await readLibrary(kind, (text, _folder, rel) => parseLibraryScript(text, rel))).map(({ path, item }) => ({ path, name: item.label, category: item.category }));
+      const items: { path: string; item: { name: string; category: string } }[] = kind === 'textures' ? await readLibrary(kind, readPackMaterial) : await readLibrary(kind, readPackObject);
+      return items.map(({ path, item }) => ({ path, name: item.name, category: item.category }));
+    },
+    libraryRemove: async (kind: ContentKind, paths: string[]) => {
+      await lua<number>('library:remove', { paths });
+      emit('content:changed', { kind });
+    },
     close: () => lua<void>('ui:close'),
     draw: (structure: { nodes: [number, number, number][]; beams: [number, number][] } | null) => lua<void>('world:draw', structure),
   };
