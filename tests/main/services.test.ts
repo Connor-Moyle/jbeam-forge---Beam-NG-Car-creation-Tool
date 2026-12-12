@@ -47,6 +47,11 @@ describe('settings', () => {
     expect(mergeSettings(null)).toEqual(DEFAULT_SETTINGS);
   });
 
+  it('follows the app repository to its new name, and keeps one the user chose', () => {
+    expect(mergeSettings({ appRepo: 'Connor-Moyle/jbeam-forge' }).appRepo).toBe('Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool');
+    expect(mergeSettings({ appRepo: 'someone/fork' }).appRepo).toBe('someone/fork');
+  });
+
   it('loads a Phase 1 settings file (no BeamNG fields) with the new fields defaulted', async () => {
     const file = join(dir, 'settings.json');
     await writeFile(file, '{\n  "version": 1,\n  "debugLogging": true\n}\n');

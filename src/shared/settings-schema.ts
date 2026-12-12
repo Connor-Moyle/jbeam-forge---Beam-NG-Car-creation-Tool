@@ -352,7 +352,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dismissedUpdate: null,
   includePrereleases: false,
   downloadConcurrency: 4,
-  appRepo: 'Connor-Moyle/jbeam-forge',
+  appRepo: 'Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool',
   texturesRepo: 'Connor-Moyle/jbeam-forge-content/textures',
   meshesRepo: 'Connor-Moyle/jbeam-forge-content/meshes',
   scriptsRepo: 'Connor-Moyle/jbeam-forge-content/scripts',
@@ -370,8 +370,13 @@ export const DEFAULT_SETTINGS: Settings = {
   contentBranch: 'downloads',
 };
 
-/** Download settings from before the content moved into one repository (never published): the new ones. */
+/**
+ * Repositories that moved: download settings from before the content moved into one repository
+ * (never published), and the app's own repository under its old name (GitHub redirects it, but only
+ * while no new repository takes the old name).
+ */
 const MOVED: Partial<Record<keyof Settings, Record<string, string>>> = {
+  appRepo: { 'Connor-Moyle/jbeam-forge': DEFAULT_SETTINGS.appRepo },
   texturesRepo: { 'Connor-Moyle/jbeam-forge-textures': DEFAULT_SETTINGS.texturesRepo },
   meshesRepo: { 'Connor-Moyle/jbeam-forge-meshes': DEFAULT_SETTINGS.meshesRepo },
   scriptsRepo: { 'Connor-Moyle/jbeam-forge-scripts': DEFAULT_SETTINGS.scriptsRepo },

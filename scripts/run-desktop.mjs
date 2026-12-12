@@ -82,7 +82,7 @@ const ghServer = createServer((req, res) => {
   };
   const base = `http://127.0.0.1:${ghServer.address().port}`;
   let m;
-  if (/^\/api\/repos\/[^/]+\/jbeam-forge\/releases$/.test(url.pathname)) return send(200, readFileSync(join(fakeGh, 'releases.json'), 'utf8').replaceAll('ASSETS/', `${base}/assets/`));
+  if (/^\/api\/repos\/[^/]+\/jbeam-forge(---Beam-NG-Car-creation-Tool)?\/releases$/.test(url.pathname)) return send(200, readFileSync(join(fakeGh, 'releases.json'), 'utf8').replaceAll('ASSETS/', `${base}/assets/`));
   // One content repository, a folder per kind (Connor-Moyle/jbeam-forge-content/textures …).
   if (/^\/api\/repos\/[^/]+\/jbeam-forge-content\/tags$/.test(url.pathname)) return send(200, JSON.stringify([{ name: 'v2.0.0' }, { name: 'v1.0.0' }]));
   if ((m = /^\/raw\/[^/]+\/jbeam-forge-content\/[^/]+\/(textures|meshes|scripts)\/(.+)$/.exec(url.pathname))) {

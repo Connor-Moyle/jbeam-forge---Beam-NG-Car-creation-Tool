@@ -128,7 +128,7 @@ exports[`settings > serializes deterministically (snapshot) 1`] = `
   "dismissedUpdate": null,
   "includePrereleases": false,
   "downloadConcurrency": 4,
-  "appRepo": "Connor-Moyle/jbeam-forge",
+  "appRepo": "Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool",
   "texturesRepo": "Connor-Moyle/jbeam-forge-content/textures",
   "meshesRepo": "Connor-Moyle/jbeam-forge-content/meshes",
   "scriptsRepo": "Connor-Moyle/jbeam-forge-content/scripts",
