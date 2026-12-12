@@ -353,9 +353,9 @@ export const DEFAULT_SETTINGS: Settings = {
   includePrereleases: false,
   downloadConcurrency: 4,
   appRepo: 'Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool',
-  texturesRepo: 'Connor-Moyle/jbeam-forge-content/textures',
-  meshesRepo: 'Connor-Moyle/jbeam-forge-content/meshes',
-  scriptsRepo: 'Connor-Moyle/jbeam-forge-content/scripts',
+  texturesRepo: 'Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/textures',
+  meshesRepo: 'Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/meshes',
+  scriptsRepo: 'Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/scripts',
   scriptFontSize: 13,
   scriptTabSize: 2,
   scriptStrictExport: false,
@@ -372,14 +372,15 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /**
  * Repositories that moved: download settings from before the content moved into one repository
- * (never published), and the app's own repository under its old name (GitHub redirects it, but only
+ * (never published) and from the content repository that was never made public (the app's own
+ * repository holds the downloads now), and the app's own repository under its old name (GitHub redirects it, but only
  * while no new repository takes the old name).
  */
 const MOVED: Partial<Record<keyof Settings, Record<string, string>>> = {
   appRepo: { 'Connor-Moyle/jbeam-forge': DEFAULT_SETTINGS.appRepo },
-  texturesRepo: { 'Connor-Moyle/jbeam-forge-textures': DEFAULT_SETTINGS.texturesRepo },
-  meshesRepo: { 'Connor-Moyle/jbeam-forge-meshes': DEFAULT_SETTINGS.meshesRepo },
-  scriptsRepo: { 'Connor-Moyle/jbeam-forge-scripts': DEFAULT_SETTINGS.scriptsRepo },
+  texturesRepo: { 'Connor-Moyle/jbeam-forge-textures': DEFAULT_SETTINGS.texturesRepo, 'Connor-Moyle/jbeam-forge-content/textures': DEFAULT_SETTINGS.texturesRepo },
+  meshesRepo: { 'Connor-Moyle/jbeam-forge-meshes': DEFAULT_SETTINGS.meshesRepo, 'Connor-Moyle/jbeam-forge-content/meshes': DEFAULT_SETTINGS.meshesRepo },
+  scriptsRepo: { 'Connor-Moyle/jbeam-forge-scripts': DEFAULT_SETTINGS.scriptsRepo, 'Connor-Moyle/jbeam-forge-content/scripts': DEFAULT_SETTINGS.scriptsRepo },
 };
 
 /** Fields the renderer may change. `version` is owned by the main process. */

@@ -1,9 +1,19 @@
 # The download library: textures, meshes and scripts
 
-Materials, ready-made meshes and vehicle scripts aren't in the installer. They live in one public
-GitHub repository, [`Connor-Moyle/jbeam-forge-content`](https://github.com/Connor-Moyle/jbeam-forge-content),
-and the app downloads them (Downloads window, Ctrl+Shift+D). `content-repo/` in this project is that
-repository's template: its build tool, workflow and guides (`SETUP.md` covers the first setup).
+Materials, ready-made meshes and vehicle scripts aren't in the installer; the app downloads them
+(Downloads window, Ctrl+Shift+D).
+
+**Where they live now (0.20.1 on).** The app's own repository serves them: its `downloads` branch holds
+`textures/`, `meshes/` and `scripts/` with a `manifest.json` each, and the material and mesh zips are files
+of a `content-<version>` release (each manifest item's `url`), so the big zips stay out of every clone. The
+scripts' zips are small and stay in the branch. App releases (`v0.20.0` tags) are never offered as library
+versions. The **Downloads** workflow (Actions → Downloads → Run workflow) builds the whole library from the
+material and object packs attached to a release (v0.10.0 by default) and publishes it with
+`scripts/dev/publish-content.mjs`. Settings that still name `Connor-Moyle/jbeam-forge-content/<kind>` move to
+the new place by themselves.
+
+The rest of this page describes the separate content repository (`content-repo/` is its template), which
+still works for a mirror or someone's own library.
 
 ## How it fits together
 

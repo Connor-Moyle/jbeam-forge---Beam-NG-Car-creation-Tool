@@ -101,6 +101,23 @@ describe('content repositories', () => {
     expect((await svc.installed('textures')).items).toEqual({});
   });
 
+  it('downloads an item from its release url when the manifest gives one', async () => {
+    const src = join(dir, 'src');
+    await pack(src, 'Candy Red', 'red');
+    const repo = join(dir, 'repo');
+    const { manifest } = await buildContentRepo(src, repo, 'textures', '1.0.0');
+    const red = manifest.items[0]!;
+    const url = `https://github.com/me/app/releases/download/content-1.0.0/textures-${red.id}.zip`;
+    await writeFile(join(repo, 'manifest.json'), JSON.stringify({ ...manifest, items: [{ ...red, url }] }));
+    const gh = fakeGithub(repo);
+    const fetch: FetchFn = async (u, init) => (u === url ? new Response(await readFile(join(repo, red.path)), { status: 200 }) : gh.fetch(u, init));
+    const hits: string[] = [];
+    const svc = new ContentService(join(dir, 'content'), (u, init) => (hits.push(u), fetch(u, init)), quiet, {}, ENV);
+    expect((await svc.download('textures', 'me/textures', 'main', 'all')).installed).toEqual([red.id]);
+    expect(hits).toContain(url);
+    expect(hits.some((h) => h.includes('/items/'))).toBe(false);
+  });
+
   it('records each item’s version; a download where everything failed claims no new version', async () => {
     const src = join(dir, 'src');
     await pack(src, 'Candy Red', 'red');
@@ -164,7 +181,8 @@ describe('content repositories', () => {
     for (let i = 0; i < 6; i++) await pack(src, `Paint ${i}`, `p${i}`);
     const repo = join(dir, 'repo');
     await buildContentRepo(src, repo, 'textures', '1.0.0');
-    const gh = fakeGithub(repo, { tags: ['v1.0.0', 'v0.9.0'] });
+    // App release tags (v0.20.0) share the repository but aren't library versions.
+    const gh = fakeGithub(repo, { tags: ['v2026.12.12.1', 'v0.20.0', 'content-2026.12.12'] });
     // Cancel as the second item starts downloading.
     const fetch: FetchFn = (url, init) => {
       if (gh.hits.filter((h) => h.includes('/items/')).length === 1 && url.includes('/items/')) svc.cancel('textures');
@@ -173,8 +191,8 @@ describe('content repositories', () => {
     const svc = new ContentService(join(dir, 'content'), fetch, quiet, {}, ENV);
     expect(await svc.refs('me/textures')).toEqual([
       { name: 'main', type: 'branch' },
-      { name: 'v1.0.0', type: 'tag' },
-      { name: 'v0.9.0', type: 'tag' },
+      { name: 'v2026.12.12.1', type: 'tag' },
+      { name: 'content-2026.12.12', type: 'tag' },
     ]);
     const r = await svc.download('textures', 'me/textures', 'main', 'all', 1);
     expect(r.cancelled).toBe(true);

@@ -656,7 +656,7 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
                 </Field>
                 {(badRepos.length > 0 || badBranch) && (
                   <Callout tone="danger" className={styles.gap}>
-                    Repositories are written owner/name, or owner/name/folder for one folder of a repository (e.g. Connor-Moyle/jbeam-forge-content/textures); the branch is a plain name like downloads.
+                    Repositories are written owner/name, or owner/name/folder for one folder of a repository (e.g. Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/textures); the branch is a plain name like downloads.
                   </Callout>
                 )}
               </CollapsibleSection>

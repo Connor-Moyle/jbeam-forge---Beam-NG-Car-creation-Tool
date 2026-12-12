@@ -1,6 +1,6 @@
 {
   "name": "jbeam-forge",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "desktopName": "jbeam-forge.desktop",
   "private": true,
   "description": "Turn a 3D vehicle model into an installable BeamNG.drive mod",

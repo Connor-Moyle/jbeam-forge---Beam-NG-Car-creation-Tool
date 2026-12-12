@@ -43,6 +43,14 @@ export const ContentItemSchema = z.object({
   dir: z.string().refine(isSafeDir, 'unsafe folder name'),
   /** The zip, relative to the repository root. */
   path: z.string().regex(/^items\/[a-z0-9][a-z0-9._-]{0,127}\.zip$/),
+  /**
+   * Where the zip is downloaded from when it isn't in the repository itself: a file of a GitHub
+   * release (big libraries keep their zips there, out of the repository's history).
+   */
+  url: z
+    .string()
+    .regex(/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/releases\/download\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\.zip$/)
+    .optional(),
   /** Zip size in bytes, and its SHA-256: a download must match both. */
   size: z.number().int().positive().max(2 * 1024 * 1024 * 1024),
   sha256: z.string().regex(SHA256),
@@ -135,7 +143,7 @@ export function contentChanges(m: ContentManifest, installed: InstalledContent):
 
 /**
  * "owner/name" of a GitHub repository, optionally followed by a folder inside it
- * ("Connor-Moyle/jbeam-forge-content/textures"): one repository can hold every kind.
+ * ("Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/textures"): one repository can hold every kind.
  */
 export const REPO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}(\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}){0,3}$/;
 

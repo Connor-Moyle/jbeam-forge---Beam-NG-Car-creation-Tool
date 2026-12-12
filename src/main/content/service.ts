@@ -31,6 +31,12 @@ const MARKER: Record<ContentKind, string> = { textures: 'material.json', meshes:
 const KIND_LABEL: Record<ContentKind, string> = { textures: 'Textures are', meshes: 'Meshes are', scripts: 'Scripts are' };
 const UNPACK_LIMIT = 2 * 1024 * 1024 * 1024;
 
+/** A content version's tag: v<year>.… (an app's own tags, v0.20.0, start lower). */
+export function isContentTag(tag: string): boolean {
+  const m = /^v?(\d+)\./.exec(tag);
+  return !m || Number(m[1]) >= 2000;
+}
+
 export class ContentService {
   private readonly jobs = new Map<ContentKind, AbortController>();
   private readonly writes = new Map<ContentKind, Promise<void>>();
@@ -102,7 +108,9 @@ export class ContentService {
   async refs(repo: string, branch = 'main', signal?: AbortSignal): Promise<ContentRef[]> {
     const tags = await getJson(this.fetchFn, apiUrl(this.e, repo, 'tags?per_page=100'), this.e, signal ? { signal } : {});
     const names = Array.isArray(tags) ? tags.flatMap((t) => (t && typeof t === 'object' && typeof (t as { name?: unknown }).name === 'string' ? [(t as { name: string }).name] : [])) : [];
-    return [{ name: branch, type: 'branch' as const }, ...names.filter((n) => /^[A-Za-z0-9._/-]{1,100}$/.test(n)).map((name) => ({ name, type: 'tag' as const }))];
+    // Content versions only (v<year>.<month>.<day>…): a repository that also holds the app has its
+    // release tags (v0.20.0) too, and those have no downloads.
+    return [{ name: branch, type: 'branch' as const }, ...names.filter((n) => /^[A-Za-z0-9._/-]{1,100}$/.test(n) && isContentTag(n)).map((name) => ({ name, type: 'tag' as const }))];
   }
 
   /** Stop every running download (the content folder is moving). */
@@ -196,7 +204,7 @@ export class ContentService {
     const tmp = join(this.root, '.tmp', kind);
     await mkdir(tmp, { recursive: true });
     const zipPath = join(tmp, `${item.id}.zip`);
-    await downloadFile(this.fetchFn, rawUrl(this.e, repo, ref, item.path), zipPath, this.e, { maxBytes: item.size, expectedSize: item.size, expectedSha256: item.sha256, signal, onBytes });
+    await downloadFile(this.fetchFn, item.url ?? rawUrl(this.e, repo, ref, item.path), zipPath, this.e, { maxBytes: item.size, expectedSize: item.size, expectedSha256: item.sha256, signal, onBytes });
     const staging = join(tmp, `${item.id}.unpacked`);
     await rm(staging, { recursive: true, force: true });
     await mkdir(staging, { recursive: true });

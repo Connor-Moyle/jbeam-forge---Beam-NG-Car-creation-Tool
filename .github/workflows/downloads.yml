@@ -1,0 +1,50 @@
+# Publishes the Downloads library (the material, mesh and script packs the app's Downloads window
+# installs): builds it from the material and object packs attached to a release, then writes the
+# "downloads" branch (manifests) and a content-<version> release (the zips). Run by hand:
+# Actions → Downloads → Run workflow. Running it again with the same version only adds missing zips.
+name: Downloads
+
+on:
+  workflow_dispatch:
+    inputs:
+      packs-release:
+        description: Release whose JBeam-Forge-Materials-*.zip and JBeam-Forge-Objects-*.zip to build from
+        default: v0.10.0
+      version:
+        description: Library version (YYYY.MM.DD)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Fetch the packs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKS: ${{ inputs.packs-release }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/packs" && cd "$RUNNER_TEMP/packs"
+          gh release download "$PACKS" -R "$GITHUB_REPOSITORY" -p 'JBeam-Forge-Materials-*.zip' -p 'JBeam-Forge-Objects-*.zip'
+          unzip -q JBeam-Forge-Materials-*.zip -d materials
+          unzip -q JBeam-Forge-Objects-*.zip -d objects
+      - name: Build the library
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm run build-content-repos -- --textures "$RUNNER_TEMP/packs/materials" --meshes "$RUNNER_TEMP/packs/objects" --out "$RUNNER_TEMP/built" --version "$VERSION"
+      - name: Publish the branch and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: Connor Moyle
+          GIT_AUTHOR_EMAIL: connormoyle10@gmail.com
+          GIT_COMMITTER_NAME: Connor Moyle
+          GIT_COMMITTER_EMAIL: connormoyle10@gmail.com
+        run: node scripts/dev/publish-content.mjs "$RUNNER_TEMP/built" --repo "$GITHUB_REPOSITORY"

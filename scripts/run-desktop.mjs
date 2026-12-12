@@ -83,9 +83,9 @@ const ghServer = createServer((req, res) => {
   const base = `http://127.0.0.1:${ghServer.address().port}`;
   let m;
   if (/^\/api\/repos\/[^/]+\/jbeam-forge(---Beam-NG-Car-creation-Tool)?\/releases$/.test(url.pathname)) return send(200, readFileSync(join(fakeGh, 'releases.json'), 'utf8').replaceAll('ASSETS/', `${base}/assets/`));
-  // One content repository, a folder per kind (Connor-Moyle/jbeam-forge-content/textures …).
-  if (/^\/api\/repos\/[^/]+\/jbeam-forge-content\/tags$/.test(url.pathname)) return send(200, JSON.stringify([{ name: 'v2.0.0' }, { name: 'v1.0.0' }]));
-  if ((m = /^\/raw\/[^/]+\/jbeam-forge-content\/[^/]+\/(textures|meshes|scripts)\/(.+)$/.exec(url.pathname))) {
+  // One content repository, a folder per kind (the app's own repository, …/textures …); app tags (v0.20.0) aren't content.
+  if (/^\/api\/repos\/[^/]+\/jbeam-forge[\w-]*\/tags$/.test(url.pathname)) return send(200, JSON.stringify([{ name: 'v0.20.0' }, { name: 'content-2026.12.12' }, { name: '2026.11.01' }]));
+  if ((m = /^\/raw\/[^/]+\/jbeam-forge[\w-]*\/[^/]+\/(textures|meshes|scripts)\/(.+)$/.exec(url.pathname))) {
     const file = join(fakeGh, 'repos', m[1], ...decodeURIComponent(m[2]).split('/'));
     return existsSync(file) ? send(200, readFileSync(file), 'application/octet-stream') : send(404, 'not found', 'text/plain');
   }
