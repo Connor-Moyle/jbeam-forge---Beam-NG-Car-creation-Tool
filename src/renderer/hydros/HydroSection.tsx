@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Keyboard, Trash2 } from 'lucide-react';
 import { useProjectStore } from '@renderer/app/stores/project';
 import { useUiStore } from '@renderer/app/stores/ui';
@@ -21,7 +22,9 @@ import styles from '@renderer/hinges/HingeSection.module.css';
 export function HydroSection({ id }: { id: string }) {
   const hydro = useProjectStore((s) => s.doc?.hydros?.find((h) => h.id === id));
   const scripts = useProjectStore((s) => s.doc?.scripts);
-  const nodes = useProjectStore((s) => (hydro ? s.doc?.nodes.filter((n) => n.id === hydro.id1 || n.id === hydro.id2) : undefined));
+  // The two end nodes, picked from the stable node list (a filter inside the selector is a new array every read: endless renders).
+  const allNodes = useProjectStore((s) => s.doc?.nodes);
+  const nodes = useMemo(() => (hydro && allNodes ? allNodes.filter((n) => n.id === hydro.id1 || n.id === hydro.id2) : undefined), [hydro, allNodes]);
   const pushStatus = useUiStore((s) => s.pushStatus);
   if (!hydro) return null;
   const set = (patch: Parameters<typeof updateHydro>[1], label?: string) => updateHydro(id, patch, label);
@@ -39,6 +42,19 @@ export function HydroSection({ id }: { id: string }) {
       <p className={styles.note}>
         Between nodes {hydro.id1} and {hydro.id2}, {mm(1)} long as built.
       </p>
+
+      <Field label="Start from" hint="Rams from the game’s own vehicles: pick the closest, then fine-tune.">
+        <Select
+          value={preset}
+          onChange={(pid) => {
+            const p = HYDRO_PRESETS.find((x) => x.id === pid);
+            if (p) set({ inRate: p.inRate, outRate: p.outRate, inLimit: p.inLimit, outLimit: p.outLimit, spring: p.spring, damp: p.damp, strength: p.strength, ...(p.input ? { input: p.input } : {}) }, `Hydraulic ram: ${p.label}`);
+          }}
+          options={[...HYDRO_PRESETS.map((p) => ({ value: p.id, label: p.label })), { value: 'custom', label: 'Your own values' }]}
+          aria-label="Ram preset"
+          data-testid="hydro-preset"
+        />
+      </Field>
 
       <Field label="Driven by" hint="The game’s value it follows: −1 pulls it in to its shortest, 1 pushes it out to its longest, 0 holds it as built.">
         <Select value={hydro.input} onChange={(input) => set({ input }, 'Change what drives the ram')} options={inputs} aria-label="Driven by" data-testid="hydro-input" />
@@ -74,18 +90,6 @@ export function HydroSection({ id }: { id: string }) {
       </div>
 
       <CollapsibleSection id="hydro-strength" title="Strength" defaultOpen={false}>
-        <Field label="Start from" hint="Rams from the game’s own vehicles: pick the closest, then fine-tune.">
-          <Select
-            value={preset}
-            onChange={(pid) => {
-              const p = HYDRO_PRESETS.find((x) => x.id === pid);
-              if (p) set({ inRate: p.inRate, outRate: p.outRate, inLimit: p.inLimit, outLimit: p.outLimit, spring: p.spring, damp: p.damp, strength: p.strength, ...(p.input ? { input: p.input } : {}) }, `Hydraulic ram: ${p.label}`);
-            }}
-            options={[...HYDRO_PRESETS.map((p) => ({ value: p.id, label: p.label })), { value: 'custom', label: 'Your own values' }]}
-            aria-label="Ram preset"
-            data-testid="hydro-preset"
-          />
-        </Field>
         <div className={styles.row}>
           <Field label="Stiffness">
             <NumberInput value={hydro.spring} onChange={(spring) => set({ spring })} min={1000} max={1e8} step={50000} precision={0} unit="N/m" />
