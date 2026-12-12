@@ -44,6 +44,7 @@ linux:
   description: JBeam Forge turns a 3D car model into an installable BeamNG.drive mod, and runs inside the game on F10.
   maintainer: Connor Moyle <74651514+Connor-Moyle@users.noreply.github.com>
   executableName: jbeam-forge
+  syncDesktopName: true
   target:
     - target: AppImage
       arch: [x64]
