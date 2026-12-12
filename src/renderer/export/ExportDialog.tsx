@@ -17,6 +17,7 @@ import { PublishForm } from './PublishForm';
 import { featurePresetOf } from '@shared/appFeatures';
 import { EMPTY_ARR } from '@shared/empty';
 import { useSettingsStore } from '@renderer/app/stores/settings';
+import { isInGame } from '@ingame/currentCar';
 import styles from './ExportDialog.module.css';
 
 const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
@@ -63,9 +64,12 @@ export function ExportDialog() {
       footer={
         result ? (
           <>
-            <Button icon={FolderOpen} onClick={() => void call('export:reveal')}>
-              Show in folder
-            </Button>
+            {/* In the game there's no file browser to open: the path above is in the game's user folder. */}
+            {!isInGame() && (
+              <Button icon={FolderOpen} onClick={() => void call('export:reveal')}>
+                Show in folder
+              </Button>
+            )}
             <Button variant="primary" onClick={() => setOpen(false)}>
               Done
             </Button>
@@ -126,7 +130,11 @@ export function ExportDialog() {
             <Callout tone="success">
               {result.mode === 'install' ? 'Installed as an unpacked mod' : result.mode === 'publish' ? 'Repository package written' : result.mode === 'jbeam' ? 'JBeam saved' : 'Saved'}: <span className={styles.path}>{result.path}</span> ({mb(result.bytes)})
             </Callout>
-            {result.mode === 'jbeam' && <p className={styles.note}>Add your model as a .dae beside the jbeam, its objects named as README_jbeam_only.txt lists, with your materials file and textures.</p>}
+            {result.mode === 'jbeam' && (
+              <p className={styles.note} data-testid="export-jbeam-next">
+                Next, in Blender: export your model as a .dae into the same vehicles/{prepared?.bundle.slug}/ folder, its objects named as README_jbeam_only.txt lists, with your materials file and textures. Then copy the folder into BeamNG&apos;s mods/unpacked and test it there.
+              </p>
+            )}
             {!!result.clashes?.length && (
               <Callout tone="danger" data-testid="export-clashes">
                 Other mods in your mods folder also have a <code>vehicles/{prepared?.bundle.slug}</code> folder: {result.clashes.join(', ')}. The game mixes them all into one car, which can come apart when it spawns. Remove those (or move them out of the mods folder), then spawn the car again.
@@ -136,19 +144,29 @@ export function ExportDialog() {
               </Callout>
             )}
             {result.mode === 'publish' && <p className={styles.note}>Upload the zip and the pictures on beamng.com/resources, pasting description.txt as the listing text. Test the zip in game first.</p>}
-            <p className={styles.heading}>Test it in BeamNG (docs/testing-in-beamng.md)</p>
-            <ol className={styles.steps}>
-              <li>Fully quit BeamNG if it is running, then launch it (a fresh beamng.log).</li>
-              <li>Load Gridmap, open the vehicle selector and pick “{prepared?.bundle.projectName}”.</li>
-              <li>Check: it spawns without an error popup, the body is visible, the parts menu (Ctrl+W) lists the slots, and it sits or rolls without falling apart.</li>
-              <li>Back here, read what the game said: every problem it logged for this car, in plain words, with a way to jump to it.</li>
-            </ol>
-            <Button icon={ScrollText} onClick={() => void openGameLog()} data-testid="export-game-log">
-              What the game said
-            </Button>
-            <Button variant="ghost" onClick={() => void openReadiness()} data-testid="export-readiness">
-              Ready to share?
-            </Button>
+            {result.mode !== 'jbeam' && (
+              <>
+                <p className={styles.heading}>Test it in BeamNG (docs/testing-in-beamng.md)</p>
+                <ol className={styles.steps}>
+                  {isInGame() ? (
+                    <li>The game has loaded it already: close JBeam Forge (F10), open the vehicle selector and pick “{prepared?.bundle.projectName}”.</li>
+                  ) : (
+                    <>
+                      <li>Fully quit BeamNG if it is running, then launch it (a fresh beamng.log).</li>
+                      <li>Load Gridmap, open the vehicle selector and pick “{prepared?.bundle.projectName}”.</li>
+                    </>
+                  )}
+                  <li>Check: it spawns without an error popup, the body is visible, the parts menu (Ctrl+W) lists the slots, and it sits or rolls without falling apart.</li>
+                  <li>Back here, read what the game said: every problem it logged for this car, in plain words, with a way to jump to it.</li>
+                </ol>
+                <Button icon={ScrollText} onClick={() => void openGameLog()} data-testid="export-game-log">
+                  What the game said
+                </Button>
+                <Button variant="ghost" onClick={() => void openReadiness()} data-testid="export-readiness">
+                  Ready to share?
+                </Button>
+              </>
+            )}
           </div>
         ) : publishing && prepared ? (
           <PublishForm prepared={prepared} onChange={onListing} />

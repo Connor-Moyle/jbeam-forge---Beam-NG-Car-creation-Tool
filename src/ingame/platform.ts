@@ -213,6 +213,16 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
       await lua('mods:refresh');
       return { path: root, bytes };
     },
+    // Save .zip / JBeam only: the game can't write a zip, so the files go in a folder of the game's
+    // user folder instead (outside mods/, so the game doesn't load it), the same files a zip holds.
+    'export:zip': async (bundle: ExportBundle) => {
+      const root = `/jbeam_forge_exports/${slugify(bundle.slug)}/`;
+      const bytes = await lua<number>('fs:writeMany', {
+        files: bundle.files.map((f) => ({ path: root + f.path, ...(f.base64 !== undefined ? { base64: f.base64 } : { text: f.text ?? '' }) })),
+        copies: bundle.copies.map((c) => ({ from: c.from, to: root + c.to })),
+      });
+      return { path: root, bytes };
+    },
   };
 
   const game = {

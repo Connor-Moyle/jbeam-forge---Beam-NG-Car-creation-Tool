@@ -45,7 +45,7 @@ const vfs = (p) => {
   if (existsSync(inUser)) return inUser;
   return existsSync(join(gameFiles, clean)) ? join(gameFiles, clean) : join(MOD, clean);
 };
-const writable = (p) => /^\/settings\/jbeamForge\//.test(p) || /^\/mods\/unpacked\/jbeam_forge_[\w-]+\//.test(p);
+const writable = (p) => /^\/settings\/jbeamForge\//.test(p) || /^\/mods\/unpacked\/jbeam_forge_[\w-]+\//.test(p) || /^\/jbeam_forge_exports\/[\w-]+\//.test(p);
 const write = (p, data) => {
   if (!writable(p)) throw new Error(`Not a place JBeam Forge may write: ${p}`);
   const file = join(user, p);
@@ -72,6 +72,9 @@ const channels = {
     return bytes;
   },
   'mods:refresh': () => null,
+  // No self-test here (the game's runs only with settings/jbeamForge/selftest.json).
+  'selftest:plan': () => null,
+  'selftest:report': () => null,
   'vehicle:current': () => fakeCar,
   'vehicle:spawn': () => null,
   'world:draw': () => null,
@@ -185,6 +188,14 @@ await step('export → install into the game', async () => {
   await win.getByTestId('export-result').waitFor({ timeout: 120_000 });
   await shot('installed');
 });
+await step('jbeam only, into a folder (the game writes no zip)', async () => {
+  await win.keyboard.press('Escape');
+  await win.getByTestId('toolbar-export').click();
+  await win.getByTestId('export-dialog').waitFor();
+  await win.getByTestId('export-jbeam-only').click();
+  await win.getByTestId('export-result').waitFor({ timeout: 120_000 });
+  await shot('jbeam-only');
+});
 await step('save the project', async () => {
   await win.keyboard.press('Escape');
   await win.getByTestId('toolbar-save').click();
@@ -198,6 +209,9 @@ if (mods.length) {
   const r = spawnSync(process.execPath, [join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs'), '--tsconfig', join(ROOT, 'tsconfig.node.json'), join(ROOT, 'scripts', 'lint-mod.ts'), join(unpacked, mods[0])], { encoding: 'utf8' });
   lint = { status: r.status, out: (r.stdout + r.stderr).split('\n').slice(0, 12).join('\n') };
 }
+const exportsDir = join(user, 'jbeam_forge_exports');
+const jbeamOnly = existsSync(exportsDir) ? readdirSync(exportsDir).flatMap((d) => readdirSync(join(exportsDir, d), { recursive: true }).map((f) => `${d}/${f}`)) : [];
+report.jbeamOnly = { files: jbeamOnly.length, models: jbeamOnly.filter((f) => /\.(dae|dds|png)$/i.test(f)).length, readme: jbeamOnly.some((f) => /README_jbeam_only/.test(f)), jbeams: jbeamOnly.filter((f) => f.endsWith('.jbeam')).length };
 const projects = existsSync(join(user, 'settings', 'jbeamForge', 'projects')) ? readdirSync(join(user, 'settings', 'jbeamForge', 'projects')) : [];
 const result = { ...report, mods, projects, lint, unknownChannels: [...new Set(calls)].filter((c) => !channels[c]), channelsUsed: [...new Set(calls)], errors: errors.slice(0, 20) };
 writeFileSync(join(outDir, 'report.json'), JSON.stringify(result, null, 2));

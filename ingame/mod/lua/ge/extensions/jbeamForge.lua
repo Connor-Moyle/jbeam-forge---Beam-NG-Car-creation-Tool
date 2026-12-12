@@ -35,7 +35,8 @@ local function cleanPath(path, writable)
   path = path:gsub('\\', '/')
   if path:find('%.%.') then return nil end
   if path:sub(1, 1) ~= '/' then path = '/' .. path end
-  if writable and not (path:find('^/settings/jbeamForge/') or path:find('^/mods/unpacked/jbeam_forge_[%w_%-]+/')) then return nil end
+  -- Writes: its settings, the mods it installs, and Save .zip / JBeam only (a folder per mod, outside mods/).
+  if writable and not (path:find('^/settings/jbeamForge/') or path:find('^/mods/unpacked/jbeam_forge_[%w_%-]+/') or path:find('^/jbeam_forge_exports/[%w_%-]+/')) then return nil end
   return path
 end
 

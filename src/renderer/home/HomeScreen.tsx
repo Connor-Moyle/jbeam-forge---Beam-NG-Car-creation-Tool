@@ -69,32 +69,34 @@ export function HomeScreen() {
               <span className={styles.cardTitle}>New mod</span>
               <span className={styles.cardText}>Start from a 3D model: import, classify parts, generate the jbeam.</span>
             </button>
-            <button
-              type="button"
-              className={styles.card}
-              onClick={() =>
-                void startFromGameCar().then((ok) => {
-                  if (!ok) useUiStore.getState().pushStatus('The game car importer didn’t start: see Settings → Extensions.', 'warning', 8000);
-                })
-              }
-              data-testid="home-game-car"
-            >
-              <CarFront className={styles.cardIcon} size={iconSize('size-icon-lg')} aria-hidden />
-              <span className={styles.cardTitle}>Start from a game car</span>
-              <span className={styles.cardText}>A car from BeamNG.drive (or a mod zip) with its jbeam, parts and slots: change what you like.</span>
-            </button>
-            <button type="button" className={styles.card} onClick={() => void openProject().then(refresh)} data-testid="home-open">
-              <FolderOpen className={styles.cardIcon} size={iconSize('size-icon-lg')} aria-hidden />
-              <span className={styles.cardTitle}>Open existing</span>
-              <span className={styles.cardText}>Continue a .jbforge project.</span>
-            </button>
-            {isInGame() && (
+            {/* In the game, the game car to start from is the one you're driving (no importer there). */}
+            {isInGame() ? (
               <button type="button" className={styles.card} onClick={() => void openCurrentCar()} data-testid="home-current-car">
                 <Car className={styles.cardIcon} size={iconSize('size-icon-lg')} aria-hidden />
                 <span className={styles.cardTitle}>The car I’m driving</span>
                 <span className={styles.cardText}>Open it with its configuration: every part, node and beam as the game has it.</span>
               </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.card}
+                onClick={() =>
+                  void startFromGameCar().then((ok) => {
+                    if (!ok) useUiStore.getState().pushStatus('The game car importer didn’t start: see Settings → Extensions.', 'warning', 8000);
+                  })
+                }
+                data-testid="home-game-car"
+              >
+                <CarFront className={styles.cardIcon} size={iconSize('size-icon-lg')} aria-hidden />
+                <span className={styles.cardTitle}>Start from a game car</span>
+                <span className={styles.cardText}>A car from BeamNG.drive (or a mod zip) with its jbeam, parts and slots: change what you like.</span>
+              </button>
             )}
+            <button type="button" className={styles.card} onClick={() => void openProject().then(refresh)} data-testid="home-open">
+              <FolderOpen className={styles.cardIcon} size={iconSize('size-icon-lg')} aria-hidden />
+              <span className={styles.cardTitle}>Open existing</span>
+              <span className={styles.cardText}>Continue a .jbforge project.</span>
+            </button>
             <button type="button" className={styles.card} onClick={() => void startTutorial()} data-testid="home-tour">
               <Compass className={styles.cardIcon} size={iconSize('size-icon-lg')} aria-hidden />
               <span className={styles.cardTitle}>Learn</span>
