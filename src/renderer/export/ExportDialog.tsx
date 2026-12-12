@@ -60,7 +60,13 @@ export function ExportDialog() {
         if (!o) setOpen(false);
       }}
       title={publishing ? 'Prepare for the repository' : 'Export mod'}
-      description={prepared ? `vehicles/${slug}/ · ${prepared.summary.parts} parts · ${prepared.summary.meshes} meshes · ${prepared.summary.nodes.toLocaleString()} nodes · ${prepared.summary.beams.toLocaleString()} beams · ${prepared.summary.textures} textures · DAE ${mb(prepared.summary.daeBytes)}` : undefined}
+      description={
+        prepared
+          ? `vehicles/${slug}/ · ${prepared.summary.parts} parts · ${prepared.summary.meshes} meshes · ${prepared.summary.nodes.toLocaleString()} nodes · ${prepared.summary.beams.toLocaleString()} beams` +
+            // Just the jbeam: the model, materials and textures come from Blender, so they aren't counted.
+            (jbeamMode ? ' · jbeam only' : ` · ${prepared.summary.textures} textures · DAE ${mb(prepared.summary.daeBytes)}`)
+          : undefined
+      }
       footer={
         result ? (
           <>

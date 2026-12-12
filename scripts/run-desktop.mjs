@@ -4740,6 +4740,56 @@ const scenarios = [
     },
   },
   {
+    id: 'hydraulics',
+    name: 'Hydraulics: a ram between two picked nodes, a preset, keys to drive it, drawn in the 3D view, and written as the part’s hydros',
+    async run({ page }) {
+      await page.waitForSelector('[data-testid=app-ready]');
+      if (await page.locator('[data-view=editor]').count()) {
+        await hook(page, 'runCommand', 'close');
+        if (await page.getByTestId('unsaved-discard').isVisible({ timeout: 1500 }).catch(() => false)) await page.getByTestId('unsaved-discard').click();
+      }
+      await page.waitForSelector('[data-view=home][data-testid=app-ready]');
+      await page.getByTestId('home-tour').click();
+      await page.waitForSelector('[data-testid=tour-card]');
+      await page.getByRole('button', { name: 'Skip the tutorial' }).click();
+      for (let i = 0; i < 300 && !((await hook(page, 'sceneStats')).meshes > 40); i++) await page.waitForTimeout(100);
+      await hook(page, 'applyPreset', 'modelling');
+      await page.getByTestId('scene-classify').click();
+      await page.getByTestId('classify-apply').click();
+      await page.getByTestId('toolbar-generate').click();
+      for (let i = 0; i < 1800 && !((await hook(page, 'projectDoc')).nodes.length > 50); i++) await page.waitForTimeout(100);
+      await page.waitForTimeout(1000);
+      // Two nodes of the trunk lid: its hinge side and its far edge (a strut that lifts it).
+      const doc = await hook(page, 'projectDoc');
+      const trunk = doc.parts.find((p) => p.taxonomyId === 'trunk') ?? doc.parts.find((p) => p.taxonomyId !== 'body');
+      const mine = doc.nodes.filter((n) => n.partId === trunk.id).sort((a, b) => a.pos[1] - b.pos[1]);
+      const pair = [mine[0].id, mine[mine.length - 1].id];
+      await hook(page, 'applyPreset', 'moving');
+      await page.getByTestId('moving-hydros').waitFor();
+      await hook(page, 'editSelect', pair);
+      await page.getByTestId('moving-add-hydro').click();
+      let hydros = (await hook(page, 'projectDoc')).hydros ?? [];
+      assert(hydros.length === 1 && [hydros[0].id1, hydros[0].id2].sort().join() === [...pair].sort().join(), `a ram between the two picked nodes (${JSON.stringify(hydros)})`);
+      await page.getByTestId('hydro-preset').click();
+      await page.getByRole('option', { name: 'Light strut (hatch, wing)' }).click();
+      await page.getByTestId('hydro-keys').click();
+      await page.waitForTimeout(500);
+      const after = await hook(page, 'projectDoc');
+      hydros = after.hydros;
+      assert(hydros[0].spring === 501_000 && hydros[0].outLimit === 1.5, `the light strut preset applied (${JSON.stringify(hydros[0])})`);
+      const keysScript = (after.scripts ?? []).find((sc) => sc.templateId === 'hydraulic_keys');
+      assert(keysScript && hydros[0].input === `jbf_${keysScript.name}`, `Drive it with keys added the keys script and the ram follows it (${hydros[0].input})`);
+      await page.keyboard.press('Alt+1'); // mesh off: the ram line shows among the beams
+      await hook(page, 'viewFrom', [-3.2, 1.6, -3.6]);
+      await page.waitForTimeout(800);
+      await shot(page, 'hydraulics');
+      await page.keyboard.press('Alt+1');
+      const jb = await hook(page, 'preparedJbeams');
+      const withHydros = jb.files.filter((f) => /"hydros"\s*:/.test(f.text));
+      assert(withHydros.length === 1 && withHydros[0].text.includes(pair[0]) && /"beamSpring"\s*:\s*501000/.test(withHydros[0].text), `the trunk's jbeam has the ram as hydros (${withHydros.map((f) => f.path)})`);
+    },
+  },
+  {
     id: 'settings-layout',
     name: 'Settings: the section list in groups, in the same order as the page, and the list follows scrolling',
     async run({ page }) {

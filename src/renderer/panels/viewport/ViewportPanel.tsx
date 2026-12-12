@@ -228,9 +228,9 @@ function ViewportCanvas({ antialias }: { antialias: boolean }) {
       const focus = scene.getState().focus;
       const edit = useEditStore.getState();
       const aeroOn = useUiStore.getState().view.aero;
-      const key = doc ? [doc.nodes, doc.beams, doc.parts, focus, edit.preview, aeroOn, doc.proxy, doc.tris, edit.active, edit.nodes, edit.beams, edit.tris] : null;
+      const key = doc ? [doc.nodes, doc.beams, doc.parts, focus, edit.preview, aeroOn, doc.proxy, doc.tris, doc.hydros, edit.active, edit.nodes, edit.beams, edit.tris] : null;
       if (!key || !lastStructure || (lastStructure as unknown[]).some((x, i) => x !== key[i])) {
-        const structureChanged = !lastStructure || (lastStructure as unknown[]).slice(0, 8).some((x, i) => x !== key?.[i]);
+        const structureChanged = !lastStructure || (lastStructure as unknown[]).slice(0, 9).some((x, i) => x !== key?.[i]);
         lastStructure = key;
         const only = focus?.partId ? new Set(focus.parts) : undefined;
         if (structureChanged) {

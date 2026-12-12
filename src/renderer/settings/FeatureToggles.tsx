@@ -22,7 +22,7 @@ export function FeatureToggles({ hidden, onChange }: { hidden: readonly FeatureI
           ))}
         </div>
       </Field>
-      <p className={styles.hint}>Parts, the JBeam workspace, the Inspector, the 3D view and Export are always there. Switching a tool off hides it; your work in it stays in the project.</p>
+      <p className={styles.hint}>Parts, the JBeam workspace, the Inspector, the 3D view and Export are always there. Switching a tool off hides it; your work in it stays in the project and still goes into the export.</p>
       {FEATURES.map((f) => (
         <div key={f.id} data-testid={`feature-${f.id}`}>
           <Toggle checked={!hidden.includes(f.id)} onChange={(on) => onChange(on ? hidden.filter((h) => h !== f.id) : [...hidden, f.id])} label={`${f.label}: ${f.hint}`} />

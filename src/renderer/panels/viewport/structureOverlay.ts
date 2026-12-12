@@ -73,7 +73,7 @@ const CATEGORY_TOKEN: Record<string, Parameters<typeof resolveToken>[0]> = {
 /** Flatten the document's structure into GPU-ready arrays. */
 /** `only`: focus mode draws just these parts' nodes and beams (their attachment beams included). */
 export function structureData(
-  doc: Pick<Project, 'nodes' | 'beams' | 'parts'>,
+  doc: Pick<Project, 'nodes' | 'beams' | 'parts'> & Partial<Pick<Project, 'hydros'>>,
   entry: (id: string) => TaxonomyEntry | undefined,
   only?: ReadonlySet<string>,
   /** Live drag preview: positions that override the document's. */
@@ -111,6 +111,16 @@ export function structureData(
     const col = b.kind === 'attach' ? attach : partColor(b.partId);
     const k = b.kind === 'brace' ? 0.45 : 1;
     for (let i = 0; i < 2; i++) beamColors.push(col.r * k, col.g * k, col.b * k);
+  }
+  // Hydraulic rams (Moving parts → Hydraulics): a bright line between their two nodes, so you can see what each joins.
+  const ram = new Color(resolveToken('success') || undefined);
+  for (const h of doc.hydros ?? []) {
+    if (only && !only.has(h.partId)) continue;
+    const a = pos.get(h.id1);
+    const c = pos.get(h.id2);
+    if (!a || !c) continue;
+    beamPositions.push(...a, ...c);
+    for (let i = 0; i < 2; i++) beamColors.push(ram.r, ram.g, ram.b);
   }
   return { nodePositions, nodeColors, beamPositions: new Float32Array(beamPositions), beamColors: new Float32Array(beamColors) };
 }
