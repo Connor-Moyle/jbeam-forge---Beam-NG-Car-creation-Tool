@@ -96,7 +96,23 @@ describe('BeamNG-style rows (lattice)', () => {
     const ns = nodes(m);
     expect(ns.length).toBeGreaterThanOrEqual(15);
     expect(ns.length).toBeLessThanOrEqual(30);
-    for (const [, , z] of ns) expect(z).toBeCloseTo(0.9, 2);
+    // Every node on the face, but the rigidifier set back under it (towards the middle of the car),
+    // tied to every panel node so the sheet holds its shape.
+    const off = ns.filter(([, , z]) => Math.abs(z - 0.9) > 0.01);
+    expect(off.length).toBe(1);
+    expect(off[0]![2]).toBeLessThan(0.9 - 0.05);
+    expect(Math.abs(off[0]![0])).toBeLessThan(0.01);
+    const r = ns.indexOf(off[0]!);
+    expect(new Set((m.extraEdges ?? []).filter((e) => e.includes(r)).map((e) => e[0] + e[1] - r)).size).toBe(ns.length - 1);
+    // One piece: beams join the left half to the right (no fold line down the middle).
+    const all = [...(m.extraEdges ?? [])];
+    for (let t = 0; t < m.index.length; t += 3) for (let k = 0; k < 3; k++) all.push([m.index[t + k]!, m.index[t + ((k + 1) % 3)]!]);
+    const centre = ns.map((_, i) => i).filter((i) => i !== r && Math.abs(ns[i]![0]) < 1e-4);
+    expect(centre.length).toBeGreaterThanOrEqual(2);
+    for (const c of centre) {
+      const sides = all.filter((e) => e.includes(c)).map((e) => ns[e[0] + e[1] - c]![0]);
+      expect(sides.some((x) => x > 1e-3) && sides.some((x) => x < -1e-3)).toBe(true);
+    }
     // The outline is reached: nodes at both side edges.
     expect(Math.max(...ns.map((n) => n[0]))).toBeGreaterThan(0.6);
     expect(Math.min(...ns.map((n) => n[0]))).toBeLessThan(-0.6);
@@ -106,9 +122,12 @@ describe('BeamNG-style rows (lattice)', () => {
     const m = latticeProxy(bumper(1.6, 0.35), { targetVertices: 24, symmetry: true });
     const ns = nodes(m);
     expect(ns.length).toBeGreaterThanOrEqual(18);
-    expect(ns.length).toBeLessThanOrEqual(32);
-    // Distance from the bumper's axis (y = -2, z = 0.3) is its radius.
-    for (const [, y, z] of ns) expect(Math.hypot(y + 2, z - 0.3)).toBeCloseTo(0.35, 1);
+    expect(ns.length).toBeLessThanOrEqual(36);
+    // Distance from the bumper's axis (y = -2, z = 0.3) is its radius, but for its rigidifiers set back inside.
+    const inside = ns.filter(([, y, z]) => Math.hypot(y + 2, z - 0.3) < 0.3);
+    expect(inside.length).toBeGreaterThanOrEqual(1);
+    expect(inside.length).toBeLessThanOrEqual(4);
+    for (const [, y, z] of ns.filter((n) => !inside.includes(n))) expect(Math.hypot(y + 2, z - 0.3)).toBeCloseTo(0.35, 1);
     // It wraps: nodes on the front face and on top.
     expect(ns.some(([, y]) => y < -2.3)).toBe(true);
     expect(ns.some(([, , z]) => z > 0.6)).toBe(true);

@@ -442,8 +442,15 @@ function shellRings(input: ProxyMesh, target: number, symmetric: boolean): Proxy
     let pts2: [number, number][];
     if (symmetric) {
       // Left half, top to bottom, then its mirror (the two centre nodes once each, kept on the centre line).
+      // Never past the section itself (a bottom ray through an open floor finds nothing to stop at).
+      let yLo = Infinity;
+      let yHi = -Infinity;
+      for (let k = 1; k < seg.length; k += 2) {
+        yLo = Math.min(yLo, seg[k]!);
+        yHi = Math.max(yHi, seg[k]!);
+      }
       const half = resample(o, 0, Math.PI, perRing / 2 + 1).map(([x, y], i, all): [number, number] => {
-        if (i === 0 || i === all.length - 1) return [0, onCentre(seg, y) ?? y];
+        if (i === 0 || i === all.length - 1) return [0, Math.min(yHi, Math.max(yLo, onCentre(seg, y) ?? snap(seg, 0, y)[1]))];
         const [sx, sy] = snap(seg, x, y);
         return [Math.max(0, sx), sy];
       });
@@ -652,7 +659,13 @@ function curvedSweep(input: ProxyMesh, target: number, symmetric: boolean): Prox
     for (let k = 0; k + 1 < perArc; k++) index.push(a[k]!, a[k + 1]!, b[k + 1]!, a[k]!, b[k + 1]!, b[k]!);
   }
   if (positions.length < 12 || !index.length) return input;
-  return { positions: Float32Array.from(positions), index: Uint32Array.from(index) };
+  // Rigidifiers too: a thin curved strip (a side skirt, a lip spoiler) bends under its own weight.
+  const extraEdges: [number, number][] = [];
+  const { center, axes } = principalAxes(Float32Array.from(positions));
+  let nrm: V3 = axes[2]!;
+  if (dot(nrm, sub(center, [0, 0, 0.5])) < 0) nrm = [-nrm[0], -nrm[1], -nrm[2]];
+  rigidify(positions, extraEdges, nrm, axes[0]!, axes[1]!, symmetric);
+  return { positions: Float32Array.from(positions), index: Uint32Array.from(index), extraEdges };
 }
 
 // ---------------------------------------------------------------- panels: rows and columns
@@ -763,8 +776,10 @@ function panelGrid(input: ProxyMesh, target: number, symmetric: boolean): ProxyM
   // A node where the grid point is on the panel; a row's first and last node moved out to the edge.
   const nodeAt = new Int32Array(rowsAt.length * colsAt.length).fill(-1);
   const positions: number[] = [];
-  const put = (x: number, y: number): number => {
-    const uu = u0 + (x + 0.5) * cell;
+  const centreCol = symmetric ? (colsAt.length - 1) / 2 : -1;
+  const put = (x: number, y: number, onCentre = false): number => {
+    // The centre column sits exactly on the centre line (its cell is half a cell off when the raster is even).
+    const uu = onCentre ? 0 : u0 + (x + 0.5) * cell;
     const vv = v0 + (y + 0.5) * cell;
     const hh = height[y * cw + x]!;
     positions.push(u[0] * uu + v[0] * vv + nrm[0] * hh, u[1] * uu + v[1] * vv + nrm[1] * hh, u[2] * uu + v[2] * vv + nrm[2] * hh);
@@ -782,7 +797,7 @@ function panelGrid(input: ProxyMesh, target: number, symmetric: boolean): ProxyM
       return x;
     };
     for (let ci = 0; ci < colsAt.length; ci++) {
-      if (symmetric && colsAt[ci]! > (cw - 1) / 2 + 1e-6) continue; // the right half is the left's mirror
+      if (symmetric && ci > centreCol) continue; // the right half is the left's mirror
       let x = colsAt[ci]!;
       if (!inRow[ci]) {
         // Off the panel: a node at the edge if a neighbour on the row is on it.
@@ -793,7 +808,7 @@ function panelGrid(input: ProxyMesh, target: number, symmetric: boolean): ProxyM
         if (!has(x, y)) continue;
         if (left && right) continue; // a hole narrower than a cell: leave it
       }
-      nodeAt[rj * colsAt.length + ci] = put(x, y);
+      nodeAt[rj * colsAt.length + ci] = put(x, y, ci === centreCol && x === colsAt[ci]);
     }
     if (symmetric) {
       // Mirror the left half's nodes across the centre line (u is +X).
@@ -824,5 +839,72 @@ function panelGrid(input: ProxyMesh, target: number, symmetric: boolean): ProxyM
   for (let ci = 0; ci < colsAt.length; ci++)
     for (let rj = 0; rj + 1 < rowsAt.length; rj++) if (at(rj, ci) >= 0 && at(rj + 1, ci) >= 0) extraEdges.push([at(rj, ci), at(rj + 1, ci)]);
   if (positions.length < 12) return input;
+  rigidify(positions, extraEdges, nrm, u, v, symmetric);
   return { positions: Float32Array.from(positions), index: Uint32Array.from(index), extraEdges };
+}
+
+/**
+ * Rigidifiers, as the game's doors and hoods have: a flat sheet of nodes has no stiffness out of
+ * its plane, so it droops like cloth. A few nodes set back from the panel (inward, along `nrm`'s
+ * opposite) and tied to every panel node make it a shallow pyramid that holds its shape. One for a
+ * squat panel; more spaced along a long one (a side skirt), tied to each other in a row.
+ */
+function rigidify(positions: number[], edges: [number, number][], nrm: V3, u: V3, v: V3, symmetric: boolean): void {
+  const count = positions.length / 3;
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  for (let i = 0; i < count; i++) {
+    cx += positions[i * 3]!;
+    cy += positions[i * 3 + 1]!;
+    cz += positions[i * 3 + 2]!;
+  }
+  // A centred part's rigidifiers sit on (or pair about) the centre line, as its nodes do.
+  const c: V3 = [symmetric ? 0 : cx / count, cy / count, cz / count];
+  if (symmetric) {
+    nrm = norm([0, nrm[1], nrm[2]]);
+    if (!Number.isFinite(nrm[1])) nrm = [0, 0, 1];
+  }
+  const along = (a: V3) => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const d = (positions[i * 3]! - c[0]) * a[0] + (positions[i * 3 + 1]! - c[1]) * a[1] + (positions[i * 3 + 2]! - c[2]) * a[2];
+      lo = Math.min(lo, d);
+      hi = Math.max(hi, d);
+    }
+    return { lo, hi, len: hi - lo };
+  };
+  const su = along(u);
+  const sv = along(v);
+  const short = su.len >= sv.len ? sv.len : su.len;
+  let [long, ls] = su.len >= sv.len ? [u, su] : [v, sv];
+  if (symmetric) {
+    // Across the car exactly, or along it on the centre line: never a little off to one side.
+    const across = Math.abs(long[0]) >= 0.7;
+    const fixed = across ? ([1, 0, 0] as V3) : norm([0, long[1], long[2]]);
+    if (Number.isFinite(fixed[0]) && Number.isFinite(fixed[1])) {
+      long = fixed;
+      ls = along(long);
+      if (across) ls = { lo: -Math.max(-ls.lo, ls.hi), hi: Math.max(-ls.lo, ls.hi), len: 2 * Math.max(-ls.lo, ls.hi) };
+    }
+  }
+  const n = Math.max(1, Math.min(4, Math.round(ls.len / Math.max(0.3, 2 * short))));
+  // Set back by about a third of the short side (a hood's rigidifier sits ~15 cm under it).
+  const depth = Math.min(0.25, Math.max(0.06, 0.35 * Math.max(short, ls.len / (2 * n))));
+  const first = count;
+  for (let k = 0; k < n; k++) {
+    const t = n === 1 ? (ls.lo + ls.hi) / 2 : ls.lo + ((k + 0.5) / n) * ls.len;
+    positions.push(c[0] + long[0] * t - nrm[0] * depth, c[1] + long[1] * t - nrm[1] * depth, c[2] + long[2] * t - nrm[2] * depth);
+    if (k > 0) edges.push([first + k - 1, first + k]);
+  }
+  const step = ls.len / n;
+  for (let i = 0; i < count; i++) {
+    const d = (positions[i * 3]! - c[0]) * long[0] + (positions[i * 3 + 1]! - c[1]) * long[1] + (positions[i * 3 + 2]! - c[2]) * long[2];
+    const f = n === 1 ? 0 : (d - ls.lo) / step - 0.5;
+    const k0 = Math.max(0, Math.min(n - 1, Math.floor(f)));
+    edges.push([i, first + k0]);
+    // Between two rigidifiers: tied to both, so the panel bends as one piece.
+    if (n > 1 && f > k0 && k0 + 1 < n) edges.push([i, first + k0 + 1]);
+  }
 }

@@ -4496,9 +4496,12 @@ const scenarios = [
       await hook(page, 'applyPreset', 'modelling'); // the Scene panel (a scenario before may have left another workspace)
       await page.getByTestId('scene-classify').click();
       await page.getByTestId('classify-apply').click();
+      // PRACTICE_MODE=lattice (etc.) runs the whole check on another generate mode.
+      if (process.env.PRACTICE_MODE) await page.evaluate((m) => window.forge.invoke('settings:update', { generateMode: m }), process.env.PRACTICE_MODE);
       await page.getByTestId('toolbar-generate').click();
       for (let i = 0; i < 1800 && !((await hook(page, 'projectDoc')).nodes.length > 50); i++) await page.waitForTimeout(100);
       await page.waitForTimeout(1500);
+      if (process.env.PRACTICE_MODE) await page.evaluate(() => window.forge.invoke('settings:update', { generateMode: 'auto' }));
       // Every door, the hood and the trunk hinged (variants are covered by the showcase estate's Sport hood).
       await hook(page, 'hingeAll');
       const hinged = (await hook(page, 'projectDoc')).hinges.length;
