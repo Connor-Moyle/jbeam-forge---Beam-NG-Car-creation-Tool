@@ -260,7 +260,7 @@ export class ViewportRuntime {
   private placing = false;
   private readonly hingeGhostMaterial: MeshStandardMaterial;
   private liveFramedFor: unknown = null;
-  private viewToggles = { mesh: true, structure: true, xray: false };
+  private viewToggles: { mesh: boolean; structure: boolean; xray: boolean; aero?: boolean } = { mesh: true, structure: true, xray: false };
   private simDrag: { node: number; depth: number } | null = null;
   private edit: EditView | null = null;
   private readonly editOverlay = new StructureOverlay();
@@ -1041,7 +1041,7 @@ export class ViewportRuntime {
     this.applyFocus();
   }
 
-  setView(view: { mesh: boolean; structure: boolean; xray: boolean }): void {
+  setView(view: { mesh: boolean; structure: boolean; xray: boolean; aero?: boolean }): void {
     const xrayChanged = view.xray !== this.viewToggles.xray;
     this.viewToggles = view;
     this.applyVisibility();
@@ -1053,7 +1053,8 @@ export class ViewportRuntime {
     const live = !!this.liveView;
     this.modelRoot.visible = this.viewToggles.mesh && !live;
     this.overlayRoot.visible = this.viewToggles.mesh && !live;
-    this.structure.root.visible = (this.viewToggles.structure || !!this.edit) && !live;
+    this.structure.root.visible = (this.viewToggles.structure || !!this.viewToggles.aero || !!this.edit) && !live;
+    this.structure.setAeroOnly(!!this.viewToggles.aero && !this.viewToggles.structure && !this.edit);
     this.editOverlay.root.visible = !!this.edit && !live;
     this.live.root.visible = live;
     // The toolbar's mesh toggle (Alt+1) hides the car in Test Mode too.

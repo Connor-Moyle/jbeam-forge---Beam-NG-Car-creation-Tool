@@ -29,6 +29,7 @@ import { applyChoices, type SetChoices, type SetOptions } from '../suspension/op
 import { latchEvents, latchKindOf, resolveBlendTexts } from '../sound/blend';
 import { buildFeatureParts } from './features';
 import type { Hydro } from '../hydros/schema';
+import { AUTO_AERO, partAero } from '../aero/aero';
 import { applyPowertrainEdits } from '../powertrain/edits';
 import { engineRevRange, fitShiftingToEngine, type RevRange } from '../powertrain/shiftFit';
 import { heaviestPerNode, softenedValue, stabilise, type StabiliseBeam } from '../proxy/stability';
@@ -341,12 +342,8 @@ const SETTING_TEXT: Record<TuningVar['setting'], { title: string; description: s
  * single upward-facing surface, found by the normals of the stock sunburst2
  * spoilers), drag on all of them. Values from the stock parts.
  */
-export const AERO: Readonly<Record<string, { lift: number; stall: number; drag: number }>> = {
-  wing: { lift: 70, stall: 0.24, drag: 44 },
-  spoiler: { lift: 15, stall: 0.3, drag: 11 },
-  splitter: { lift: 20, stall: 0.3, drag: 20 },
-  lip: { lift: 10, stall: 0.3, drag: 15 },
-};
+/** The kinds that catch air, with the game's values (shared/aero/aero.ts). */
+export const AERO = AUTO_AERO;
 
 function variablesSection(part: Part, vars: readonly TuningVar[]): WritableValue[] {
   return [
@@ -915,7 +912,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const hinge = own ? doc.hinges.find((h) => h.partId === part.id) : undefined;
     const posOf = (id: string) => nodePos.get(id);
     if (beams.length) content.beams = beamsSection(part, beams, preset, settings.attachment, hinge, posOf, partVars, glass, softening, shell);
-    const aero = AERO[part.taxonomyId];
+    const aero = partAero(part.taxonomyId, settings) ?? undefined;
     // A seat's triangles wrap its mesh's hull, where the occupant sits: they would push the body out.
     if (tris.length && !occupant) content.triangles = trianglesSection(tris, slotType, preset, aero && { ...aero, pos: posOf, downforce: partVars.downforce });
     if (hinge && nodes.length) Object.assign(content, hingeSections(doc, part, hinge, nodes));

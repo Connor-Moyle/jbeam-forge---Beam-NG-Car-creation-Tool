@@ -1,4 +1,4 @@
-import { Box, Eye, MousePointer2, ScanLine } from 'lucide-react';
+import { Box, Eye, MousePointer2, ScanLine, Wind } from 'lucide-react';
 import { keyFor } from '@renderer/app/keys';
 import { useProjectStore } from '@renderer/app/stores/project';
 import { useUiStore } from '@renderer/app/stores/ui';
@@ -55,6 +55,7 @@ export function ViewportHeader() {
         data-testid="toolbar-view-structure"
       />
       <IconButton icon={ScanLine} size="sm" tooltipSide="bottom" label={view.xray ? 'X-ray off' : 'X-ray: see through the mesh'} shortcut={keyFor('viewXray')} active={view.xray} onClick={() => toggleView('xray')} data-testid="toolbar-view-xray" />
+      <IconButton icon={Wind} size="sm" tooltipSide="bottom" label={view.aero ? 'Aero view off' : 'Aero view: what catches air (blue = downforce, orange = drag)'} active={view.aero} onClick={() => toggleView('aero')} data-testid="toolbar-view-aero" />
       <Select<Channel> aria-label="Material channel view" value={channel} onChange={setChannel} options={CHANNELS} className={styles.channel} data-testid="toolbar-channel" />
     </div>
   );

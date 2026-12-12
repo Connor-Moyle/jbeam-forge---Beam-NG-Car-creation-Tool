@@ -34,7 +34,8 @@ import { projectStore, useProjectStore } from '@renderer/app/stores/project';
 import { DEFAULT_SETTINGS } from '@shared/settings-schema';
 import { useUiStore } from '@renderer/app/stores/ui';
 import { currentTaxonomy } from '@renderer/parts/taxonomy';
-import { structureData } from './structureOverlay';
+import { aeroTriangles, structureData } from './structureOverlay';
+import { partAero } from '@shared/aero/aero';
 import { dragNode, onSimFrame, useSim, type LiveFrame } from '@renderer/sim/simSession';
 import { bindLiveMeshes, useLiveView } from '@renderer/sim/liveMeshes';
 import { useHingeUi, usePreviewStyle } from '@renderer/hinges/commands';
@@ -226,13 +227,23 @@ function ViewportCanvas({ antialias }: { antialias: boolean }) {
       const doc = projectStore.getState().doc;
       const focus = scene.getState().focus;
       const edit = useEditStore.getState();
-      const key = doc ? [doc.nodes, doc.beams, doc.parts, focus, edit.preview, edit.active, edit.nodes, edit.beams, edit.tris, doc.tris] : null;
+      const aeroOn = useUiStore.getState().view.aero;
+      const key = doc ? [doc.nodes, doc.beams, doc.parts, focus, edit.preview, aeroOn, doc.proxy, doc.tris, edit.active, edit.nodes, edit.beams, edit.tris] : null;
       if (!key || !lastStructure || (lastStructure as unknown[]).some((x, i) => x !== key[i])) {
-        const structureChanged = !lastStructure || (lastStructure as unknown[]).slice(0, 5).some((x, i) => x !== key?.[i]);
+        const structureChanged = !lastStructure || (lastStructure as unknown[]).slice(0, 8).some((x, i) => x !== key?.[i]);
         lastStructure = key;
         const only = focus?.partId ? new Set(focus.parts) : undefined;
         if (structureChanged) {
-          rt.setStructure(doc && doc.nodes.length ? structureData(doc, (id) => currentTaxonomy().entry(id), only, edit.preview) : null);
+          const data = doc && doc.nodes.length ? structureData(doc, (id) => currentTaxonomy().entry(id), only, edit.preview) : null;
+          if (data && doc && aeroOn) {
+            const a = aeroTriangles(doc, (partId) => {
+              const part = doc.parts.find((p) => p.id === partId);
+              return part ? partAero(part.taxonomyId, doc.proxy.parts[partId]) : null;
+            }, only);
+            data.aeroPositions = a.positions;
+            data.aeroColors = a.colors;
+          }
+          rt.setStructure(data);
           rt.setCog(doc ? (massBalance(doc.nodes)?.cog ?? null) : null);
         }
         rt.setEdit(doc && edit.active ? editView(doc, only, edit) : null);
@@ -288,9 +299,10 @@ function ViewportCanvas({ antialias }: { antialias: boolean }) {
     const showcase = () => rt.setShowcase(useEngineStage.getState().orbiting ? SHOWCASE_DEGREES_PER_SECOND : 0);
     showcase();
     const unsubscribeShowcase = useEngineStage.subscribe((st, prev) => st.orbiting !== prev.orbiting && showcase());
-    const unsubscribeView = useUiStore.subscribe((s) => {
+    const unsubscribeView = useUiStore.subscribe((s, prev) => {
       rt.setView(s.view);
       rt.setChannel(s.channel);
+      if (s.view.aero !== prev.view.aero) pushStructure();
     });
     const unsubscribeEdit = useEditStore.subscribe(pushStructure);
     // Move gizmo on the selected meshes (Editing), re-parked whenever they change.

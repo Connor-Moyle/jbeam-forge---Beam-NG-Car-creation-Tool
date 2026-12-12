@@ -4710,6 +4710,30 @@ const scenarios = [
       const s = await page.evaluate(() => window.forge.invoke('settings:get'));
       assert(s.value.generateMode === 'decimate', `remembered (${s.value.generateMode})`);
       await page.evaluate(() => window.forge.invoke('settings:update', { generateMode: 'auto' }));
+
+      // Aerodynamics: the boot lid made a ducktail by hand, then the aero view colours what catches air.
+      const parts0 = (await hook(page, 'projectDoc')).parts;
+      const boot = parts0.find((p) => p.taxonomyId === 'trunk' || p.taxonomyId === 'tailgate') ?? parts0.find((p) => p.taxonomyId !== 'body');
+      await hook(page, 'selectPart', boot.id);
+      const summary = page.getByTestId('aero-summary');
+      await summary.waitFor({ timeout: 5000 });
+      if (!(await page.getByTestId('aero-mode').isVisible().catch(() => false))) await page.getByRole('button', { name: 'Aerodynamics' }).click();
+      await page.getByTestId('aero-mode').click();
+      await page.getByRole('option', { name: 'Custom' }).click();
+      await page.getByTestId('aero-preset').click();
+      await page.getByRole('option', { name: 'Ducktail / lip spoiler' }).click();
+      await page.waitForTimeout(300);
+      let aero = (await hook(page, 'projectDoc')).proxy.parts[boot.id]?.aero;
+      assert(aero?.mode === 'custom' && aero.lift === 20 && aero.drag === 14, `the boot lid got the ducktail aero (${JSON.stringify(aero)})`);
+      await page.getByTestId('toolbar-view-aero').click();
+      await page.getByTestId('toolbar-view-structure').click(); // the mesh with only the aero triangles over it
+      await hook(page, 'viewFrom', [-3.2, 2.4, -3.6]);
+      await page.waitForTimeout(800);
+      await shot(page, 'aero-view');
+      const jb = await hook(page, 'preparedJbeams');
+      assert(jb.files.some((f) => /"dragCoef"\s*:\s*14\b/.test(f.text)), 'the export carries the custom drag');
+      await page.getByTestId('toolbar-view-aero').click();
+      await page.getByTestId('toolbar-view-structure').click();
     },
   },
   {

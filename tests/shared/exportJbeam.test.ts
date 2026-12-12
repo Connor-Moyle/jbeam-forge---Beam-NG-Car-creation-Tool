@@ -159,6 +159,22 @@ describe('jbeam export', () => {
     expect(rows.every((r) => r.options.dragCoef === 44)).toBe(true);
   });
 
+  it('writes a part’s custom aero, and none when it is turned off', () => {
+    const { doc, meshes } = carProject();
+    const wing = createPart(doc, tax, { taxonomyId: 'wing', id: 'p_wing', parentPartId: 'p_body' });
+    assignMeshes(doc, ['s:wing'], wing.id);
+    generateStructure(doc, tax, [{ partId: wing.id, mesh: box(0.7, 1.9, 2.1, 1.2, 1.25, 3) }]);
+    const names = exportMeshNames(doc, [...meshes, { key: 's:wing', name: 'wing', sourceId: 's' }]);
+    const rowsOf = () => readTable([...buildJbeamFiles(doc, tax, { meshNames: names, author: 'x' }).map((f) => parsePart(f.text)[1])].find((p) => p.slotType === 'test_wing')!.triangles!).records;
+    doc.proxy.parts['p_wing'] = { ...doc.proxy.parts['p_wing']!, aero: { mode: 'custom', lift: 90, stall: 0.22, drag: 55 } };
+    const custom = rowsOf();
+    expect(custom.every((r) => r.options.dragCoef === 55)).toBe(true);
+    expect(custom.some((r) => r.inlineOptions?.liftCoef === 90 && r.inlineOptions.stallAngle === 0.22)).toBe(true);
+    doc.proxy.parts['p_wing'] = { ...doc.proxy.parts['p_wing'], aero: { mode: 'none', lift: 0, stall: 0.3, drag: 0 } };
+    const none = rowsOf();
+    expect(none.some((r) => r.options.dragCoef !== undefined || r.inlineOptions?.liftCoef !== undefined)).toBe(false);
+  });
+
   it('writes licence plates, a tow hitch and paint designs the way the stock cars do', () => {
     const { doc, meshes } = carProject();
     doc.features = {

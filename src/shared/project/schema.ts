@@ -207,6 +207,15 @@ export const PartProxySchema = z.object({
   massKg: z.number().positive().nullable(),
   /** Override of the kind's structure role (own proxy / ride on parent / suspension-built). */
   role: z.enum(['own', 'rides', 'suspension']).optional(),
+  /** Aerodynamics (fork, v29): the kind's own (auto), set by hand, or none. Absent = auto. */
+  aero: z
+    .object({
+      mode: z.enum(['auto', 'custom', 'none']),
+      lift: z.number().min(-200).max(500),
+      stall: z.number().min(0.05).max(1.5),
+      drag: z.number().min(0).max(500),
+    })
+    .optional(),
 });
 
 export const RefNodesSchema = z.object({

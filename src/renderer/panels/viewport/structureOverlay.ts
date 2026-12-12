@@ -17,6 +17,46 @@ export interface StructureData {
   beamColors: Float32Array;
   /** Filled triangles (selection highlight): 9 floats each. */
   triPositions?: Float32Array;
+  /** Aero view: the triangles that catch air, 9 floats each, coloured by how (vertex colours). */
+  aeroPositions?: Float32Array;
+  aeroColors?: Float32Array;
+}
+
+/** What the aero view needs to know about a part: its triangles' values (null = no aero). */
+export type AeroOf = (partId: string) => { lift: number; drag: number } | null;
+
+/**
+ * The aero view: every collision triangle of a part that catches air, in the accent colour where it
+ * makes downforce (faces looking up on a part with lift; stronger colour for more), warm where it
+ * only pushes air (drag).
+ */
+export function aeroTriangles(doc: Pick<Project, 'nodes' | 'tris'>, aeroOf: AeroOf, only?: ReadonlySet<string>): { positions: Float32Array; colors: Float32Array } {
+  const pos = new Map(doc.nodes.map((n) => [n.id, n.pos] as const));
+  const lift = new Color(resolveToken('accent') || undefined);
+  const drag = new Color(resolveToken('warning') || undefined);
+  const out: number[] = [];
+  const col: number[] = [];
+  const cache = new Map<string, ReturnType<AeroOf>>();
+  for (const t of doc.tris) {
+    if (only && !only.has(t.partId)) continue;
+    if (!cache.has(t.partId)) cache.set(t.partId, aeroOf(t.partId));
+    const a = cache.get(t.partId);
+    if (!a) continue;
+    const [p, q, r] = t.ids.map((id) => pos.get(id));
+    if (!p || !q || !r) continue;
+    const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+    const v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+    const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    const len = Math.hypot(n[0]!, n[1]!, n[2]!);
+    const up = len > 0 && n[2]! / len > 0.6;
+    const makesLift = up && a.lift > 0;
+    // Strength: downforce (lift up to ~100) or drag (up to ~60) as 0.35…1 of the colour.
+    const k = 0.35 + 0.65 * Math.min(1, makesLift ? a.lift / 100 : a.drag / 60);
+    const c = makesLift ? lift : drag;
+    out.push(...p, ...q, ...r);
+    for (let i = 0; i < 3; i++) col.push(c.r * k, c.g * k, c.b * k);
+  }
+  return { positions: new Float32Array(out), colors: new Float32Array(col) };
 }
 
 const CATEGORY_TOKEN: Record<string, Parameters<typeof resolveToken>[0]> = {
@@ -80,12 +120,26 @@ export class StructureOverlay {
   private nodes: InstancedMesh | null = null;
   private beams: LineSegments | null = null;
   private tris: Mesh | null = null;
+  private aero: Mesh | null = null;
+  private readonly aeroMaterial = new MeshBasicMaterial({ vertexColors: true, depthTest: false, transparent: true, opacity: 0.55, side: DoubleSide });
   private readonly triMaterial = new MeshBasicMaterial({ depthTest: false, transparent: true, opacity: 0.35, side: DoubleSide });
   private readonly sphere = new SphereGeometry(1, 8, 6);
   private readonly nodeMaterial = new MeshBasicMaterial({ depthTest: false, transparent: true, opacity: 0.95 });
   private readonly beamMaterial = new LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true, opacity: 0.8 });
   /** Node sphere radius of the last set() (m). */
   nodeRadius = 0.012;
+  /** Aero view with nodes & beams hidden: only the coloured triangles show. */
+  private aeroOnly = false;
+
+  setAeroOnly(on: boolean): void {
+    this.aeroOnly = on;
+    this.applyAeroOnly();
+  }
+
+  private applyAeroOnly(): void {
+    if (this.nodes) this.nodes.visible = !this.aeroOnly;
+    if (this.beams) this.beams.visible = !this.aeroOnly;
+  }
 
   constructor() {
     this.root.renderOrder = 3;
@@ -125,6 +179,17 @@ export class StructureOverlay {
       this.tris = tris;
       this.root.add(tris);
     }
+    if (data.aeroPositions?.length && data.aeroColors) {
+      const ag = new BufferGeometry();
+      ag.setAttribute('position', new BufferAttribute(data.aeroPositions, 3));
+      ag.setAttribute('color', new BufferAttribute(data.aeroColors, 3));
+      const aero = new Mesh(ag, this.aeroMaterial);
+      aero.renderOrder = 2;
+      aero.frustumCulled = false;
+      this.aero = aero;
+      this.root.add(aero);
+    }
+    this.applyAeroOnly();
   }
 
   private clear(): void {
@@ -143,6 +208,11 @@ export class StructureOverlay {
       this.tris.geometry.dispose();
       this.tris = null;
     }
+    if (this.aero) {
+      this.root.remove(this.aero);
+      this.aero.geometry.dispose();
+      this.aero = null;
+    }
   }
 
   dispose(): void {
@@ -151,6 +221,7 @@ export class StructureOverlay {
     this.nodeMaterial.dispose();
     this.beamMaterial.dispose();
     this.triMaterial.dispose();
+    this.aeroMaterial.dispose();
   }
 }
 

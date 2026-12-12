@@ -370,6 +370,7 @@ function AppEffects() {
         },
         materialCount: () => projectStore.getState().doc?.materials.length ?? 0,
         meshNameList: () => Object.values(projectStore.getState().doc?.meshNames ?? {}).map((e) => e.name),
+        selectPart: (id: string) => useSceneStore.getState().selectPart(id, []),
         partNames: () => (projectStore.getState().doc?.parts ?? []).map((p) => p.displayName),
         /** Every mesh's name, triangle count and BeamNG-space bounds (for studying real models). */
         meshBounds: () =>

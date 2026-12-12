@@ -24,6 +24,8 @@ export interface ViewToggles {
   structure: boolean;
   /** X-ray: every mesh see-through (same look and opacity as focus mode's ghost). */
   xray: boolean;
+  /** Aero view: the triangles that catch air, coloured (Inspector → Aerodynamics). */
+  aero: boolean;
 }
 
 interface UiState {
@@ -51,7 +53,7 @@ export const useUiStore = create<UiState>()(
   persist(
     (set, get) => ({
       collapsed: {},
-      view: { mesh: true, structure: true, xray: false },
+      view: { mesh: true, structure: true, xray: false, aero: false },
       channel: 'shaded',
       setChannel: (channel) => set({ channel }),
       propsTab: 'inspector',
