@@ -600,6 +600,15 @@ describe('a node its own car’s body also held', () => {
 });
 
 describe('bolting a point to the body', () => {
+  it('leaves alone a point the car barely holds', () => {
+    const at = (target: { id: string; pos: [number, number, number]; loose?: boolean }[]) => {
+      const r = transplantSuspension({ parts: { s: { slotType: 's', nodes: [['id', 'posX', 'posY', 'posZ'], ['h1', 0, 0, 0.5]], beams: [['id1:', 'id2:'], ['h1', 'st3r']] } }, root: 's', anchors: { st3r: [0, 0, 0] }, offset: [0, 0, 0], partPrefix: 'm_', nodePrefix: 'f_', target, meshNames: {}, tuning: {} });
+      return ((r.parts.m_s!.beams as unknown[]).filter(Array.isArray) as string[][]).filter(([a]) => a === 'f_st3r').map(([, b]) => b);
+    };
+    const bolts = at([{ id: 'ref1r', pos: [0.1, 0, 0], loose: true }, { id: 'b1', pos: [0.2, 0, 0] }, { id: 'b2', pos: [-0.2, 0.1, 0] }, { id: 'b3', pos: [0, -0.2, 0.2] }]);
+    expect(bolts.sort()).toEqual(['b1', 'b2', 'b3']);
+  });
+
   it('adds a fourth bolt out of the plane when the nearest three lie flat with the point', () => {
     const r = transplantSuspension({
       parts: { s: { slotType: 's', nodes: [['id', 'posX', 'posY', 'posZ'], ['h1', 0, 0, 0.5]], beams: [['id1:', 'id2:'], ['h1', 'st3r']] } },
@@ -695,5 +704,31 @@ describe('a set node past the plain-solver limit (the ETK 800’s rear subframe 
     // 70 MN/m on 4 kg is ω·Δt 2.09; at 1.9 it needs 4.9 kg.
     expect((c[c.length - 1] as { nodeWeight: number }).nodeWeight).toBe(4.9);
     expect(rows.find((r) => r[0] === 'r_a')!.length).toBe(4);
+  });
+});
+
+describe('a node and a powertrain device of the same name (the Bastion’s driveshaft)', () => {
+  const parts: Record<string, JbeamObject> = {
+    shaft: {
+      slotType: 'shaft',
+      powertrain: [['type', 'name', 'inputName', 'inputIndex'], ['shaft', 'driveshaft', 'reactor', 1, { deformGroups: ['driveshaft'], breakTriggerBeam: 'driveshaft' }]],
+      reactor: { 'torqueReactionNodes:': ['driveshaft', 'e1l'] },
+      props: [['func', 'mesh', 'idRef:', 'idX:', 'idY:'], ['driveshaft', 'shaft_mesh', 'driveshaft', 'e1l', 'rdiff']],
+      nodes: [['id', 'posX', 'posY', 'posZ'], ['driveshaft', 0, 0.5, 0.35], ['e1l', 0.2, 0, 0.3], ['e2l', 0.2, 0.1, 0.4]],
+      beams: [['id1:', 'id2:'], ['driveshaft', 'e1l', { name: 'driveshaft', breakGroup: 'driveshaft' }], ['driveshaft', 'rdiff']],
+    },
+  };
+  const t = transplantSuspension({ parts, root: 'shaft', anchors: { rdiff: [0, 1.6, 0.3] }, offset: [0, 0, 0], partPrefix: 'm_', nodePrefix: 'g_', target: [{ id: 'b1', pos: [0, 1.6, 0.4] }], linkedNodes: { rdiff: 'r_rdiff' }, meshNames: { shaft_mesh: 'm_shaft' }, tuning: {} }).parts.m_shaft!;
+
+  it('renames the node where nodes go, and leaves the device, the beam and the groups their name', () => {
+    expect(t.powertrain).toEqual(parts.shaft!.powertrain);
+    expect(t.reactor).toEqual({ 'torqueReactionNodes:': ['g_driveshaft', 'g_e1l'] });
+    expect((t.props as unknown[])[1]).toEqual(['driveshaft', 'm_shaft', 'g_driveshaft', 'g_e1l', 'r_rdiff']);
+    expect((t.beams as unknown[])[1]).toEqual(['g_driveshaft', 'g_e1l', { name: 'driveshaft', breakGroup: 'driveshaft' }]);
+  });
+
+  it('joins another set of the same car by its nodes, with no stand-in on the body', () => {
+    expect((t.beams as unknown[])[2]).toEqual(['g_driveshaft', 'r_rdiff']);
+    expect((t.nodes as unknown[]).length).toBe(4);
   });
 });

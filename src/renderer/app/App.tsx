@@ -26,6 +26,8 @@ import { installHistoryKeys, runAppCommand, runMenuCommand } from '@renderer/pro
 import { call } from '@renderer/diagnostics/ipc';
 import { useSettingsStore, useSettingsSync } from './stores/settings';
 import { startExtensions, stopExtensions } from '@renderer/extensions/host';
+import { watchShownConfig } from '@renderer/configs/commands';
+import { watchIdleMeshes } from '@renderer/suspension/idle';
 import { useUiStore } from './stores/ui';
 import { isDirty, projectStore, useProjectStore } from './stores/project';
 import { useSceneStore } from './stores/scene';
@@ -148,6 +150,7 @@ function AppEffects() {
         },
         runCommand: (command: AppCommand) => runAppCommand(command),
         projectDoc: () => projectStore.getState().doc,
+        hiddenMeshes: () => Object.keys(useSceneStore.getState().hidden),
         // Building cars without clicking (the export matrix): the game's sets by id, scripts, hinges, extras.
         setUpAxles: () => setUpAxles(),
         fitSet: async (target: string, setId: string) => {
@@ -409,6 +412,11 @@ function AppEffects() {
       }),
     [],
   );
+
+  // A fitted suspension shows the parts chosen for it, not every one it could have.
+  useEffect(watchIdleMeshes, []);
+  // A stock car shows the configuration that's open, not every part it could have.
+  useEffect(watchShownConfig, []);
 
   // Window title + unsaved-changes flag for main's close guard.
   useEffect(() => {

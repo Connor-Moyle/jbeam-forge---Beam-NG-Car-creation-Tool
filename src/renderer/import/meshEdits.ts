@@ -1,3 +1,4 @@
+import { moveGeometry } from './frame';
 import { Box3, BufferAttribute, Matrix4, Vector3, type BufferGeometry } from 'three';
 import { editMatrix, flipsWinding, isIdentityTransform, isIdentityUv, mapUv, MIRROR_X, mirroredName, projectUvs } from '@shared/mesh/meshEdit';
 import type { MeshCopy, MeshEdit } from '@shared/project/schema';
@@ -50,7 +51,7 @@ function baked(g: BufferGeometry, matrix: number[] | null, uv: MeshEdit['uv'] | 
   let out = g.clone();
   out.boundsTree = undefined;
   if (matrix) {
-    out.applyMatrix4(new Matrix4().fromArray(matrix));
+    moveGeometry(out, new Matrix4().fromArray(matrix));
     if (flipsWinding(matrix)) flipWinding(out);
   }
   if (uv?.project) {

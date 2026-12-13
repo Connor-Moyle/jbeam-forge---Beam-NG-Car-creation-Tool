@@ -2,6 +2,7 @@ import { Color, type Material, type MeshStandardMaterial } from 'three';
 import { aeroTriangles, structureData } from './structureOverlay';
 import { PREVIEW_ANGLES, PREVIEW_BACKDROPS, type StudioOptions } from './studio';
 import { coarseSoup, dragInView, drawPainted, frameBox, lensOf, MAX_PITCH, paint, pickBeam, pickMesh, pickNode, project, projectAll, rayOf, soupOf, type Lens, type P3, type Painted, type SoftCamera, type SoftItem, type Soup } from './softScene';
+import { lookOfLens, throughWindow, windowFit, type GameLook } from './engineView';
 import { partAero } from '@shared/aero/aero';
 import { beamKey } from '@shared/structure/edit';
 import { triKey } from '@shared/jbeam/workbench';
@@ -71,6 +72,8 @@ export class SoftView {
   /** The selection box being dragged, in canvas pixels. */
   box: [number, number, number, number] | null = null;
   fps = 0;
+  /** Set while the game's own picture is the view: told where its camera goes. Nothing but what lies over the car is drawn then. */
+  private world: ((look: GameLook) => void) | null = null;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly soups = new WeakMap<object, { full: Soup; coarse: Soup | null }>();
   private readonly backdrop = document.createElement('canvas');
@@ -109,7 +112,18 @@ export class SoftView {
   }
 
   lens(): Lens {
-    return lensOf(this.camera, this.canvas.width, this.canvas.height);
+    const own = lensOf(this.camera, this.canvas.width, this.canvas.height);
+    return this.world ? throughWindow(own, this.camera, this.fit()) : own;
+  }
+
+  private fit() {
+    return windowFit(this.canvas, this.canvas.getBoundingClientRect(), window.innerWidth, window.innerHeight);
+  }
+
+  /** Show the game's own picture (null: the drawn model again). */
+  throughGame(look: ((look: GameLook) => void) | null): void {
+    this.world = look;
+    this.redraw();
   }
 
   resize(): void {
@@ -244,6 +258,20 @@ export class SoftView {
     const t0 = performance.now();
     const { width, height } = this.canvas;
     const lens = this.lens();
+    if (this.world && !this.sim) {
+      this.world(lookOfLens(lens, this.fit()));
+      this.ctx.globalAlpha = 1;
+      this.ctx.clearRect(0, 0, width, height);
+      const picked = new Set(useSceneStore.getState().selection);
+      if (picked.size) {
+        this.ctx.save();
+        const items = this.meshes(true).filter((m) => picked.has(m.key));
+        drawPainted(this.ctx, paint(items.map((m) => ({ ...m, colors: m.colors.map(([r, g, b]): Rgba => [r, g, b, 0.45]) })), lens, width, height));
+        this.ctx.restore();
+      }
+      this.over(this.ctx, lens);
+      return;
+    }
     if (!this.finished) {
       if (this.moving || this.sim) {
         this.background(this.ctx, width, height, lens);
@@ -519,7 +547,7 @@ export class SoftView {
     if (s.zoomToCursor) {
       // What is under the pointer stays under it.
       const l = this.lens();
-      const d = dragInView(l, x - l.cx, y - l.cy, this.camera.distance - distance);
+      const d = dragInView(l, x - this.canvas.width / 2, y - this.canvas.height / 2, this.camera.distance - distance);
       target = [target[0] + d[0], target[1] + d[1], target[2] + d[2]];
     }
     this.camera = { ...this.camera, distance, target };

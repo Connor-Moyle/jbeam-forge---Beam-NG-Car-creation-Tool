@@ -1,4 +1,4 @@
-import { hipOf } from '@shared/export/occupants';
+import { ATTACH, lowCorner } from '@shared/export/occupants';
 import { projectStore } from '@renderer/app/stores/project';
 import { useDialogStore } from '@renderer/app/stores/dialogs';
 import { useSceneStore } from '@renderer/app/stores/scene';
@@ -12,6 +12,7 @@ import { createPart } from '@shared/parts/ops';
 import type { Tune, TuneFound } from '@shared/ingame/tune';
 import { fittedTo, recoverHinge } from '@shared/ingame/latches';
 import type { Project } from '@shared/project/schema';
+import type { System } from '@shared/systems/schema';
 import { call } from '@renderer/diagnostics/ipc';
 import { finalBundle, openExport, prepareExport } from '@renderer/export/exportFlow';
 import { configFileName } from '@shared/export/configs';
@@ -22,10 +23,15 @@ import { setPlacement } from '@renderer/import/PlacementDialog';
 import { emptyEdits } from '@shared/project/schema';
 import { setTrack, setWheels } from '@shared/suspension/wheels';
 import { uniqueTriggerId, type Trigger } from '@shared/triggers/schema';
-import type { DrivenCar, DrivenGear } from './ownSets';
+import { isOccupant, type DrivenCar, type DrivenGear } from './ownSets';
+import { movedMeshes } from '@shared/systems/meshes';
+import { renameInSections, rowsOf, textOf } from '@shared/systems/sections';
 import type { CheckResult } from '@shared/ingame/checks';
 import type { ContentKind } from '@shared/content/manifest';
-import type { GameBeam, GameLibraryItem, GameVehicle } from './platform';
+import { carIsCurrent } from './liveCar';
+import { linkedGame, useLiveLink } from './liveLink';
+import { startSteps, step, stepsSoFar } from './steps';
+import type { GameBeam, GameLibraryItem, GameVehicle, Maybe, WorldLook } from './platform';
 
 /**
  * In the game: open the car being driven as a project. The game has already built it from its
@@ -59,6 +65,27 @@ export function meshOwner(car: GameVehicle, flexbody: GameVehicle['flexbodies'][
   return !best || most <= own ? (flexbody.part ?? '') : best;
 }
 
+/** Which end a licence plate is on, if this is one that sits as the game's do: level, facing along the car. */
+export function plateEnd(f: GameVehicle['flexbodies'][number]): 'front' | 'rear' | null {
+  if (!/^licenseplate[\w-]*$/.test(f.of || f.mesh) || !f.pos || f.scale) return null;
+  const [, y, z] = f.rot || [0, 0, 0];
+  const turn = ((z % 360) + 360) % 360;
+  return Math.abs(y) > 0.5 ? null : turn < 0.5 || turn > 359.5 ? 'front' : Math.abs(turn - 180) < 0.5 ? 'rear' : null;
+}
+
+/** Its licence plates, as plates of our own: they take the player's number and design. */
+export function platesOf(car: Pick<GameVehicle, 'flexbodies'>, partOf: (f: GameVehicle['flexbodies'][number]) => string | null): Project['features']['plates'] {
+  const out: Project['features']['plates'] = { front: null, rear: null };
+  for (const f of car.flexbodies) {
+    const end = plateEnd(f);
+    const partId = end && !out[end] ? partOf(f) : null;
+    if (!end || !partId || !f.pos) continue;
+    const mesh = f.of || f.mesh;
+    out[end] = { partId, pos: f.pos, tilt: f.rot ? f.rot[0] : 0, ...(mesh === 'licenseplate' ? {} : { mesh }) };
+  }
+  return out;
+}
+
 /** A two-door's "covet_door_L" is a front door; "…_L" on anything that has a left and a right says which it is. */
 export function sideOf(name: string, axis: string | undefined): string | null {
   const side = /_([LR])$/.exec(name)?.[1];
@@ -77,9 +104,6 @@ function own(more: GameVehicle['nodes'][number]['more'], materials: readonly str
   return out;
 }
 
-/** The game's own dummy sitting in a seat: the export seats one itself, so a copied one would be there twice. */
-export const isOccupant = (path: string | undefined) => /\/seat_occupant[^/]*\//.test(path ?? '');
-
 /** What sets a node apart from the part's others: a mechanism's point, or one kept from touching. */
 export function nodeOptions(n: GameVehicle['nodes'][number]): { options?: Record<string, number | string | boolean> } {
   const options = { ...(n.loose ? { group: '' } : {}), ...(n.collision === false ? { collision: false } : {}), ...(typeof n.selfCollision === 'boolean' ? { selfCollision: n.selfCollision } : {}), ...own(n.more, NODE_MATERIALS) };
@@ -88,6 +112,8 @@ export function nodeOptions(n: GameVehicle['nodes'][number]): { options?: Record
 
 /** The game's numbers for the beam types a row can ask for. Others (hydros, tyres) come over as plain beams. */
 const BEAM_TYPES: Record<number, string> = { 1: '|ANISOTROPIC', 2: '|BOUNDED', 7: '|SUPPORT' };
+
+const HYDRO = 6;
 
 /** A beam's own values as row options: a one-way support or a door's limiter has to stay one. */
 export function beamOptions([, , spring, damp, strength, deform, , type, precompression, longBound, shortBound, limitSpring, limitDamp, breakGroup, extras]: GameBeam): Record<string, number | string | boolean> {
@@ -159,7 +185,36 @@ async function fitDrivenGear(gear: DrivenGear): Promise<Set<string>> {
  * The car as the game has it, as parts, structure, hinges and triggers in an empty project. What's in
  * `inGear` is left out: that comes as complete sets. Returns the parts that open in the game and can't here.
  */
-export function bringOver(d: Project, tax: Taxonomy, car: GameVehicle, inGear: ReadonlySet<string>, drawn: ReadonlyMap<string, string>, keysByMesh: ReadonlyMap<string, string[]>): string[] {
+/**
+ * A truck's fifth wheel has nodes called fw1l, the names the game gives the hubs of fitted wheels:
+ * in a mod with a fitted suspension both would be one node. The car's own get another name.
+ */
+export function clearOfHubs(car: GameVehicle, inGear: ReadonlySet<string>): GameVehicle {
+  const taken = new Set(car.nodes.map((n) => n.id));
+  const named = new Map<string, string>();
+  for (const n of car.nodes) {
+    if (inGear.has(n.part ?? '') || !/^[fr]w\d+(l|ll|r|rr)?$/.test(n.id)) continue;
+    let id = `own_${n.id}`;
+    while (taken.has(id)) id = `own_${id}`;
+    taken.add(id);
+    named.set(n.id, id);
+  }
+  if (!named.size) return car;
+  const to = (id: string) => named.get(id) ?? id;
+  return {
+    ...car,
+    nodes: car.nodes.map((n) => ({ ...n, id: to(n.id) })),
+    beams: car.beams.map(([a, b, ...rest]) => [to(a), to(b), ...rest] as typeof car.beams[number]),
+    tris: car.tris.map(([a, b, c, ...rest]) => [to(a), to(b), to(c), ...rest] as typeof car.tris[number]),
+    torsionbars: car.torsionbars.map((t) => ({ ...t, ids: t.ids.map(to) })),
+    rails: car.rails.map((r) => ({ ...r, links: r.links.map(to), slides: r.slides.map((s) => ({ ...s, id: to(s.id) })) })),
+    latches: car.latches.map((l) => ({ ...l, id1: to(l.id1), id2: to(l.id2) })),
+    flexbodies: car.flexbodies.map((f) => ({ ...f, ...(f.nodes ? { nodes: f.nodes.map(to) } : {}) })),
+  };
+}
+
+export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: ReadonlySet<string>, drawn: ReadonlyMap<string, string>, keysByMesh: ReadonlyMap<string, string[]>, carried: DrivenCar['carried'] = [], seats: NonNullable<DrivenCar['seats']> = [], files: NonNullable<DrivenCar['files']> = []): string[] {
+  const car = clearOfHubs(asIs, inGear);
   // ---- parts: one per jbeam part that draws meshes or has nodes, named for what it is
   // Only nodes that come over count: the game numbers the nodes it makes for pressure wheels, and
   // those are made again from the wheel's settings.
@@ -185,6 +240,17 @@ export function bringOver(d: Project, tax: Taxonomy, car: GameVehicle, inGear: R
     d.proxy.parts[part.id] = { mode: 'hull', detail: 0.5, symmetry: true, maxEdge: 0, minEdge: 0, inset: 0, bracing: 'none', attachment: 'bolted', massKg: null, role: nodeCount.get(jp) ? 'own' : 'rides' };
   }
   d.proxy.parts[body.id] = { mode: 'hull', detail: 0.5, symmetry: true, maxEdge: 0, minEdge: 0, inset: 0, bracing: 'none', attachment: 'bolted', massKg: null, role: 'own' };
+  // A part with no nodes of its own whose meshes ride on another's (the Burnside's door handles)
+  // isn't one here: what else it has goes where its meshes went, or to the part it sits in.
+  const partOf = (jp: string | null | undefined): string | undefined => {
+    const seen = new Set<string>();
+    for (let at = jp || ''; at && !seen.has(at); at = car.tree.find((r) => r.part === at)?.parent ?? '') {
+      seen.add(at);
+      const here = partFor.get(at) ?? car.flexbodies.filter((f) => f.part === at).map((f) => partFor.get(meshOwner(car, f))).find(Boolean);
+      if (here) return here;
+    }
+    return undefined;
+  };
   // A mirror goes with its door, as the game's slots have it.
   for (const [jp, on] of fittedTo(car.paths)) {
     const part = d.parts.find((p) => p.id === partFor.get(jp));
@@ -198,8 +264,9 @@ export function bringOver(d: Project, tax: Taxonomy, car: GameVehicle, inGear: R
       else d.assignments[k] = partFor.get(jp) ?? body.id;
     }
   }
+  for (const f of car.flexbodies) if (f.more && !inGear.has(f.part ?? '')) for (const k of keysByMesh.get(f.mesh) ?? []) if (d.assignments[k]) (d.meshOptions ??= {})[k] = f.more;
+  d.features.plates = platesOf(car, (f) => (inGear.has(f.part ?? '') ? null : (partFor.get(meshOwner(car, f)) ?? body.id)));
   const seen = new Set<string>();
-  const hips = car.nodes.filter((n) => n.pos && /^ocp[A-Z]+ref$/.test(n.id));
   d.nodes = nodes
     .filter((n) => n.pos && NODE_ID.test(n.id) && !seen.has(n.id) && seen.add(n.id))
     .map((n) => ({ id: n.id, partId: partFor.get(n.part ?? '') ?? body.id, pos: n.pos!, weight: finite(n.weight) && n.weight! > 0 ? n.weight! : 25, manual: true, asInGame: true, ...nodeOptions(n) }));
@@ -211,29 +278,51 @@ export function bringOver(d: Project, tax: Taxonomy, car: GameVehicle, inGear: R
       return { id1, id2, partId: partFor.get(part || '') ?? body.id, kind: 'edge' as const, ...(Object.keys(options).length ? { options } : {}) };
     });
   d.tris = car.tris.filter(([a, b, c, part]) => !inGear.has(part || '') && seen.has(a) && seen.has(b) && seen.has(c) && a !== b && b !== c && a !== c).map(([a, b, c, part, more]) => ({ ids: [a, b, c], partId: partFor.get(part || '') ?? body.id, ...(more ? { options: own(more) } : {}) }));
-  d.torsionbars = car.torsionbars.filter((t) => !inGear.has(t.part || '') && t.ids.every((id) => seen.has(id))).map((t) => {
-    const [deform, strength, angle] = [finite(t.deform), finite(t.strength), finite(t.angle)];
-    return { partId: partFor.get(t.part || '') ?? body.id, ids: t.ids as [string, string, string, string], spring: t.spring, damp: t.damp, ...(deform !== undefined ? { deform } : {}), ...(strength !== undefined ? { strength } : {}), ...(angle ? { precompressionAngle: angle } : {}) };
-  });
-  d.rails = car.rails
-    .filter((r) => NODE_ID.test(r.name) && !inGear.has(r.part || '') && r.links.length > 1 && r.links.every((id) => seen.has(id)))
-    .map((r) => ({
-      partId: partFor.get(r.part || '') ?? body.id, name: r.name, links: r.links, looped: r.looped, capped: r.capped,
-      // With no spring of its own the game takes the car's usual beam's.
-      slides: r.slides.filter((s) => seen.has(s.id)).map((s) => ({ id: s.id, spring: finite(s.spring) ?? 4_300_000, tolerance: s.tolerance, fixed: s.fixed, ...(finite(s.strength) !== undefined ? { strength: finite(s.strength)! } : {}) })),
-    }));
-  // Who sits where: each dummy on the seat whose nodes are nearest.
-  const onSeat = new Map<string, [number, number, number][]>();
-  for (const h of hips) {
-    const gap = (n: (typeof d.nodes)[number]) => Math.hypot(n.pos[0] - h.pos![0], n.pos[1] - h.pos![1], n.pos[2] - h.pos![2]);
-    const seats = new Set(d.parts.filter((p) => p.taxonomyId === 'seat' || p.taxonomyId === 'rear_seat').map((p) => p.id));
-    const near = d.nodes.filter((n) => seats.has(n.partId)).sort((a, b) => gap(a) - gap(b))[0];
-    if (near) onSeat.set(near.partId, [...(onSeat.get(near.partId) ?? []), h.pos!]);
+  const system = (partId: string, label: string, sections: System['sections']) => (d.systems ??= []).push({ id: `sys_${d.systems?.length ?? 0}_${partId}`, partId, label, sections });
+  const perPart = <T extends { part?: Maybe<string> }>(rows: readonly T[]) => {
+    const by = new Map<string, T[]>();
+    for (const r of rows) {
+      const id = partFor.get(r.part || '') ?? body.id;
+      by.set(id, [...(by.get(id) ?? []), r]);
+    }
+    return by;
+  };
+  for (const [partId, bars] of perPart(car.torsionbars.filter((t) => !inGear.has(t.part || '') && t.ids.every((id) => seen.has(id))))) {
+    system(partId, 'Torsion bars', { torsionbars: [['id1:', 'id2:', 'id3:', 'id4:'], ...bars.map((t) => [...t.ids, { spring: t.spring, damp: t.damp, deform: finite(t.deform) ?? 'FLT_MAX', strength: finite(t.strength) ?? 'FLT_MAX', ...(finite(t.angle) ? { precompressionAngle: finite(t.angle)! } : {}) }])] });
   }
-  for (const [id, refs] of onSeat) {
-    const seat = d.parts.find((p) => p.id === id);
-    const hip = hipOf(d.nodes.filter((n) => n.partId === id), refs);
-    if (seat && hip) seat.hip = hip;
+  for (const [partId, rails] of perPart(car.rails.filter((r) => NODE_ID.test(r.name) && !inGear.has(r.part || '') && r.links.length > 1 && r.links.every((id) => seen.has(id)) && r.slides.some((s) => seen.has(s.id))))) {
+    system(partId, 'Rails', {
+      rails: Object.fromEntries(rails.map((r) => [r.name, { 'links:': r.links, looped: r.looped, capped: r.capped }])),
+      slidenodes: [
+        ['id:', 'railName', 'attached', 'fixToRail', 'tolerance', 'spring', 'strength', 'capStrength'],
+        // With no spring of its own the game takes the car's usual beam's.
+        ...rails.flatMap((r) => r.slides.filter((s) => seen.has(s.id)).map((s) => [s.id, r.name, true, s.fixed, s.tolerance, finite(s.spring) ?? 4_300_000, finite(s.strength) ?? 'FLT_MAX', finite(s.strength) ?? 'FLT_MAX'])),
+      ],
+    });
+  }
+  // Everything else its parts say. A ram there is a ram here, not the plain beam the game made of it.
+  const ramBeams = new Set(car.beams.flatMap((b) => (b[7] === HYDRO ? [`${b[0]} ${b[1]}`] : [])));
+  const toOwn = new Map(asIs.nodes.map((n, i) => [n.id, car.nodes[i]!.id]));
+  for (const c of carried) {
+    const sections = renameInSections(c.sections, (id) => toOwn.get(id) ?? id);
+    const rams = new Set(rowsOf(sections.hydros).rows.map((r) => `${textOf(r.values['id1:'])} ${textOf(r.values['id2:'])}`));
+    if (rams.size) d.beams = d.beams.filter((b) => !rams.has(`${b.id1} ${b.id2}`) || !ramBeams.has(`${b.id1} ${b.id2}`));
+    system(partOf(c.part) ?? body.id, c.part.slice(0, 80), sections);
+  }
+  if (files.length) d.carFiles = files;
+  // Who sits where, on the seat the game has them on.
+  const places = new Set<string>();
+  for (const s of seats) {
+    // Some cars seat them from a part of its own with nothing in it (the Autobello's rear bench):
+    // then they're on the part whose nodes they hang from.
+    const hangs = Object.entries(s.vars).flatMap(([k, v]) => (ATTACH.test(k) && typeof v === 'string' ? [toOwn.get(v) ?? v] : []));
+    const under = d.nodes.find((n) => hangs.includes(n.id))?.partId;
+    const part = d.parts.find((p) => p.id === partFor.get(s.part)) ?? d.parts.find((p) => p.id === under);
+    if (!part || places.has(s.id)) continue;
+    places.add(s.id);
+    const corner = lowCorner(d.nodes.filter((n) => n.partId === part.id));
+    const vars = Object.fromEntries(Object.entries(s.vars).map(([k, v]) => [k, ATTACH.test(k) && typeof v === 'string' ? (toOwn.get(v) ?? v) : v]));
+    (part.occupants ??= []).push({ id: s.id, at: s.move.map((m, i) => m - corner[i]!) as [number, number, number], turn: s.turn, vars });
   }
   // What opens, as hinges again.
   // A hood has two: the lock its release lets go, and the catch that still holds it.
@@ -263,12 +352,12 @@ export function bringOver(d: Project, tax: Taxonomy, car: GameVehicle, inGear: R
   // What can be clicked: its handles, levers and switches. The export gives each seat its own.
   const clicks: Trigger[] = [];
   for (const t of car.triggers) {
-    const part = inGear.has(t.part || '') ? undefined : d.parts.find((p) => p.id === partFor.get(t.part || ''));
+    const part = inGear.has(t.part || '') ? undefined : d.parts.find((p) => p.id === partOf(t.part || null));
     if (!part || !ACTION.test(t.action) || !t.pos.every(Number.isFinite) || !t.size.every(Number.isFinite)) continue;
     const hinge = d.hinges.find((h) => h.partId === part.id);
     // A two-door's "door_L" is its front left here.
     const action = hinge && /^door_[LR]$/.test(t.action) ? hinge.action : t.action;
-    clicks.push({ id: uniqueTriggerId(clicks, t.name), partId: part.id, pos: t.pos, size: t.size.map((x) => Math.max(0.01, Math.abs(x))) as [number, number, number], rotation: [0, 0, 0], action });
+    clicks.push({ id: uniqueTriggerId(clicks, t.name), partId: part.id, pos: t.pos, size: t.size.map((x) => Math.max(0.01, Math.abs(x))) as [number, number, number], rotation: [0, 0, 0], action, ...(t.also && Object.entries(t.also).every(([k, v]) => /^action[1-9]$/.test(k) && ACTION.test(v)) ? { also: t.also } : {}) });
   }
   if (clicks.length) d.triggers = clicks;
   const r = car.refNodes;
@@ -276,11 +365,47 @@ export function bringOver(d: Project, tax: Taxonomy, car: GameVehicle, inGear: R
   return shut;
 }
 
+/** In the game: the configurations the game has of the car you're in (or of the one this project was made from). */
+export async function gameConfigs(): Promise<{ model: string; name: string; current: string | null; configs: { file: string; name: string }[] } | null> {
+  return (await game()?.configs?.().catch(() => null)) ?? null;
+}
+
+/** In the game: put a configuration of a car on the map, and open it. */
+export async function openGameConfigInGame(model: string, config: string): Promise<void> {
+  const g = game();
+  if (!g) return;
+  useUiStore.getState().pushStatus('Putting it on the map…', 'info', 8000);
+  try {
+    await g.spawn(model, config, true);
+    // It's there once the game says it's that car, and its parts have loaded.
+    for (let i = 0; i < 80; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      const now = await g.configs?.();
+      if (now && now.model === model && now.current === config && now.ready) break;
+    }
+    await openCurrentCar();
+  } catch (err) {
+    void useDialogStore.getState().showAlert('That configuration didn’t open', err instanceof Error ? err.message : String(err));
+  }
+}
+
 export async function openCurrentCar(): Promise<void> {
+  try {
+    await openDrivenCar();
+  } catch (err) {
+    // Said in full, and left on screen: what went wrong is what there is to go on.
+    console.error(`JBeam Forge: opening the car stopped after ${stepsSoFar()}`, err);
+    void useDialogStore.getState().showAlert('This car didn’t open all the way', `${err instanceof Error ? err.message : String(err)} What was read so far is still here.`);
+  }
+}
+
+async function openDrivenCar(): Promise<void> {
   const forge = window.forge as GameForge;
   const ui = useUiStore.getState();
   if (!forge.game) return;
+  startSteps();
   const car = await forge.game.vehicle();
+  step('asking the game');
   if (!car) {
     ui.pushStatus('Get in a car first: this opens the car you are driving.', 'warning', 7000);
     return;
@@ -297,19 +422,25 @@ export async function openCurrentCar(): Promise<void> {
   if (!yes) return;
   if (car.official !== false) projectStore.getState().execute({ label: 'Ported from BeamNG.drive', apply: (d) => void (d.meta.portedFrom = { game: 'BeamNG.drive', credit: 'BeamNG', owned: true, free: true }) });
 
+  step('questions');
   // ---- its suspensions, engine and gearbox, as complete sets: those drive, plain structure doesn't
   ui.pushStatus(`Reading ${car.model}'s suspension, engine and gearbox…`, 'info', 30000);
-  const { gear, model } = await forge.game.cutCar(car).catch((err: unknown): DrivenCar => {
+  const { gear, model, carried, seats, files } = await forge.game.cutCar(car).catch((err: unknown): DrivenCar => {
     console.warn('running gear:', err);
-    return { gear: null, model: null };
+    return { gear: null, model: null, carried: [] };
   });
+  step('cutting');
   // Parts whose own structure isn't copied: the running gear comes as sets, and the export seats the dummies.
   const inGear = new Set(gear?.parts ?? []);
   for (const [part, path] of Object.entries(car.paths)) if (isOccupant(path)) inGear.add(part);
 
   // ---- the car's models; what the configuration doesn't draw is set aside
   ui.pushStatus(`Bringing in ${car.model}'s models…`, 'info', 20000);
-  const drawn = new Map(car.flexbodies.filter((f) => !inGear.has(f.part ?? '')).map((f) => [f.mesh, meshOwner(car, f)]));
+  // The first plate at each end becomes one of ours; a third stays a mesh.
+  const ends = new Set<string>();
+  const asPlate = new Set(car.flexbodies.filter((f) => !inGear.has(f.part ?? '') && plateEnd(f) && !ends.has(plateEnd(f)!) && ends.add(plateEnd(f)!)));
+  const drawn = new Map(car.flexbodies.filter((f) => !inGear.has(f.part ?? '') && !asPlate.has(f)).map((f) => [f.mesh, meshOwner(car, f)]));
+  for (const c of carried) for (const mesh of movedMeshes(c.sections.props)) if (!drawn.has(mesh)) drawn.set(mesh, c.part);
   const keysByMesh = new Map<string, string[]>();
   for (const path of model ? [model] : car.models) {
     try {
@@ -325,23 +456,32 @@ export async function openCurrentCar(): Promise<void> {
     }
   }
 
+  step('models');
   let shut: string[] = [];
-  projectStore.getState().execute({ label: `Bring over ${car.model}`, apply: (d: Project) => void (shut = bringOver(d, currentTaxonomy(), car, inGear, drawn, keysByMesh)) });
+  projectStore.getState().execute({ label: `Bring over ${car.model}`, apply: (d: Project) => void (shut = bringOver(d, currentTaxonomy(), car, inGear, drawn, keysByMesh, carried, seats, files)) });
+  step('structure');
   const fitted = gear ? await fitDrivenGear(gear) : new Set<string>();
   const missing = (['suspension', 'engine', 'gearbox'] as const).filter((k) => !fitted.has(k));
   const doc = projectStore.getState().doc;
   ui.pushStatus(`${car.model}: ${doc?.parts.length ?? 0} parts, ${doc?.nodes.length ?? 0} nodes, ${doc?.beams.length ?? 0} beams, as the game has it.${shut.length ? ` ${shut.join(', ')} can’t open: add a hinge in Moving parts.` : ''} ${!missing.length ? 'Its own suspension, engine and gearbox are fitted: Drive it works as it is.' : `To drive it, fit ${missing.map((k) => (k === 'suspension' ? 'a suspension' : k === 'engine' ? 'an engine' : 'a gearbox')).join(' and ')} in ${missing.includes('suspension') ? 'Suspension' : 'Engine'}.`}`, shut.length || missing.length ? 'warning' : 'success', 12000);
+  carIsCurrent();
+  step('fitting');
+  console.info(`JBeam Forge: opened ${car.model} in ${stepsSoFar()}`);
 }
 
 type Game = {
+  /** The game's configurations of the car (`ready`: it's on the map, all of it). */
+  configs?: () => Promise<{ model: string; name: string; current: string | null; ready: boolean; configs: { file: string; name: string }[] } | null>;
+  look?: (look: WorldLook | null) => Promise<void>;
+  car?: () => Promise<{ id: number; model: string; config: string } | null>;
   telemetry?: () => Promise<unknown>;
   model?: () => Promise<string | null>;
   library?: (kind: ContentKind) => Promise<GameLibraryItem[]>;
   libraryRemove?: (kind: ContentKind, paths: string[]) => Promise<void>;
   checksStatus?: () => Promise<{ stage: string; checks: Record<string, CheckResult> } | null>;
-  spawn: (model: string, config?: string) => Promise<void>; measure: (model: string, config?: string) => Promise<unknown>; checks?: (wait?: number, only?: string[]) => Promise<unknown>; tune?: (set: Tune) => Promise<void>; tuned?: () => Promise<{ set: Tune; found?: TuneFound } | null>; close: () => Promise<void>; draw: (s: { nodes: [number, number, number][]; beams: [number, number][] } | null) => Promise<void> };
+  spawn: (model: string, config?: string, stay?: boolean) => Promise<void>; measure: (model: string, config?: string) => Promise<unknown>; checks?: (wait?: number, only?: string[]) => Promise<unknown>; tune?: (set: Tune) => Promise<void>; tuned?: () => Promise<{ set: Tune; found?: TuneFound } | null>; close: () => Promise<void>; draw: (s: { nodes: [number, number, number][]; beams: [number, number][] } | null) => Promise<void> };
 export const gameApi = () => game();
-const game = () => (window.forge as GameForge & { game?: Game }).game as Game | undefined;
+const game = (): Game | undefined => (window.forge as GameForge & { game?: Game }).game ?? (useLiveLink.getState().connected ? linkedGame : undefined);
 
 /**
  * In the game: install the mod as it is now and put it through the game's own performance tests
@@ -379,8 +519,18 @@ export async function checkInGame(): Promise<void> {
   ui.pushStatus('Checking doors, rams, a 1 m drop, the skidpad and a 50 km/h pole: the results show on screen in about a minute.', 'info', 9000);
 }
 
-/** In the game: install the mod as it is now and drive it, in the game's own physics. */
-export async function testInGame(opts: { spawn?: boolean } = {}): Promise<boolean> {
+/** In the game: install the mod as it is now and drive it, in the game's own physics. What goes wrong is said. */
+export async function testInGame(opts: { spawn?: boolean; stay?: boolean } = {}): Promise<boolean> {
+  try {
+    return await installAndDrive(opts);
+  } catch (err) {
+    console.error('JBeam Forge: putting the car on the map stopped', err);
+    void useDialogStore.getState().showAlert('This car didn’t make it onto the map', `${err instanceof Error ? err.message : String(err)} Your project is unchanged.`);
+    return false;
+  }
+}
+
+async function installAndDrive(opts: { spawn?: boolean; stay?: boolean }): Promise<boolean> {
   const ui = useUiStore.getState();
   const g = game();
   const doc = projectStore.getState().doc;
@@ -400,8 +550,8 @@ export async function testInGame(opts: { spawn?: boolean } = {}): Promise<boolea
     return true;
   }
   if (opts.spawn === false) return true;
-  await g.spawn(doc.meta.slug);
-  await g.close();
+  await g.spawn(doc.meta.slug, undefined, opts.stay);
+  if (!opts.stay) await g.close();
   return true;
 }
 

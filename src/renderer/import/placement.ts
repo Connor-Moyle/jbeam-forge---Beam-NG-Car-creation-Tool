@@ -1,6 +1,7 @@
 import { Matrix4, type BufferGeometry } from "three";
 import { placementMatrix, samePlacement } from "@shared/placement";
 import type { Placement } from "@shared/project/schema";
+import { moveGeometry } from "./frame";
 import type { ImportedMesh } from "./normalize";
 
 /**
@@ -22,7 +23,7 @@ export function applyPlacement(
     const g = mesh.geometry;
     if (seen.has(g)) continue;
     seen.add(g);
-    g.applyMatrix4(m);
+    moveGeometry(g, m);
     g.disposeBoundsTree?.(); // picking BVH rebuilds on demand
   }
 }

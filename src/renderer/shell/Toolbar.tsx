@@ -1,4 +1,4 @@
-import { Car, CircleHelp, CloudDownload, Gauge, LogOut, Download, FileCode, FileInput, FilePlus, FlaskConical, FolderOpen, LayoutGrid, ListTree, Play, Redo2, Save, Settings, ShieldCheck, Sparkles, Square, Undo2 } from 'lucide-react';
+import { Car, CarFront, Gamepad2, CircleHelp, CloudDownload, Gauge, LogOut, Download, FileCode, FileInput, FilePlus, FlaskConical, FolderOpen, LayoutGrid, ListTree, Play, Redo2, Save, Settings, ShieldCheck, Sparkles, Square, Undo2 } from 'lucide-react';
 import { useAiMode } from '@renderer/ai/AiModeDialog';
 import { keyFor } from '@renderer/app/keys';
 import { useSettingsStore } from '@renderer/app/stores/settings';
@@ -17,7 +17,9 @@ import type { ComponentProps } from 'react';
 import { useShell } from './ShellContext';
 import { PRESET_LABELS, workspacesFor } from './presets';
 import { featureHidden } from '@shared/appFeatures';
-import { backToDriving, checkInGame, isInGame, measureInGame, testInGame, toggleShowOnCar } from '@ingame/currentCar';
+import { useLiveLink } from '@ingame/liveLink';
+import { testLive } from '@renderer/panels/LiveGame';
+import { backToDriving, checkInGame, isInGame, measureInGame, openCurrentCar, testInGame, toggleShowOnCar } from '@ingame/currentCar';
 import { useState } from 'react';
 import styles from './Toolbar.module.css';
 
@@ -110,6 +112,26 @@ export function Toolbar() {
           {!featureHidden(hidden, 'configs') && (
             <Button icon={ListTree} title="Configurations manager: the versions of the car players pick from" onClick={() => useDialogStore.getState().setConfigsOpen(true)} disabled={!hasParts} data-testid="open-configs">
               Configurations
+            </Button>
+          )}
+          {!ingame && showTesting && (
+            <Button
+              icon={Gamepad2}
+              title="Start BeamNG.drive on a flat map with this car in it, and keep the two together while you work"
+              disabled={!hasStructure}
+              onClick={() => {
+                if (testing) stopTestMode();
+                showPanel('test-results');
+                if (!useLiveLink.getState().on) void testLive();
+              }}
+              data-testid="toolbar-live"
+            >
+              Live
+            </Button>
+          )}
+          {ingame && (
+            <Button icon={CarFront} title="Open the car you're in now, to change it" onClick={() => void openCurrentCar()} data-testid="toolbar-open-current">
+              Open this car
             </Button>
           )}
           {ingame && (

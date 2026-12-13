@@ -1,4 +1,5 @@
 import { NODE_ID, type Project, type StructNode } from '../project/schema';
+import { dropNodes, followNodes } from './references';
 
 /**
  * Hand-editing of generated structure (Phase 7): moving nodes with symmetry
@@ -7,7 +8,7 @@ import { NODE_ID, type Project, type StructNode } from '../project/schema';
  */
 
 type Vec3 = [number, number, number];
-type Doc = Pick<Project, 'nodes' | 'beams' | 'tris' | 'proxy'>;
+type Doc = Pick<Project, 'nodes' | 'beams' | 'tris' | 'proxy'> & Partial<Pick<Project, 'hydros' | 'hinges' | 'systems'>>;
 
 /** Two nodes closer than this count as the same point (mirror pairs, centre-line nodes). */
 const MIRROR_TOL = 0.002;
@@ -146,6 +147,7 @@ export function deleteNodes(doc: Doc, ids: readonly string[]): { nodes: number; 
   doc.nodes = doc.nodes.filter((n) => !gone.has(n.id));
   doc.beams = doc.beams.filter((b) => !gone.has(b.id1) && !gone.has(b.id2));
   doc.tris = doc.tris.filter((t) => !t.ids.some((id) => gone.has(id)));
+  if (gone.size) dropNodes(doc, gone);
   return { nodes: n0 - doc.nodes.length, beams: b0 - doc.beams.length, tris: t0 - doc.tris.length };
 }
 
@@ -177,6 +179,7 @@ export function renameNode(doc: Doc, oldId: string, newId: string): void {
   for (const t of doc.tris) t.ids = t.ids.map((id) => (id === oldId ? newId : id)) as typeof t.ids;
   const ref = doc.proxy.refNodes;
   if (ref) for (const k of Object.keys(ref) as (keyof typeof ref)[]) if (ref[k] === oldId) ref[k] = newId;
+  followNodes(doc, (id) => (id === oldId ? newId : id));
 }
 
 export function setNodeWeights(doc: Pick<Project, 'nodes'>, ids: readonly string[], weight: number): void {
@@ -295,6 +298,7 @@ export function mergeNodes(doc: Doc, ids: readonly string[]): string | null {
   doc.tris = doc.tris.map((t) => ({ ...t, ids: t.ids.map(to) as typeof t.ids })).filter((t) => new Set(t.ids).size === 3);
   const ref = doc.proxy.refNodes;
   if (ref) for (const k of Object.keys(ref) as (keyof typeof ref)[]) ref[k] = to(ref[k]);
+  followNodes(doc, to);
   return keep.id;
 }
 

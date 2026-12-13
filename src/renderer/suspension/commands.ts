@@ -130,10 +130,9 @@ export const useSetData = create<{ data: Record<string, SuspensionSetData>; /** 
 }));
 
 /** Load the jbeam of every suspension, engine and gearbox fitted in the project. */
-export async function loadFittedSets(): Promise<void> {
-  const doc = projectStore.getState().doc;
+export function fittedSetIds(doc: Project | null): string[] {
   const pt = doc?.powertrain;
-  const ids = [
+  return [
     ...(doc?.axles ?? []).flatMap((a) => [...(a.fitted ? [a.fitted.setId] : []), ...(a.alternates ?? []).map((s) => s.setId)]),
     ...(pt?.engine ? [pt.engine.setId] : []),
     ...(pt?.alternates ?? []).map((a) => a.setId),
@@ -141,6 +140,11 @@ export async function loadFittedSets(): Promise<void> {
     // A body panel mod's stock part.
     ...(doc?.panel ? [doc.panel.setId] : []),
   ];
+}
+
+export async function loadFittedSets(): Promise<void> {
+  const doc = projectStore.getState().doc;
+  const ids = fittedSetIds(doc);
   if (ids.length) await useSetData.getState().ensure(ids);
   // A project from before 0.21: its suspensions' widths were measured too narrow.
   const real = (id: string) => setTrack(useSetData.getState().data[id]?.parts ?? {});

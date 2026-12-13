@@ -126,6 +126,22 @@ export function TriggerPanel() {
           </Field>
         )}
 
+        <Field label="On a right click" hint="Something else it does: a sun visor’s folds it back. Leave it empty for nothing.">
+          <Input
+            key={`${t.id}:${t.also?.action2 ?? ''}`}
+            defaultValue={t.also?.action2 ?? ''}
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v === (t.also?.action2 ?? '') || (v && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(v))) return;
+              const { action2: _gone, ...rest } = t.also ?? {};
+              set({ also: v ? { ...rest, action2: v } : Object.keys(rest).length ? rest : undefined }, 'Change right click');
+            }}
+            mono
+            aria-label="On a right click"
+            data-testid="trigger-right"
+          />
+        </Field>
+
         <Field label="Name" hint={nameProblem ?? 'Its id in the jbeam.'}>
           <Input
             key={t.id}

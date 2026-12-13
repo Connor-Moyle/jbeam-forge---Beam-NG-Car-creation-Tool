@@ -1,6 +1,7 @@
 import { Box3, Matrix4, Mesh, type BufferAttribute, type BufferGeometry, type Material, type Object3D } from 'three';
 import { loaderToBeamngMatrix, type Box3Like } from '@shared/coords';
 import type { Axis } from '@shared/project/schema';
+import { moveGeometry, setFrame } from './frame';
 
 /**
  * Loader space → baked meshes → BeamNG space.
@@ -70,7 +71,7 @@ export function flipWinding(g: BufferGeometry): void {
 }
 
 function applyTransform(g: BufferGeometry, m: Matrix4): void {
-  g.applyMatrix4(m);
+  moveGeometry(g, m);
   if (m.determinant() < 0) flipWinding(g);
 }
 
@@ -88,6 +89,7 @@ export function bakeMeshes(root: Object3D): BakedMesh[] {
     if (!(obj instanceof Mesh)) return;
     const geometry = (obj.geometry as BufferGeometry).clone();
     if (!geometry.getAttribute('position') || triangleCount(geometry) === 0) return;
+    setFrame(geometry, new Matrix4());
     applyTransform(geometry, obj.matrixWorld);
     const base = nearestName(obj) || `mesh_${out.length + 1}`;
     const n = (used.get(base) ?? 0) + 1;

@@ -38,6 +38,8 @@ const matrixArg = process.argv.find((a) => a.startsWith('--matrix='))?.slice(9);
 const acCar = process.argv.find((a) => a.startsWith('--ac-car='))?.slice(9);
 // Optional real BeamNG install for the suspension-parts scenario, e.g. --beamng-install="I:/…/BeamNG.drive"
 const realInstall = process.argv.find((a) => a.startsWith('--beamng-install='))?.slice(17);
+// With --only=practice-real,live-real: a BeamNG user folder to play the result in (a separate one, its `current` folder). Starts the real game.
+const liveUser = process.argv.find((a) => a.startsWith('--beamng-user='))?.slice(14);
 /** --soak=<minutes>: leave the practice car open that long, moving the camera, and report how the app keeps up. */
 const soakMinutes = Number(process.argv.find((a) => a.startsWith('--soak='))?.slice(7) ?? 0);
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -2058,7 +2060,7 @@ const scenarios = [
         await page.waitForSelector('[data-view=editor][data-testid=app-ready]');
       }
       const narrow = [];
-      for (const preset of ['modelling', 'model', 'materials', 'jbeam', 'suspension', 'moving', 'triggers', 'scripts', 'testing', 'engine', 'sound', 'tyres', 'wheels', 'panel']) {
+      for (const preset of ['modelling', 'model', 'materials', 'jbeam', 'suspension', 'moving', 'systems', 'triggers', 'scripts', 'testing', 'engine', 'sound', 'tyres', 'wheels', 'panel']) {
         await hook(page, 'applyPreset', preset);
         await page.waitForTimeout(150);
         const groups = await page.evaluate(() => [...document.querySelectorAll('.dv-groupview')].map((g) => ({ w: Math.round(g.getBoundingClientRect().width), h: Math.round(g.getBoundingClientRect().height), tabs: [...g.querySelectorAll('.dv-tab')].map((x) => x.textContent.trim()).join('+') })));
@@ -2598,6 +2600,7 @@ const scenarios = [
         const zip = new yazl.ZipFile();
         zip.addBuffer(Buffer.from(JSON.stringify({ Name: 'Fake Car', Brand: 'Forge', Author: 'Tester', 'Body Style': 'Coupe', default_pc: 'default' })), 'vehicles/fakecar/info.json');
         zip.addBuffer(Buffer.from(JSON.stringify({ format: 2, model: 'fakecar', parts: { fakecar_hood: 'fakecar_hood' } })), 'vehicles/fakecar/default.pc');
+        zip.addBuffer(Buffer.from(JSON.stringify({ format: 2, model: 'fakecar', parts: { fakecar_hood: 'fakecar_hood_alt' } })), 'vehicles/fakecar/sport.pc');
         zip.addBuffer(Buffer.from(JSON.stringify(jbeam, null, 1)), 'vehicles/fakecar/fakecar.jbeam');
         zip.addBuffer(Buffer.from(dae), 'vehicles/fakecar/fakecar.dae');
         zip.addBuffer(Buffer.from('{}'), 'levels/not_a_car/info.json');
@@ -2608,6 +2611,11 @@ const scenarios = [
       await shot(page, 'home-cards');
       await hook(page, 'queueDialog', [zipPath]);
       await page.getByTestId('home-game-car').click();
+      // Two configurations: it asks which, the game's own default picked.
+      await page.getByTestId('pick-dialog').waitFor({ timeout: 30_000 });
+      assert((await page.locator('[data-pick=default]').getAttribute('aria-pressed')) === 'true', 'the default configuration is picked');
+      await shot(page, 'beamng-importer-config');
+      await page.getByTestId('pick-ok').click();
       // The porting declaration is the user's to make.
       await page.getByTestId('confirm-yes').waitFor({ timeout: 30_000 });
       await shot(page, 'beamng-importer-declaration');
@@ -2635,6 +2643,24 @@ const scenarios = [
       await page.getByTestId('reference-panel').getByText('From BeamNG.drive').waitFor();
       await shot(page, 'beamng-importer-reference');
       await page.getByTestId('toggle-reference').click();
+      // The car's own configurations: look at another (the rest hidden), then open it; what both have keeps its changes.
+      await hook(page, 'runCommand', 'workspace.parts').catch(() => undefined);
+      await page.getByTestId('toggle-configs').click();
+      await page.getByTestId('game-configs').waitFor();
+      const hidden = () => hook(page, 'hiddenMeshes');
+      const atFirst = await hidden();
+      assert(!atFirst.some((k) => /fakecar_hood$/.test(k)) && atFirst.length > 0, `the open configuration's hood shows, the rest doesn't (${atFirst})`);
+      await page.getByTestId('game-configs').getByLabel('The car’s own configuration').click();
+      await page.getByRole('option', { name: 'Sport' }).click();
+      assert((await hidden()).some((k) => /fakecar_hood$/.test(k)), 'the other configuration has no such hood');
+      await shot(page, 'game-config-look');
+      await page.getByTestId('game-config-open').click();
+      await page.getByTestId('confirm-yes').click();
+      await page.getByTestId('status-bar').getByText(/Now the sport configuration/).waitFor({ timeout: 30_000 });
+      const sport = await hook(page, 'projectDoc');
+      assert(sport.reference.config === 'sport' && sport.nodes.find((n) => n.id === 'h1')?.pos[0] === 5 && !sport.nodes.some((n) => n.id === 'h2'), 'the other hood’s structure came in');
+      assert(sport.nodes.find((n) => n.id === 'b4')?.weight === 5, 'the body is as it was');
+      await shot(page, 'game-config-open');
       rmSync(work, { recursive: true, force: true });
     },
   },
@@ -3416,6 +3442,98 @@ const scenarios = [
     },
   },
   {
+    id: 'live-real',
+    name: 'the practice car live in the real game: started from here on the flat map, changed here and applied there, by hand and by itself (after practice-real; --beamng-install --beamng-user)',
+    skip: () => !realInstall || !liveUser,
+    async run({ page }) {
+      const invoke = async (channel, req) => {
+        const r = await page.evaluate(([c, q]) => window.forge.invoke(c, q), [channel, req]);
+        if (!r.ok) throw new Error(`${channel}: ${r.error.message}`);
+        return r.value;
+      };
+      const live = (channel, req) => invoke('live:call', { channel, req });
+      await invoke('settings:update', { beamngInstallDir: realInstall, beamngUserDir: liveUser });
+      const slug = (await hook(page, 'projectDoc')).meta.slug;
+      const jbeams = () => {
+        const dir = join(liveUser, 'mods', 'unpacked', `jbeam_forge_${slug}`, 'vehicles', slug);
+        return existsSync(dir) ? Math.max(...readdirSync(dir).map((f) => statSync(join(dir, f)).mtimeMs)) : 0;
+      };
+      const upToDate = async (ms) => {
+        for (let i = 0; i < ms / 500; i++) {
+          if ((await page.getByTestId('live-apply').textContent().catch(() => '')) === 'Up to date') return;
+          await page.waitForTimeout(500);
+        }
+        await shot(page, 'live-real-stuck');
+        throw new Error(`never up to date: ${await page.getByTestId('live-status').textContent()}`);
+      };
+      const report = [];
+      const note = async (what) => {
+        const car = await live('world:car');
+        const t = await live('vehicle:telemetry');
+        report.push({ what, car, weight: t?.weight, nodes: t?.nodes, beams: t?.beams, rpm: t?.rpm });
+        writeFileSync(join(outDir, 'live-real.json'), JSON.stringify(report, null, 1));
+        return { car, t };
+      };
+      await page.getByTestId('toolbar-live').click();
+      await page.getByTestId('live-status').waitFor();
+      await shot(page, 'live-real-starting');
+      await upToDate(600_000);
+      await page.waitForTimeout(9000);
+      const first = await note('put there');
+      await shot(page, 'live-real-linked');
+      assert(first.car?.model === slug, `the project's car is in the game (${JSON.stringify(first.car)})`);
+      assert((await invoke('live:status')).level === 'smallgrid', 'on the flat map');
+      // Change it: a much heavier node, then Apply.
+      const heavier = async (kg) => {
+        const doc = await hook(page, 'projectDoc');
+        const some = doc.nodes.map((_, i) => i).slice(0, 40);
+        await hook(page, 'patchDoc', some.map((i) => ({ path: ['nodes', i, 'weight'], value: kg })));
+        return `${some.length} nodes of ${kg} kg`;
+      };
+      report.push({ changed: await heavier(8) });
+      await page.waitForTimeout(2500);
+      assert((await page.getByTestId('live-apply').textContent()) === 'Apply', 'a change offers Apply, and waits for it');
+      const before = jbeams();
+      await page.getByTestId('live-apply').click();
+      await page.waitForTimeout(1500);
+      await upToDate(120_000);
+      await page.waitForTimeout(9000);
+      const second = await note('after Apply');
+      assert(second.t.weight > first.t.weight + 100, `the game has the heavier car (${first.t.weight} → ${second.t.weight} kg)`);
+      assert(jbeams() > before, 'Apply wrote the new version');
+      // By itself.
+      await page.getByRole('switch', { name: 'Update as I change' }).click();
+      const was = jbeams();
+      await heavier(3);
+      await page.waitForTimeout(3000);
+      await upToDate(120_000);
+      await page.waitForTimeout(9000);
+      const third = await note('updated by itself');
+      assert(third.t.weight < second.t.weight - 100, `and then the lighter one (${second.t.weight} → ${third.t.weight} kg)`);
+      assert(jbeams() > was, 'the change went to the game by itself');
+      // Tuned and checked from here.
+      await live('vehicle:tune', { ...(await live('vehicle:tuned'))?.set, spring: 1.5 });
+      await page.waitForTimeout(1500);
+      report.push({ tuned: await live('vehicle:tuned') });
+      await page.getByTestId('game-check-drop').click();
+      for (let i = 0; i < 60; i++) {
+        await page.waitForTimeout(1000);
+        const s = await live('vehicle:checksStatus');
+        if (s?.stage === 'done') {
+          report.push({ checks: s.checks });
+          break;
+        }
+      }
+      await note('after the drop');
+      await page.waitForTimeout(1500);
+      await shot(page, 'live-real-done');
+      assert(report.some((r) => r.checks?.drop), `the drop check answered (${JSON.stringify(report.at(-2))})`);
+      await page.getByTestId('live-stop').click();
+      await page.waitForTimeout(1000);
+      assert(!existsSync(join(liveUser, 'settings', 'jbeamForge', 'live', 'ask.json')), 'unlinked: the game is asked nothing more');
+    },
+  },
+  {
     id: 'importer-real',
     name: "the BeamNG vehicle importer on a car from the install (the Pigeon): imported, exported, and read back the way the game does (--beamng-install)",
     skip: () => !realInstall || !existsSync(join(realInstall, 'content', 'vehicles', 'pigeon.zip')),
@@ -3465,6 +3583,47 @@ const scenarios = [
       for (let i = 0; i < 3 && (await page.locator('[role=dialog]').count()); i++) await page.keyboard.press('Escape');
       assert(lint.status === 0, `the imported Pigeon lints clean:\n${(lint.stdout + lint.stderr).split('\n').slice(0, 25).join('\n')}`);
       assert(/RUN: \d+ steps .* stable/.test(check.stdout), `holds together at 2000 Hz:\n${check.stdout.split('\n').filter((l) => /RUN|worst|nodes,/.test(l)).join('\n')}${check.stderr.slice(0, 400)}`);
+    },
+  },
+  {
+    id: 'game-car-real',
+    name: 'a real game car (the BX) opened by configuration, the rest hidden, and taken to another of its configurations (--beamng-install)',
+    skip: () => !realInstall,
+    async run({ page }) {
+      await page.waitForSelector('[data-testid=app-ready]');
+      if (await page.locator('[data-view=editor]').count()) {
+        await hook(page, 'runCommand', 'close');
+        if (await page.getByTestId('unsaved-discard').isVisible({ timeout: 1500 }).catch(() => false)) await page.getByTestId('unsaved-discard').click();
+      }
+      await page.waitForSelector('[data-view=home][data-testid=app-ready]');
+      await hook(page, 'queueDialog', [join(realInstall, 'content', 'vehicles', 'bx.zip')]);
+      await page.getByTestId('home-game-car').click();
+      await page.getByTestId('pick-dialog').waitFor({ timeout: 180_000 });
+      await page.locator('[data-pick="200bx_type_ls_M"]').click();
+      await shot(page, 'game-car-pick');
+      await page.getByTestId('pick-ok').click();
+      await page.getByTestId('confirm-yes').click({ timeout: 60_000 });
+      await page.waitForFunction(() => /\d+ meshes, \d+ nodes/.test(document.querySelector('[data-testid=status-bar]')?.textContent ?? ''), null, { timeout: 300_000 });
+      const first = await hook(page, 'projectDoc');
+      assert(first.reference.config === '200bx_type_ls_M' && first.nodes.length > 200, `the 200BX's structure (${first.nodes.length} nodes)`);
+      const hidden = await hook(page, 'hiddenMeshes');
+      const shown = Object.keys(first.assignments).filter((k) => !hidden.includes(k));
+      console.log(`      200BX Type-LS: ${shown.length} meshes shown, ${hidden.length} hidden, ${first.nodes.length} nodes, ${first.beams.length} beams`);
+      assert(hidden.length > 100 && shown.length > 30, 'only the configuration’s parts show');
+      await page.waitForTimeout(1500);
+      await shot(page, 'game-car-200bx');
+      if (!(await page.getByTestId('game-configs').isVisible())) await page.getByTestId('toggle-configs').click();
+      await page.getByTestId('game-configs').getByLabel('The car’s own configuration').click();
+      await page.getByRole('option', { name: /240BX Coupe LX M/i }).first().click();
+      await page.getByTestId('game-config-open').click();
+      await page.getByTestId('confirm-yes').click();
+      await page.getByTestId('status-bar').getByText(/Now the 240bx/i).waitFor({ timeout: 180_000 });
+      const second = await hook(page, 'projectDoc');
+      console.log(`      240BX Coupe: ${second.nodes.length} nodes, ${second.beams.length} beams, ${second.parts.length} parts`);
+      await page.waitForTimeout(1500);
+      await shot(page, 'game-car-240bx');
+      const jb = await hook(page, 'preparedJbeams');
+      assert(!jb.errors.length, `nothing to fix before export (${JSON.stringify(jb.errors.slice(0, 5))})`);
     },
   },
   {

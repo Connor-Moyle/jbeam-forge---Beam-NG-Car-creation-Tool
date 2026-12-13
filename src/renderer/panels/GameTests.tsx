@@ -3,6 +3,7 @@ import { Play, ShieldCheck } from 'lucide-react';
 import { useProjectStore } from '@renderer/app/stores/project';
 import { useUiStore } from '@renderer/app/stores/ui';
 import { gameApi, testInGame } from '@ingame/currentCar';
+import { useLiveCar } from '@ingame/liveCar';
 import { CHECKS, checkLines, type CheckId, type CheckResult } from '@shared/ingame/checks';
 import { Badge } from '@renderer/ui/components/Badge';
 import { Button } from '@renderer/ui/components/Button';
@@ -36,8 +37,42 @@ interface Telemetry {
 const POLL_MS = 1000;
 
 export function GameTests() {
+  return (
+    <ScrollArea className={styles.scroll}>
+      <div className={styles.panel} data-testid="game-tests">
+        <YourCar />
+        <GameTestGroups />
+      </div>
+    </ScrollArea>
+  );
+}
+
+function YourCar() {
   const slug = useProjectStore((s) => s.doc?.meta.slug);
   const hasStructure = useProjectStore((s) => (s.doc?.nodes.length ?? 0) > 0);
+  const mine = useLiveCar((s) => s.here) && !!slug;
+  return (
+    <FieldGroup title="Your car">
+      <p className={styles.hint}>
+        {!hasStructure
+          ? 'Press Generate in the toolbar to give it a structure, then drive it here.'
+          : mine
+            ? 'You’re in it. Drive it again after a change to put the new version on the map.'
+            : 'Install it as it is now and get in, in the game’s own physics.'}
+      </p>
+      {hasStructure && (
+        <div className={styles.buttons}>
+          <Button size="sm" variant="primary" icon={Play} onClick={() => void testInGame()} data-testid="game-tests-drive">
+            {mine ? 'Drive the new version' : 'Drive it'}
+          </Button>
+        </div>
+      )}
+    </FieldGroup>
+  );
+}
+
+/** The checks, the tuning and the figures of the car in the game: here in the game, and on the desktop when it's linked to one. */
+export function GameTestGroups() {
   const [car, setCar] = useState<Telemetry | null>(null);
   const [model, setModel] = useState<string | null>(null);
   const [status, setStatus] = useState<{ stage: string; checks: Record<string, CheckResult> } | null>(null);
@@ -66,7 +101,6 @@ export function GameTests() {
   }, []);
 
   const running = !!status && status.stage !== 'done';
-  const mine = !!slug && model === slug;
   const check = async (only: CheckId[]) => {
     const g = gameApi();
     if (!g?.checks) return;
@@ -80,24 +114,7 @@ export function GameTests() {
   const lines = checkLines(status?.checks ?? {});
 
   return (
-    <ScrollArea className={styles.scroll}>
-      <div className={styles.panel} data-testid="game-tests">
-        <FieldGroup title="Your car">
-          <p className={styles.hint}>
-            {!hasStructure
-              ? 'Press Generate in the toolbar to give it a structure, then drive it here.'
-              : mine
-                ? 'You’re in it. Drive it again after a change to put the new version on the map.'
-                : 'Install it as it is now and get in, in the game’s own physics.'}
-          </p>
-          {hasStructure && (
-            <div className={styles.buttons}>
-              <Button size="sm" variant="primary" icon={Play} onClick={() => void testInGame()} data-testid="game-tests-drive">
-                {mine ? 'Drive the new version' : 'Drive it'}
-              </Button>
-            </div>
-          )}
-        </FieldGroup>
+    <>
         <FieldGroup title="Check the car you’re in">
           <div className={styles.buttons}>
             <Button size="sm" icon={ShieldCheck} onClick={() => void check([])} disabled={running || !model} data-testid="game-check-all">
@@ -148,7 +165,6 @@ export function GameTests() {
             </>
           )}
         </FieldGroup>
-      </div>
-    </ScrollArea>
+    </>
   );
 }

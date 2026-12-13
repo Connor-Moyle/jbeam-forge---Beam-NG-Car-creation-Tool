@@ -2,6 +2,7 @@ import { useDialogStore } from '@renderer/app/stores/dialogs';
 import { Button } from '@renderer/ui/components/Button';
 import { Modal } from '@renderer/ui/components/Modal';
 import { NewModWizard } from '@renderer/home/NewModWizard';
+import { PickDialog } from './PickDialog';
 import { SettingsModal } from '@renderer/settings/SettingsModal';
 import { DownloadsWindow } from '@renderer/downloads/DownloadsWindow';
 import { ConfigsManager } from '@renderer/configs/ConfigsManager';
@@ -14,6 +15,7 @@ export function DialogHost() {
   const unsaved = useDialogStore((s) => s.unsaved);
   const alert = useDialogStore((s) => s.alert);
   const confirm = useDialogStore((s) => s.confirm);
+  const pick = useDialogStore((s) => s.pick);
   const folders = useDialogStore((s) => s.folders);
   const answerFolders = useDialogStore((s) => s.answerFolders);
   const newModOpen = useDialogStore((s) => s.newModOpen);
@@ -121,6 +123,7 @@ export function DialogHost() {
           <p className={styles.message}>{confirm.message}</p>
         </Modal>
       )}
+      {pick && <PickDialog key={pick.title} pick={pick} onAnswer={(v) => useDialogStore.getState().answerPick(v)} />}
       {newModOpen && <NewModWizard onClose={() => setNewModOpen(false)} />}
     </>
   );

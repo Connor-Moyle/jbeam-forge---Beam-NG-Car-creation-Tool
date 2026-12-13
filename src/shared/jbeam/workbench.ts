@@ -1,5 +1,6 @@
 import { NODE_ID, type Part, type Project, type RowOptions, type StructNode, type StructTri } from '../project/schema';
 import { beamKey, mirrorPartners } from '../structure/edit';
+import { followNodes } from '../structure/references';
 
 /**
  * The JBeam workspace's operations (fork): exact edits of nodes, beams and
@@ -8,7 +9,7 @@ import { beamKey, mirrorPartners } from '../structure/edit';
  */
 
 type Vec3 = [number, number, number];
-type Doc = Pick<Project, 'nodes' | 'beams' | 'tris' | 'proxy'>;
+type Doc = Pick<Project, 'nodes' | 'beams' | 'tris' | 'proxy'> & Partial<Pick<Project, 'hydros' | 'hinges' | 'systems'>>;
 
 const round = (v: number) => Math.round(v * 1e5) / 1e5;
 
@@ -47,6 +48,7 @@ export function renameNodes(doc: Doc, map: ReadonlyMap<string, string>): number 
   for (const t of doc.tris) t.ids = t.ids.map(to) as StructTri['ids'];
   const ref = doc.proxy.refNodes;
   if (ref) for (const k of Object.keys(ref) as (keyof typeof ref)[]) ref[k] = to(ref[k]);
+  followNodes(doc, to);
   return changed;
 }
 

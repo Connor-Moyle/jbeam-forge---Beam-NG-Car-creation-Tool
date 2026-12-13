@@ -128,6 +128,8 @@ for _, k in ipairs({'cid', 'id1', 'id2', 'id3', 'partName', 'partOrigin', 'partP
 
 -- And a node or a triangle: what touches what, how it burns and grips, and which triangles are only there for the air.
 local NODE_EXTRAS = {'frictionCoef', 'slidingFrictionCoef', 'nodeMaterial', 'staticCollision', 'dragCoef', 'chemEnergy', 'burnRate', 'flashPoint', 'smokePoint', 'specHeat', 'selfIgnitionCoef',
+  -- And what locks to what: a semi's tail lights hang on its frame by these alone, and fell off the copy without them.
+  'tag', 'couplerTag', 'couplerStrength', 'couplerRadius', 'couplerStartRadius', 'couplerLockRadius', 'couplerLatchSpeed', 'couplerLock', 'couplerWeld', 'couplerTargets', 'breakGroup',
   'vaporPoint', 'conductionRadius', 'baseTemp', 'containerBeam', 'isExhaust', 'surfaceCoef', 'noLoadCoef', 'fullLoadCoef', 'loadSensitivitySlope', 'softnessCoef', 'treadCoef'}
 local TRI_EXTRAS = {'triangleType', 'groundModel', 'dragCoef', 'liftCoef', 'skinDragCoef', 'stallAngle', 'externalCollisionBias', 'breakGroup'}
 
@@ -138,10 +140,24 @@ local function extrasOf(row, keys)
     if (type(x) == 'number' and x == x and x < 1e30 and x > -1e30) or type(x) == 'boolean' or (type(x) == 'string' and x ~= '' and #x <= 200) then
       out = out or {}
       out[k] = x
+    elseif k == 'couplerStrength' and type(x) == 'number' and x >= 1e30 then
+      out = out or {}
+      out[k] = 'FLT_MAX'
     end
   end
   return out or false
 end
+
+-- Where a mesh's row puts it. A mesh drawn twice has its own name each time ("hub", "hubD").
+local function xyzOf(t, none)
+  if type(t) ~= 'table' and type(t) ~= 'userdata' and type(t) ~= 'cdata' then return false end
+  local x, y, z = tonumber(t.x) or none, tonumber(t.y) or none, tonumber(t.z) or none
+  if x == none and y == none and z == none then return false end
+  return {x, y, z}
+end
+
+-- What a mesh does when what holds it bends or breaks: glass cracks, a lamp goes dark.
+local FLEX_EXTRAS = {'deformGroup', 'deformMaterialBase', 'deformMaterialDamaged', 'deformSound', 'deformVolume', 'breakGroup'}
 
 local function beamExtras(b)
   local out = nil
@@ -177,6 +193,7 @@ local function currentVehicle()
     id = veh:getID(),
     model = veh:getJBeamFilename(),
     dir = dir,
+    main = type(config.partsTree) == 'table' and config.partsTree.chosenPartName or config.mainPartName or '',
     -- One of the game's own cars, or a mod's (the player's own, or somebody else's).
     official = isOfficialContentVPath and isOfficialContentVPath(dir .. 'info.json') or false,
     config = {
@@ -270,9 +287,16 @@ local function currentVehicle()
       end
     end
     -- What can be clicked (handles, the hood's lever, switches): where each box is and what it runs.
-    local runs = {}
+    local runs, others = {}, {}
     for _, l in pairs(type(vdata.triggerEventLinks2) == 'table' and vdata.triggerEventLinks2 or {}) do
-      if type(l) == 'table' and l.triggerInput == 'action0' and type(l.inputAction) == 'string' then runs[l.triggerId] = l.inputAction end
+      if type(l) == 'table' and type(l.inputAction) == 'string' and l.triggerId then
+        if l.triggerInput == 'action0' then
+          runs[l.triggerId] = l.inputAction
+        elseif type(l.triggerInput) == 'string' and l.triggerInput:match('^action[1-9]$') then
+          others[l.triggerId] = others[l.triggerId] or {}
+          others[l.triggerId][l.triggerInput] = l.inputAction
+        end
+      end
     end
     for _, t in pairs(type(vdata.triggers) == 'table' and vdata.triggers or {}) do
       local ref, nx, ny = type(t) == 'table' and vdata.nodes[t.idRef], type(t) == 'table' and vdata.nodes[t.idX], type(t) == 'table' and vdata.nodes[t.idY]
@@ -287,7 +311,7 @@ local function currentVehicle()
         local b, s = t.baseTranslation, type(t.size) == 'number' and {x = t.size, y = t.size, z = t.size} or t.size
         local p = o + ex * (b.x or 0) + ey * (b.y or 0) + ez * (b.z or 0)
         local function across(k) return math.abs(ex[k] * (s.x or 0)) + math.abs(ey[k] * (s.y or 0)) + math.abs(ez[k] * (s.z or 0)) end
-        out.triggers[#out.triggers + 1] = {name = t.name or 'trigger', part = t.partOrigin or false, action = action, pos = {p.x, p.y, p.z}, size = {across('x'), across('y'), across('z')}}
+        out.triggers[#out.triggers + 1] = {name = t.name or 'trigger', part = t.partOrigin or false, action = action, also = others[t.cid] or false, pos = {p.x, p.y, p.z}, size = {across('x'), across('y'), across('z')}}
       end
     end
     -- What opens: each latch and the two nodes it holds together.
@@ -314,7 +338,7 @@ local function currentVehicle()
           for _, cid in ipairs(type(fb._group_nodes) == 'table' and fb._group_nodes or {}) do
             if names[cid] then bound[#bound + 1] = names[cid] end
           end
-          out.flexbodies[#out.flexbodies + 1] = {mesh = fb.originalMesh or fb.mesh, nodes = bound, part = fb.partOrigin}
+          out.flexbodies[#out.flexbodies + 1] = {mesh = fb.mesh, of = fb.originalMesh or false, pos = xyzOf(fb.pos, 0), rot = xyzOf(fb.rot, 0), scale = xyzOf(fb.scale, 1), nodes = bound, part = fb.partOrigin, more = extrasOf(fb, FLEX_EXTRAS)}
         end
       end
     end
@@ -504,12 +528,94 @@ channels['vehicle:model'] = function()
   return veh and veh:getJBeamFilename() or nil
 end
 
+-- The configurations the game has of the car being driven; of the car it was made from, for a copy
+-- JBeam Forge made.
+channels['vehicle:configs'] = function()
+  local veh = getPlayerVehicle(0)
+  local key = veh and veh:getJBeamFilename()
+  if not key then return nil end
+  local base = key:match('^(.*)_edit$')
+  local known = base and core_vehicles.getModelsData()[base] ~= nil
+  local model = core_vehicles.getModel(known and base or key)
+  if not model or not model.configs then return nil end
+  local configs = {}
+  for file, c in pairs(model.configs) do table.insert(configs, {file = file, name = c.Configuration or c.Name or file}) end
+  table.sort(configs, function(a, b) return tostring(a.name) < tostring(b.name) end)
+  local said = core_vehicle_manager.getPlayerVehicleData()
+  local pc = tostring(veh.partConfig or ''):match('([^/]+)%.pc$')
+  local m = model.model or {}
+  return {
+    model = known and base or key,
+    name = (m.Brand and (m.Brand .. ' ') or '') .. (m.Name or key),
+    current = not known and pc or false,
+    ready = said ~= nil and said.vdata ~= nil,
+    configs = configs,
+  }
+end
+
 channels['vehicle:current'] = function()
   return currentVehicle()
 end
 
+-- What the driven car's tuning variables and the formulas on them come to ("$fuel", "$=$a*2"), as the
+-- game works them out; false for one it has no value for. Each scope is a slot of the car: the values that
+-- slot gives its part ("$rotX" of one bulb), on top of those of the slot it sits in.
+channels['vehicle:values'] = function(req)
+  local bundle = core_vehicle_manager.getPlayerVehicleData()
+  local vars = {}
+  for k, v in pairs(bundle and bundle.vdata and type(bundle.vdata.variables) == 'table' and bundle.vdata.variables or {}) do
+    if type(v) == 'table' then vars[v.name or k] = v end
+  end
+  vars['$components'] = {val = bundle and bundle.vdata and bundle.vdata.components or {}}
+  local parser = require('jbeam/expressionParser')
+  local function valueOf(x, with)
+    local value = x
+    if type(x) == 'string' and x:sub(1, 2) == '$=' then
+      value = parser.parseSafe(x, with)
+    elseif type(x) == 'string' and x:sub(1, 1) == '$' then
+      local had = with[x]
+      value = type(had) == 'table' and had.val or had
+    end
+    return value
+  end
+  local scopes, out = {}, {}
+  for i, scope in ipairs(req.scopes or {}) do
+    local outer = scopes[scope.parent or 0] or vars
+    local mine = setmetatable({}, {__index = outer})
+    for name, x in pairs(type(scope.vars) == 'table' and scope.vars or {}) do mine[name] = {val = valueOf(x, outer)} end
+    scopes[i] = mine
+    out[i] = {}
+    for k, expr in ipairs(type(scope.exprs) == 'table' and scope.exprs or {}) do
+      local value = valueOf(expr, mine)
+      local t = type(value)
+      -- A place or a turn kept with the car's components: where the Burnside's rear seats are.
+      if t == 'table' and (type(value.x) == 'number' or type(value.y) == 'number' or type(value.z) == 'number') then
+        value, t = {x = tonumber(value.x) or 0, y = tonumber(value.y) or 0, z = tonumber(value.z) or 0}, 'boolean'
+      end
+      -- False stands for a value too: "none" is what there is no value for.
+      out[i][k] = (t == 'number' and value == value and math.abs(value) < 1e30 or t == 'string' or t == 'boolean') and {value} or {}
+    end
+  end
+  return out
+end
+
 -- A car to spawn once the game has it: a mod just written is mounted a moment later.
 local pendingSpawn = nil
+
+-- Swapping the car (or the game reading a new mod) takes our screen down. When the car was changed
+-- from the panel and the panel should stay, it comes back as soon as the game has let go of it.
+local comeBack = nil
+
+local function stayOpen(dt)
+  if not comeBack or pendingSpawn then return end
+  comeBack = comeBack - (dt or 0)
+  if comeBack <= 0 then comeBack = nil return end
+  if not M.isShowing() then
+    M.open()
+    -- Once more if that one is taken down too, then leave the player be.
+    comeBack = math.min(comeBack, 2.5)
+  end
+end
 
 local function modelAvailable(model)
   return core_vehicles.getModelsData()[model] ~= nil
@@ -532,6 +638,7 @@ channels['vehicle:spawn'] = function(req)
   local opt = {}
   if type(req.config) == 'string' then opt.config = req.config end
   pendingSpawn = {model = req.model, opt = opt, t = 0}
+  comeBack = req.stay and 6 or nil
   trySpawn(0)
   return nil
 end
@@ -891,6 +998,93 @@ channels['world:draw'] = function(req)
   return nil
 end
 
+-- The car as its files have it, put on the car as it stands: the same three nodes in both.
+-- Returns what turns a point and a direction of the files into the world's.
+local function carFrame(veh)
+  local data = core_vehicle_manager.getVehicleData(veh:getID())
+  local v = data and data.vdata
+  local r = v and v.refNodes and v.refNodes[0]
+  if not r or not v.nodes or not v.nodes[r.ref] or not v.nodes[r.back] or not v.nodes[r.left] then return nil end
+  local function axes(ref, back, left)
+    local x = (back - ref):normalized()
+    local z = x:cross(left - ref):normalized()
+    return x, z:cross(x), z
+  end
+  local function drawn(id) return vec3(v.nodes[id].pos) end
+  local function real(id) return vec3(veh:getNodeAbsPosition(id)) end
+  local at, to = drawn(r.ref), real(r.ref)
+  local ax, ay, az = axes(at, drawn(r.back), drawn(r.left))
+  local bx, by, bz = axes(to, real(r.back), real(r.left))
+  local function turn(p) return bx * p:dot(ax) + by * p:dot(ay) + bz * p:dot(az) end
+  return function(p) return to + turn(p - at) end, turn
+end
+
+-- The game's picture as JBeam Forge's 3D view: its camera goes where the viewport's would be.
+local look = nil
+local wasFree, wasFov = nil, nil
+
+local function meshAlpha(veh, want)
+  -- All of the car first, then the meshes that should look different.
+  veh:setMeshAlpha(want.alpha or 1, '', false)
+  for _, name in ipairs(want.hide or {}) do veh:setMeshAlpha(0, name, false) end
+  for _, name in ipairs(want.show or {}) do veh:setMeshAlpha(1, name, false) end
+end
+
+local shownOn = nil -- the car whose meshes were faded, and how
+
+local function lookOff()
+  if not look then return end
+  look = nil
+  pcall(function()
+    local veh = shownOn and getObjectByID(shownOn.car)
+    if veh then veh:setMeshAlpha(1, '', false) end
+  end)
+  shownOn = nil
+  pcall(function()
+    if wasFov then core_camera.setFOV(0, wasFov) end
+    if not wasFree and commands.isFreeCamera() then commands.setGameCamera() end
+  end)
+  wasFree, wasFov = nil, nil
+end
+
+local function lookNow()
+  local veh = look and getPlayerVehicle(0)
+  if not veh then return end
+  local place, turn = carFrame(veh)
+  if not place then return end
+  if wasFree == nil then
+    wasFree = commands.isFreeCamera() and true or false
+    wasFov = wasFree and core_camera.getFovDeg() or nil
+  end
+  if not commands.isFreeCamera() then commands.setFreeCamera() end
+  local pos = place(vec3(look.eye[1], look.eye[2], look.eye[3]))
+  local q = quatFromDir(turn(vec3(look.forward[1], look.forward[2], look.forward[3])):normalized(), turn(vec3(look.up[1], look.up[2], look.up[3])):normalized())
+  core_camera.setPosRot(0, pos.x, pos.y, pos.z, q.x, q.y, q.z, q.w)
+  core_camera.setFOV(0, look.fov)
+  local key = look.faded
+  if key and (not shownOn or shownOn.car ~= veh:getID() or shownOn.key ~= key) then
+    meshAlpha(veh, look)
+    shownOn = {car = veh:getID(), key = key}
+  end
+end
+
+channels['world:look'] = function(req)
+  if not req.eye then
+    lookOff()
+    return nil
+  end
+  look = req
+  lookNow()
+  return nil
+end
+
+-- What the player is in, without its structure: cheap enough to ask often.
+channels['world:car'] = function()
+  local veh = getPlayerVehicle(0)
+  if not veh then return nil end
+  return {id = veh:getID(), model = veh:getJBeamFilename(), config = tostring(veh.partConfig or '')}
+end
+
 channels['ui:close'] = function()
   M.close()
   return nil
@@ -925,6 +1119,8 @@ local function showing()
   return req.name == ROUTE or req.fullRoute == ROUTE or current.name == ROUTE
 end
 
+M.isShowing = showing
+
 local pendingCheck = nil -- seconds until we look whether the screen really opened
 local retried = false
 
@@ -951,6 +1147,7 @@ end
 function M.close()
   isOpen = false
   overlay = nil
+  lookOff()
   pendingCheck = nil
   if showing() then
     log('I', logTag, 'closing')
@@ -963,10 +1160,12 @@ end
 function M.screenGone()
   isOpen = false
   overlay = nil
+  lookOff()
   pendingCheck = nil
 end
 
 function M.toggle()
+  comeBack = nil
   if showing() then M.close() else M.open() end
 end
 
@@ -1040,14 +1239,15 @@ local nodeColor = ColorF(0.95, 0.75, 0.2, 1)
 local beamColor = ColorF(0.3, 0.6, 1, 0.8)
 
 function M.onPreRender()
+  if look then pcall(lookNow) end
   if not isOpen or not overlay or not overlay.nodes then return end
   local veh = getPlayerVehicle(0)
   if not veh then return end
-  local origin = veh:getPosition()
-  local rot = quat(veh:getRotation())
+  local place = carFrame(veh)
+  if not place then return end
   local world = {}
   for i, p in ipairs(overlay.nodes) do
-    world[i] = origin + rot * vec3(p[1], p[2], p[3])
+    world[i] = place(vec3(p[1], p[2], p[3]))
     debugDrawer:drawSphere(world[i], 0.02, nodeColor)
   end
   for _, b in ipairs(overlay.beams or {}) do
@@ -1099,8 +1299,58 @@ function M.onClientPostStartMission()
   end
 end
 
+-- ---------------------------------------------------------------- the desktop app, live
+--
+-- JBeam Forge on the desktop keeps live/ask.json fresh while it's working on a car with the game
+-- open; what it asks is answered in live/said.json. Only these, and only while the file is fresh.
+
+local LIVE = STORE .. 'live/'
+local LIVE_STALE = 15
+local liveMay = {}
+for _, name in ipairs({
+  'live:level', 'mods:refresh', 'vehicle:spawn', 'vehicle:model', 'vehicle:telemetry', 'vehicle:checks', 'vehicle:checksStatus',
+  'vehicle:tune', 'vehicle:tuned', 'vehicle:measure', 'vehicle:measureStatus', 'world:car',
+}) do liveMay[name] = true end
+
+local live = {t = 0, said = 0}
+
+local function levelName()
+  local file = getMissionFilename and getMissionFilename() or ''
+  return file ~= '' and (file:match('levels/([^/]+)') or file) or nil
+end
+
+channels['live:level'] = function(req)
+  local want = tostring(req.level or ''):match('^[%w_%-]+$')
+  if not want then error('No map to go to') end
+  if levelName() == want then return nil end
+  if not freeroam_freeroam.startFreeroamByName(want) then error('This game has no map called ' .. want) end
+  return nil
+end
+
+local function liveUpdate(dt)
+  live.t = live.t + (dt or 0)
+  if live.t < 0.1 then return end
+  live.said = live.said + live.t
+  live.t = 0
+  if not FS:fileExists(LIVE .. 'ask.json') then return end
+  local ask = jsonReadFile(LIVE .. 'ask.json')
+  if type(ask) ~= 'table' or not ask.alive or os.time() - ask.alive > LIVE_STALE then return end
+  -- A request from before this game started is answered too: the app is still waiting for it.
+  if ask.channel and ask.id ~= live.id then
+    live.id = ask.id
+    live.reply = liveMay[ask.channel] and M.call(ask.channel, ask.req) or fail('The desktop app may not ask for ' .. tostring(ask.channel))
+  elseif live.said < 1 then
+    return
+  end
+  live.said = 0
+  local veh = getPlayerVehicle(0)
+  jsonWriteFile(LIVE .. 'said.json', {at = os.time(), level = levelName(), model = veh and veh:getJBeamFilename() or nil, id = live.id, reply = live.reply}, false, nil, true)
+end
+
 function M.onUpdate(dtReal)
+  liveUpdate(dtReal)
   trySpawn(dtReal)
+  stayOpen(dtReal)
   measureUpdate(dtReal)
   checksUpdate(dtReal)
   checkBinding(dtReal)

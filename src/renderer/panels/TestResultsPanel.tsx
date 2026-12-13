@@ -22,6 +22,7 @@ import { useLiveView } from '@renderer/sim/liveMeshes';
 import type { AxleSpec, HingeSpec, ScenarioId } from '@shared/sim/scenarios';
 import { isInGame } from '@ingame/currentCar';
 import { GameTests } from './GameTests';
+import { LiveGame } from './LiveGame';
 import styles from './TestResultsPanel.module.css';
 
 const SPEEDS = [
@@ -45,6 +46,7 @@ export function TestResultsPanel() {
           ) : (
             <EmptyState icon={FlaskConical} message="Generate the structure first (Generate in the toolbar), then test it here." />
           )}
+          <LiveGame />
           <RideCheck />
           <Button size="sm" icon={ScrollText} onClick={() => void openGameLog()} data-testid="testing-game-log">
             What the game said (its log for this car)

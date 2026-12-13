@@ -293,6 +293,10 @@
       "beamPreset": "panel_metal",
       "openable": true,
       "nameHints": [
+        "engine door",
+        "enginedoor",
+        "engine lid",
+        "enginelid",
         "boot",
         "boot lid",
         "bootlid",

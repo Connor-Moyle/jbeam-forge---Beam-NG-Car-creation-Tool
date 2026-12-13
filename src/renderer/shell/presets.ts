@@ -19,6 +19,7 @@ export const PRESET_LABELS: Record<PresetId, string> = {
   engine: 'Engine',
   sound: 'Sound',
   moving: 'Moving parts',
+  systems: 'Systems',
   triggers: 'Triggers',
   scripts: 'Scripts',
   testing: 'Testing',
@@ -114,6 +115,12 @@ export const PRESETS: Record<PresetId, readonly PresetPlacement[]> = {
       width: 'size-side-panel-wide',
     },
   ],
+  // Couplers, powertrain devices, controllers, anything else of the game's: the list on the left, the picked one on the right.
+  systems: [
+    { id: 'viewport' },
+    { id: 'systems', relativeTo: 'viewport', direction: 'left', width: 'size-side-panel-wide' },
+    { id: 'system', relativeTo: 'viewport', direction: 'right', width: 'size-side-panel-wide' },
+  ],
   // Clickable spots: the list on the left, the picked one's place and action on the right.
   triggers: [
     { id: 'viewport' },
@@ -205,7 +212,7 @@ function allWorkspacesFor(kind: 'vehicle' | 'engine' | 'tyres' | 'wheels' | 'pan
     case 'panel':
       return ['panel', 'materials'];
     default:
-      return ['modelling', 'model', 'materials', 'jbeam', 'suspension', 'engine', 'sound', 'moving', 'triggers', 'scripts', 'testing'];
+      return ['modelling', 'model', 'materials', 'jbeam', 'suspension', 'engine', 'sound', 'moving', 'systems', 'triggers', 'scripts', 'testing'];
   }
 }
 

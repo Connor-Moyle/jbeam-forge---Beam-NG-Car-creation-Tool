@@ -150,13 +150,13 @@ async function answer(ext: RunningExtension, reqId: number, method: ExtensionMet
         break;
       }
       case 'project.setReference': {
-        const r = z.object({ game: z.string().min(1).max(120), carId: z.string().min(1).max(200), folder: z.string().max(4096).default(''), files: z.record(z.string().max(300), z.string().max(4 * 1024 * 1024)).default({}), specs: z.record(z.string().max(80), z.string().max(400)).default({}) }).parse(args[0]);
+        const r = z.object({ game: z.string().min(1).max(120), carId: z.string().min(1).max(200), folder: z.string().max(4096).default(''), files: z.record(z.string().max(300), z.string().max(4 * 1024 * 1024)).default({}), specs: z.record(z.string().max(80), z.string().max(400)).default({}), config: z.string().max(300).nullable().optional() }).parse(args[0]);
         const size = Object.values(r.files).reduce((n, t) => n + t.length, 0);
         if (size > 32 * 1024 * 1024) throw new Error('Too much text to keep with the project (32 MB at most).');
         if (!projectStore.getState().doc) throw new Error('Open or create a project first (forge.project.create).');
         projectStore.getState().execute({
           label: `Keep ${r.carId}'s data`,
-          apply: (d) => void (d.reference = { kind: 'game', game: r.game, carId: r.carId, folder: r.folder, skin: null, files: r.files, specs: r.specs, importedAt: new Date().toISOString() }),
+          apply: (d) => void (d.reference = { kind: 'game', game: r.game, carId: r.carId, folder: r.folder, skin: null, files: r.files, specs: r.specs, ...(r.config ? { config: r.config } : {}), importedAt: new Date().toISOString() }),
         });
         value = { files: Object.keys(r.files).length };
         break;
@@ -181,6 +181,11 @@ async function answer(ext: RunningExtension, reqId: number, method: ExtensionMet
           },
         });
         value = created;
+        break;
+      }
+      case 'ui.choose': {
+        const options = z.array(z.object({ value: z.string().max(300), label: z.string().max(300) })).min(1).max(2000).parse(args[1]);
+        value = await useDialogStore.getState().askPick({ title: String(args[0]).slice(0, 200), message: '', confirm: 'Choose', options, current: typeof args[2] === 'string' ? args[2] : null });
         break;
       }
       case 'jbeam.parse': {
@@ -220,7 +225,7 @@ async function answer(ext: RunningExtension, reqId: number, method: ExtensionMet
         value = await importModel(ext, ExtensionModelSchema.parse(args[0]));
         break;
       case 'import.file': {
-        const opts = z.object({ scale: z.number().positive().optional(), upAxis: AxisSchema.optional(), forwardAxis: AxisSchema.optional() }).parse(args[1] ?? {});
+        const opts = z.object({ scale: z.number().positive().optional(), upAxis: AxisSchema.optional(), forwardAxis: AxisSchema.optional(), gameMaterials: z.boolean().optional() }).parse(args[1] ?? {});
         const f = await call('extfs:importable', { id, path: String(args[0]) });
         value = await importPath(f.path, f.format, opts);
         break;
@@ -243,11 +248,12 @@ interface ImportResult {
 const AxisSchema = z.enum(['+x', '-x', '+y', '-y', '+z', '-z']);
 
 /** Import a model file into the open project; returns its source id and mesh names. */
-async function importPath(path: string, format: SourceFormat, opts: { scale?: number; upAxis?: z.infer<typeof AxisSchema>; forwardAxis?: z.infer<typeof AxisSchema> }): Promise<ImportResult> {
+async function importPath(path: string, format: SourceFormat, opts: { scale?: number; upAxis?: z.infer<typeof AxisSchema>; forwardAxis?: z.infer<typeof AxisSchema>; gameMaterials?: boolean | undefined }): Promise<ImportResult> {
   if (!projectStore.getState().doc) throw new Error('Open or create a project first (forge.project.create).');
   const staged = await stageImport(path, format);
-  const settings = { ...defaultSettings(format), ...opts };
-  const sourceId = await confirmImport(staged, settings, { classify: false });
+  const { gameMaterials, ...how } = opts;
+  const settings = { ...defaultSettings(format), ...how };
+  const sourceId = await confirmImport(staged, settings, { classify: false, ...(gameMaterials ? { gameMaterials } : {}) });
   if (!sourceId) throw new Error('The model could not be imported.');
   const loaded = useSceneStore.getState().sources[sourceId];
   // Bounds in BeamNG space (metres), so an importer can check the model's size and units.
@@ -341,8 +347,8 @@ export async function startExtensions(): Promise<void> {
   });
 }
 
-export function runExtensionCommand(extensionId: string, commandId: string): void {
-  send(extensionId, { type: 'run', id: commandId });
+export function runExtensionCommand(extensionId: string, commandId: string, arg?: string): void {
+  send(extensionId, { type: 'run', id: commandId, ...(arg === undefined ? {} : { arg }) });
 }
 
 /** The importer that brings a car from the game (or a mod zip) in with its jbeam: an example extension. */
@@ -352,14 +358,20 @@ const GAME_CAR_IMPORTER = { extension: 'beamng-importer', command: 'import-vehic
  * Start a mod from a car of the game: the BeamNG vehicle importer, set up the first time it's asked
  * for (it ships with the app as an example extension), then run.
  */
-export async function startFromGameCar(): Promise<boolean> {
-  const ready = () => useExtensions.getState().list.find((e) => e.id === GAME_CAR_IMPORTER.extension && e.running && e.commands.some((c) => c.id === GAME_CAR_IMPORTER.command));
+export const startFromGameCar = (): Promise<boolean> => runGameCarImporter(GAME_CAR_IMPORTER.command);
+
+/** Take the parts and structure of the open project to another of the car's own configurations. */
+export const openGameConfig = (file: string): Promise<boolean> => runGameCarImporter('open-configuration', file);
+
+async function runGameCarImporter(command: string, arg?: string): Promise<boolean> {
+  const ready = () => useExtensions.getState().list.find((e) => e.id === GAME_CAR_IMPORTER.extension && e.running && e.commands.some((c) => c.id === command));
   if (!ready()) {
-    if (!useExtensions.getState().list.some((e) => e.id === GAME_CAR_IMPORTER.extension)) await call('extensions:installExample', { id: GAME_CAR_IMPORTER.extension });
+    // Not there yet, or from before this version could do it.
+    if (!useExtensions.getState().list.some((e) => e.id === GAME_CAR_IMPORTER.extension && e.enabled === false)) await call('extensions:installExample', { id: GAME_CAR_IMPORTER.extension });
     await startExtensions();
     for (let i = 0; i < 50 && !ready(); i++) await new Promise((r) => setTimeout(r, 100));
   }
   if (!ready()) return false;
-  runExtensionCommand(GAME_CAR_IMPORTER.extension, GAME_CAR_IMPORTER.command);
+  runExtensionCommand(GAME_CAR_IMPORTER.extension, command, arg);
   return true;
 }

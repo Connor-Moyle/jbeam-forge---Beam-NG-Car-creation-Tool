@@ -19,6 +19,7 @@
     "test:watch": "vitest",
     "run-desktop": "electron-vite build && node scripts/run-desktop.mjs",
     "study-vehicle": "tsx --tsconfig tsconfig.node.json scripts/study-vehicle.ts",
+    "systems:build": "tsx --tsconfig tsconfig.node.json scripts/build-systems.ts",
     "jbeam:corpus": "tsx --tsconfig tsconfig.node.json scripts/jbeam-corpus.ts",
     "extract-reference": "tsx --tsconfig tsconfig.node.json scripts/extract-reference.ts",
     "build-taxonomy": "tsx --tsconfig tsconfig.node.json scripts/build-taxonomy.ts",

@@ -17,6 +17,7 @@ import { ScrollArea } from '@renderer/ui/components/ScrollArea';
 import { Select } from '@renderer/ui/components/Select';
 import { Slider } from '@renderer/ui/components/Slider';
 import { Textarea } from '@renderer/ui/components/Textarea';
+import { GameConfigs } from './GameConfigs';
 import { addConfig, applyConfigPreview, deleteConfig, setConfigPaint, setConfigPart, setConfigVar, updateConfig, useConfigUi } from './commands';
 import styles from './ConfigsPanel.module.css';
 
@@ -48,7 +49,13 @@ export function ConfigsPanel() {
   useEffect(() => () => applyConfigPreview(null), []);
 
   if (!doc || !pc) return null;
-  if (!slots.length) return <EmptyState icon={Plus} message="Assign meshes to parts first: configurations choose which part goes in each slot." />;
+  if (!slots.length)
+    return (
+      <div className={styles.panel} data-testid="configs-panel">
+        <GameConfigs />
+        <EmptyState icon={Plus} message="Assign meshes to parts first: configurations choose which part goes in each slot." />
+      </div>
+    );
   const parts = new Map(doc.parts.map((p) => [p.id, p]));
   return (
     <div className={styles.panel} data-testid="configs-panel">
@@ -73,6 +80,7 @@ export function ConfigsPanel() {
         </Button>
       </div>
       <ScrollArea className={styles.scroll}>
+        <GameConfigs />
         {config ? (
           <FieldGroup title="Configuration">
             <Field label="Name" hint={`Exported as ${configFileName(config)}.pc`}>

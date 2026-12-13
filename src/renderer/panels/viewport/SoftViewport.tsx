@@ -1,12 +1,15 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { FileInput } from 'lucide-react';
+import { FileInput, RefreshCw } from 'lucide-react';
 import { editKey } from './editKeys';
 import { registerViewport } from './registry';
+import { seeThrough } from './engineView';
 import { SoftView } from './softView';
 import { dragInView, MAX_PITCH, nudgeAxes, pickNode, project, type P3 } from './softScene';
+import { gameApi } from '@ingame/currentCar';
+import { applyToCar, fades, followProject, lookForCar, useLiveCar } from '@ingame/liveCar';
 import { ALL_CAPS } from '@renderer/import/textures';
 import { isKey } from '@renderer/app/keys';
-import { projectStore } from '@renderer/app/stores/project';
+import { projectStore, useProjectStore } from '@renderer/app/stores/project';
 import { allMeshes, useSceneStore } from '@renderer/app/stores/scene';
 import { useSettingsStore } from '@renderer/app/stores/settings';
 import { useUiStore } from '@renderer/app/stores/ui';
@@ -19,6 +22,7 @@ import { moveSelection, previewSelectionMove } from '@renderer/structure/editCom
 import { useEditStore } from '@renderer/structure/editStore';
 import { placeTrigger, useTriggerUi } from '@renderer/triggers/commands';
 import { Button } from '@renderer/ui/components/Button';
+import { Toggle } from '@renderer/ui/components/Toggle';
 import { iconSize } from '@renderer/ui/tokens';
 import styles from './ViewportPanel.module.css';
 
@@ -53,10 +57,17 @@ interface Drag {
 /** What a click or box does to the selection: on its own, with Shift, with Ctrl. */
 const opOf = (e: MouseEvent) => (e.ctrlKey || e.metaKey ? 'subtract' : e.shiftKey ? 'add' : 'replace');
 
+/** Where the view was when it came down (the game takes the panel down when the car is swapped), and for which project. */
+let left: { slug: string | undefined; camera: SoftView['camera'] } | null = null;
+
 export function SoftViewport({ children }: { children?: ReactNode }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef<SoftView | null>(null);
+  const live = useLiveCar();
+  const stale = useProjectStore((s) => !!s.doc && s.doc !== live.applied);
+  const hasNodes = useProjectStore((s) => !!s.doc?.nodes.length);
+  const inWorld = !!gameApi()?.look && live.real && live.here;
   const hasMeshes = useSceneStore((s) => Object.values(s.sources).some((src) => src.meshes.length > 0));
 
   useEffect(() => {
@@ -69,6 +80,7 @@ export function SoftViewport({ children }: { children?: ReactNode }) {
     startEngineOptionSync();
     view.resize();
     view.frame();
+    if (left && left.slug && left.slug === projectStore.getState().doc?.meta.slug) view.camera = left.camera;
     const sizes = new ResizeObserver(() => view.resize());
     sizes.observe(host);
     off.push(() => sizes.disconnect());
@@ -258,10 +270,60 @@ export function SoftViewport({ children }: { children?: ReactNode }) {
 
     return () => {
       for (const f of off) f();
+      left = { slug: projectStore.getState().doc?.meta.slug, camera: view.camera };
       view.dispose();
       viewRef.current = null;
     };
   }, []);
+
+  // In the game: is the project's car the one standing there? Asked now and then, as it changes outside our hands.
+  useEffect(() => {
+    if (!gameApi()?.car) return;
+    void lookForCar();
+    const asking = setInterval(() => void lookForCar(), 1500);
+    const off = followProject();
+    return () => {
+      clearInterval(asking);
+      off();
+    };
+  }, []);
+
+  // The game's own picture: the page goes see-through here and the game's camera follows this view.
+  useEffect(() => {
+    const view = viewRef.current;
+    const canvas = canvasRef.current;
+    const look = gameApi()?.look;
+    if (!inWorld || !view || !canvas || !look) return;
+    const restore = seeThrough(canvas);
+    let next: Parameters<typeof look>[0] = null;
+    let sending = false;
+    let last = '';
+    const send = async () => {
+      if (sending) return;
+      sending = true;
+      // One at a time, always the newest: the game answers slower than the pointer moves.
+      while (next) {
+        const now = next;
+        next = null;
+        await look(now).catch(() => undefined);
+      }
+      sending = false;
+    };
+    view.throughGame((l) => {
+      const want = { ...l, ...fades() };
+      const text = JSON.stringify(want);
+      if (text === last) return;
+      last = text;
+      next = want;
+      void send();
+    });
+    return () => {
+      restore();
+      view.throughGame(null);
+      next = null;
+      void look(null).catch(() => undefined);
+    };
+  }, [inWorld]);
 
   return (
     <div ref={hostRef} className={styles.host} data-testid="viewport" data-gl-state="software" tabIndex={0}>
@@ -274,6 +336,24 @@ export function SoftViewport({ children }: { children?: ReactNode }) {
           </Button>
         ))}
       </div>
+      {gameApi()?.look && (
+        <div className={styles.live} role="toolbar" aria-label="The car in the game">
+          <Button size="sm" variant={live.real ? 'primary' : 'ghost'} aria-pressed={live.real} title="The game’s own picture: your real car, with the structure on top" onClick={() => live.setReal(true)} data-testid="view-game">
+            Game
+          </Button>
+          <Button size="sm" variant={live.real ? 'ghost' : 'primary'} aria-pressed={!live.real} title="The model drawn here, without the game’s world" onClick={() => live.setReal(false)} data-testid="view-drawn">
+            Drawn
+          </Button>
+          {(hasMeshes || hasNodes) && (
+            <>
+              <Button size="sm" icon={RefreshCw} variant={stale || !live.here ? 'primary' : 'ghost'} disabled={live.busy || (live.here && !stale)} title="Put your changes on the car in the game" onClick={() => void applyToCar()} data-testid="live-apply">
+                {live.busy ? 'Updating…' : live.here ? (stale ? 'Apply' : 'Up to date') : 'Put it in the game'}
+              </Button>
+              <Toggle label="Update as I change" checked={live.auto} onChange={live.setAuto} />
+            </>
+          )}
+        </div>
+      )}
       {!hasMeshes && (
         <button type="button" className={styles.pill} onClick={() => void startImport()} data-testid="viewport-import">
           <FileInput size={iconSize('size-icon-sm')} aria-hidden />

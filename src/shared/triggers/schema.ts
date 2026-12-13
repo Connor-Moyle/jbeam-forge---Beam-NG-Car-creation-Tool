@@ -23,6 +23,8 @@ export const TriggerSchema = z.object({
   rotation: Vec3,
   /** The input action a click runs (door_FL, toggle_headlights, one of the car's scripts…). */
   action: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,79}$/),
+  /** What its other clicks run, by the game's name for them (action2: the right button; a visor's folds it back). */
+  also: z.record(z.string().regex(/^action[1-9]$/), z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,79}$/)).optional(),
 });
 
 export type Trigger = z.infer<typeof TriggerSchema>;

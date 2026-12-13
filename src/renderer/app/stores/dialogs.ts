@@ -29,6 +29,15 @@ interface PendingConfirm {
   resolve: (yes: boolean) => void;
 }
 
+export interface PendingPick {
+  title: string;
+  message: string;
+  confirm: string;
+  options: { value: string; label: string }[];
+  current: string | null;
+  resolve: (value: string | null) => void;
+}
+
 interface PendingFolders {
   folders: string[];
   resolve: (allow: boolean) => void;
@@ -44,6 +53,10 @@ interface DialogState {
   confirm: PendingConfirm | null;
   askConfirm: (title: string, message: string, confirm?: string, tone?: 'danger' | 'primary', cancel?: string) => Promise<boolean>;
   answerConfirm: (yes: boolean) => void;
+  /** One of a list: resolves null when cancelled. */
+  pick: PendingPick | null;
+  askPick: (ask: Omit<PendingPick, 'resolve'>) => Promise<string | null>;
+  answerPick: (value: string | null) => void;
   newModOpen: boolean;
   askUnsaved: (projectName: string) => Promise<UnsavedChoice>;
   answerUnsaved: (choice: UnsavedChoice) => void;
@@ -92,6 +105,17 @@ export const useDialogStore = create<DialogState>()((set, get) => ({
     const pending = get().confirm;
     set({ confirm: null });
     pending?.resolve(yes);
+  },
+  pick: null,
+  askPick: (ask) =>
+    new Promise<string | null>((resolve) => {
+      get().pick?.resolve(null);
+      set({ pick: { ...ask, resolve } });
+    }),
+  answerPick: (value) => {
+    const pending = get().pick;
+    set({ pick: null });
+    pending?.resolve(value);
   },
   askUnsaved: (projectName) =>
     new Promise<UnsavedChoice>((resolve) => {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { HydroSchema } from '../hydros/schema';
+import { SystemSchema } from '../systems/schema';
 import { VehicleScriptSchema } from '../lua/types';
 import { PropSchema } from '../props/props';
 import { CameraSchema } from '../cameras/cameras';
@@ -129,9 +130,22 @@ export const SplitSchema = z.object({
   triangleRuns: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])),
 });
 
+/**
+ * Someone's place on a seat, as the car's own jbeam has it: the game's `seat_occupant` slot. A bench has several.
+ */
+export const OccupantSchema = z.object({
+  /** FL, RR…: the game's name for the place, unique on the car. */
+  id: z.string().regex(/^[A-Z0-9][A-Za-z0-9]{0,5}$/),
+  /** Where, from the low corner of the part's own nodes, so it goes where the seat goes. */
+  at: z.tuple([z.number(), z.number(), z.number()]),
+  /** The slot's other settings (how far it leans back) and the variables it gives the dummy: what it's held by, whether it drives. */
+  turn: z.record(z.string(), z.record(z.string(), z.number())),
+  vars: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+});
+
 export const PartSchema = z.object({
-  /** A seat from the game: where its occupant's hip goes, from the low corner of the seat's own nodes (absent = worked out from its shape). */
-  hip: z.tuple([z.number(), z.number(), z.number()]).optional(),
+  /** A seat from the game: who sits in it (absent = one, worked out from its shape). */
+  occupants: z.array(OccupantSchema).optional(),
   id: z.string().min(1),
   /** Taxonomy entry this part instantiates (built-in, user or project custom). */
   taxonomyId: z.string().min(1),
@@ -197,29 +211,6 @@ export const StructTriSchema = z.object({
   options: RowOptionsSchema.optional(),
 });
 
-/** Holds the angle between two pairs of nodes (a hinge's points, a brace): brought over with a car from the game. */
-export const TorsionbarSchema = z.object({
-  partId: z.string().min(1),
-  ids: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1), z.string().min(1)]),
-  spring: z.number().nonnegative(),
-  damp: z.number().nonnegative(),
-  /** Absent = never bends, never breaks. */
-  deform: z.number().nonnegative().optional(),
-  strength: z.number().nonnegative().optional(),
-  precompressionAngle: z.number().optional(),
-});
-
-/** A line of nodes others slide along (a tailgate's hinge edge, a dashboard's mount): brought over with a car from the game. */
-export const RailSchema = z.object({
-  partId: z.string().min(1),
-  name: z.string().regex(NODE_ID),
-  links: z.array(z.string().min(1)).min(2),
-  looped: z.boolean(),
-  capped: z.boolean(),
-  /** What slides on it. Absent strength = never comes off. */
-  slides: z.array(z.object({ id: z.string().min(1), spring: z.number().nonnegative(), strength: z.number().nonnegative().optional(), tolerance: z.number().nonnegative(), fixed: z.boolean() })),
-});
-
 export const PartProxySchema = z.object({
   mode: z.enum(PROXY_MODE_VALUES),
   /** 0..1 within the kind's vertex budget. */
@@ -281,6 +272,8 @@ export const ReferenceCarSchema = z.object({
   skin: z.string().nullable(),
   /** Relative path ("data/car.ini", "ui/ui_car.json", "extension/ext_config.ini") → file text. */
   files: z.record(z.string(), z.string()),
+  /** BeamNG: the car's configuration the project's parts and structure are (its .pc's name). */
+  config: z.string().max(300).nullable().optional(),
   importedAt: z.iso.datetime(),
 });
 
@@ -663,11 +656,21 @@ export const SoundSchema = z.object({
 
 export const emptySound = (): z.infer<typeof SoundSchema> => ({ cabinFilterCoef: null, horn: null, latch: { door: null, hood: null, trunk: null }, blends: [] });
 
+/** mesh: one of the game's other plates (licenseplate-52-11: the long European one). */
+const Plate = Mount.extend({ tilt: z.number(), mesh: z.string().regex(/^licenseplate[\w-]*$/).optional() });
+
+export const CarFileSchema = z.object({
+  path: z.string().regex(/^(?!.*\.\.)(lua\/[\w./ -]+\.lua|input_actions[\w-]*\.json|inputmaps\/[\w./ -]+\.json)$/),
+  text: z.string(),
+});
+
+export type CarFile = z.infer<typeof CarFileSchema>;
+
 export const FeaturesSchema = z.object({
   plates: z.object({
     /** tilt: degrees about the car's left–right axis. */
-    front: Mount.extend({ tilt: z.number() }).nullable(),
-    rear: Mount.extend({ tilt: z.number() }).nullable(),
+    front: Plate.nullable(),
+    rear: Plate.nullable(),
   }),
   hitch: Mount.nullable(),
   nitrous: Mount.extend({ bottle: z.enum(['10lb', '20lb']), shotKw: z.number().positive() }).nullable(),
@@ -712,6 +715,8 @@ export const ProjectV18Schema = z.object({
   suspension: placeholderMap, // Phase 10
   /** Animated parts (fork): meshes the game turns or slides by an electrics value (steering wheel, needles, pedals). */
   props: z.array(PropSchema).optional(),
+  /** By mesh: what else its flexbody row says (the game's cracked glass, its break group). */
+  meshOptions: z.record(z.string(), z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]))).optional(),
   /** Interior cameras (fork): the driver's view and others, as camerasInternal. */
   cameras: z.array(CameraSchema).optional(),
   /** Vehicle scripts (fork): Lua controllers that ship with the car. */
@@ -796,10 +801,10 @@ export const ProjectV28Schema = ProjectV27Schema.extend({
 export const ProjectV29Schema = ProjectV28Schema.extend({
   formatVersion: z.literal(30),
   hydros: z.array(HydroSchema).optional(),
-  /** Torsion bars of a car brought over from the game (v30). */
-  torsionbars: z.array(TorsionbarSchema).optional(),
-  /** And its rails (v30). */
-  rails: z.array(RailSchema).optional(),
+  /** Anything else of the game's jbeam (v30): powertrain devices, controllers, rails, torsion bars, thrusters… */
+  systems: z.array(SystemSchema).optional(),
+  /** A car of the game's: its own Lua, input actions and key maps, by path in its folder. What its controllers and switches run. */
+  carFiles: z.array(CarFileSchema).optional(),
 });
 
 export const ProjectSchema = ProjectV29Schema;

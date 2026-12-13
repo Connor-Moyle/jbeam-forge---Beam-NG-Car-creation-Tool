@@ -46,9 +46,15 @@ export const NODE_PROPERTIES: readonly JbeamProperty[] = [
   { key: 'burnRate', label: 'Burn rate', type: 'number', min: 0, max: 10, step: 0.1, precision: 2, doc: 'How fast it burns.', advanced: true },
   { key: 'flashPoint', label: 'Flash point', type: 'number', unit: '°C', min: 0, max: 2000, step: 10, precision: 0, doc: 'Temperature it catches fire at.', advanced: true },
   { key: 'specHeat', label: 'Specific heat', type: 'number', min: 0, max: 10, step: 0.1, precision: 2, doc: 'How slowly it heats up.', advanced: true },
-  { key: 'couplerTag', label: 'Coupler tag', type: 'string', doc: 'Couples to nodes with the same tag (trailer hitches, tow bars).', advanced: true },
+  { key: 'tag', label: 'Tag', type: 'string', doc: 'What couplers look for: a node with this tag can be taken hold of (a hitch ball, a door’s striker).', advanced: true },
+  { key: 'couplerTag', label: 'Coupler tag', type: 'string', doc: 'Takes hold of nodes with this tag (trailer hitches, tow bars, latches).', advanced: true },
   { key: 'couplerStrength', label: 'Coupler strength', type: 'number', unit: 'N', min: 0, max: 1e8, step: 1000, precision: 0, doc: 'Force before the coupling lets go.', advanced: true },
   { key: 'couplerRadius', label: 'Coupler reach', type: 'number', unit: 'm', min: 0, max: 2, step: 0.01, precision: 2, doc: 'How close the other node must be to couple.', advanced: true },
+  { key: 'couplerStartRadius', label: 'Reach at spawn', type: 'number', unit: 'm', min: 0, max: 2, step: 0.01, precision: 2, doc: 'Couples by itself when the car appears, if the other node is this close.', advanced: true },
+  { key: 'couplerLockRadius', label: 'Locks within', type: 'number', unit: 'm', min: 0, max: 0.5, step: 0.005, precision: 3, doc: 'It pulls the other node in, and holds it once it’s this close.', advanced: true, fallback: 0.025 },
+  { key: 'couplerLatchSpeed', label: 'Latch speed', type: 'number', unit: 'm/s', min: 0, max: 10, step: 0.1, precision: 2, doc: 'How fast it pulls the other node in.', advanced: true, fallback: 0.3 },
+  { key: 'couplerLock', label: 'Only let go by hand', type: 'boolean', doc: 'The attach key leaves it alone: doors and lids, opened by their own latch.', advanced: true, fallback: false },
+  { key: 'couplerWeld', label: 'Welded', type: 'boolean', doc: 'Holds for good: never let go by a key.', advanced: true, fallback: false },
 ];
 
 export const BEAM_TYPES = [

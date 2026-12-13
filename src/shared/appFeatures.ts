@@ -4,7 +4,7 @@
  * Parts, the JBeam workspace, the Inspector, the 3D view and Export are always there.
  */
 
-export const FEATURE_IDS = ['modelling', 'materials', 'paints', 'suspension', 'powertrain', 'sound', 'moving', 'triggers', 'scripts', 'testing', 'configs', 'extras', 'objects', 'reference', 'ai'] as const;
+export const FEATURE_IDS = ['modelling', 'materials', 'paints', 'suspension', 'powertrain', 'sound', 'moving', 'systems', 'triggers', 'scripts', 'testing', 'configs', 'extras', 'objects', 'reference', 'ai'] as const;
 
 export type FeatureId = (typeof FEATURE_IDS)[number];
 
@@ -28,6 +28,7 @@ export const FEATURES: readonly Feature[] = [
   { id: 'powertrain', label: 'Engine and gearbox', hint: 'Engines, gearboxes, the engine designer and drivelines.', workspaces: ['engine'], tabs: ['powertrain'], panels: ['powertrain'] },
   { id: 'sound', label: 'Sound', hint: 'Engine voice, gear whine, horn and latch sounds.', workspaces: ['sound'], tabs: ['sound'], panels: ['sound'] },
   { id: 'moving', label: 'Moving parts', hint: 'Hinges, latches and animated parts (needles, wheels, wipers).', workspaces: ['moving'], tabs: [], panels: ['moving-parts', 'moving-part'] },
+  { id: 'systems', label: 'Systems', hint: 'Couplers, powertrain devices, controllers, tanks and every other section the game has.', workspaces: ['systems'], tabs: [], panels: ['systems', 'system'] },
   { id: 'triggers', label: 'Triggers', hint: 'Clickable spots in the game: door handles, switches.', workspaces: ['triggers'], tabs: [], panels: ['triggers', 'trigger'] },
   { id: 'scripts', label: 'Scripts', hint: 'Lua vehicle scripts from templates or your own code.', workspaces: ['scripts'], tabs: [], panels: ['scripts', 'script', 'script-test'] },
   { id: 'testing', label: 'Testing', hint: 'Test Mode: the physics sandbox, drop tests and crash tests.', workspaces: ['testing'], tabs: [], panels: ['test-results'] },

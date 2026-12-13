@@ -112,7 +112,7 @@ export function buildFeatureParts(features: Features, ctx: FeatureContext): Feat
     out.parts[name] = {
       information: info(label, 0),
       slotType: name,
-      flexbodies: [['mesh', '[group]:', 'nonFlexMaterials'], flexRow('licenseplate', group, plate.pos, [plate.tilt, 0, turn])],
+      flexbodies: [['mesh', '[group]:', 'nonFlexMaterials'], flexRow(plate.mesh ?? 'licenseplate', group, plate.pos, [plate.tilt, 0, turn])],
     };
     slotOn(mount, [name, [name], [], name, label]);
   }

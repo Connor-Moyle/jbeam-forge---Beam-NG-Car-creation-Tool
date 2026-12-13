@@ -1,4 +1,4 @@
-import type { BufferGeometry } from 'three';
+import { Matrix3, Matrix4, Vector3, type BufferGeometry } from 'three';
 import { rlog } from '@renderer/diagnostics/logger';
 
 const logger = rlog('export');
@@ -34,6 +34,8 @@ export interface DaeMesh {
    * the node moved there. Animated parts (props) turn about their origin.
    */
   origin?: readonly [number, number, number];
+  /** The node's whole transform instead (column by column), as the game's own model had it: its prop rows count on it. */
+  frame?: readonly number[];
 }
 
 export interface DaeMaterial {
@@ -51,6 +53,20 @@ const f = (n: number) => {
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+
+/** Baked vertices back into a node's own space. */
+function intoFrame(c: Compacted, frame: Matrix4): void {
+  const back = frame.clone().invert();
+  const turn = new Matrix3().getNormalMatrix(back);
+  const v = new Vector3();
+  for (let i = 0; i < c.positions.length; i += 3) v.fromArray(c.positions, i).applyMatrix4(back).toArray(c.positions, i);
+  for (let i = 0; i < c.normals.length; i += 3) v.fromArray(c.normals, i).applyMatrix3(turn).normalize().toArray(c.normals, i);
+  // A mirrored node turns its triangles inside out: written the other way round, it turns them back.
+  if (frame.determinant() < 0) for (const g of c.groups) for (let i = 0; i + 2 < g.indices.length; i += 3) [g.indices[i + 1], g.indices[i + 2]] = [g.indices[i + 2]!, g.indices[i + 1]!];
+}
+
+/** A matrix as COLLADA writes it: row by row. */
+const rowsOf = (m: Matrix4) => m.clone().transpose().elements.map(f).join(' ');
 
 interface Compacted {
   positions: number[];
@@ -159,7 +175,9 @@ export function writeDae(meshes: readonly DaeMesh[], given: readonly DaeMaterial
     const c = compactGeometry(m.geometry, m.flipV);
     if (c.skipped) logger.warn(`${m.name}: left out ${c.skipped} triangle(s) that point past its vertices (bad data in the source model)`);
     const o = m.origin && (m.origin[0] || m.origin[1] || m.origin[2]) ? m.origin : null;
-    if (o) for (let i = 0; i < c.positions.length; i += 3) for (let k = 0; k < 3; k++) c.positions[i + k]! -= o[k]!;
+    const frame = m.frame ? new Matrix4().fromArray(m.frame) : null;
+    if (frame && Math.abs(frame.determinant()) > 1e-12) intoFrame(c, frame);
+    else if (o) for (let i = 0; i < c.positions.length; i += 3) for (let k = 0; k < 3; k++) c.positions[i + k]! -= o[k]!;
     if (!c.groups.length) continue;
     // Back-face groups get negative material numbers: -1 is backNames[0], and so on.
     const backNames: string[] = [];
@@ -179,7 +197,7 @@ export function writeDae(meshes: readonly DaeMesh[], given: readonly DaeMaterial
     const used = [...new Set(c.groups.map((gr) => nameOf(gr.material)))].filter(Boolean);
     const bind = used.map((mat) => `<instance_material symbol="${esc(mat)}" target="#${esc(mat)}"><bind_vertex_input semantic="UVMap" input_semantic="TEXCOORD" input_set="0"/></instance_material>`).join('');
     nodes.push(
-      `<node id="${esc(m.name)}" name="${esc(m.name)}" type="NODE"><matrix sid="transform">${o ? `1 0 0 ${f(o[0])} 0 1 0 ${f(o[1])} 0 0 1 ${f(o[2])} 0 0 0 1` : '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1'}</matrix><instance_geometry url="#${id}" name="${esc(m.name)}"><bind_material><technique_common>${bind}</technique_common></bind_material></instance_geometry></node>`,
+      `<node id="${esc(m.name)}" name="${esc(m.name)}" type="NODE"><matrix sid="transform">${frame ? rowsOf(frame) : o ? `1 0 0 ${f(o[0])} 0 1 0 ${f(o[1])} 0 0 1 ${f(o[2])} 0 0 0 1` : '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1'}</matrix><instance_geometry url="#${id}" name="${esc(m.name)}"><bind_material><technique_common>${bind}</technique_common></bind_material></instance_geometry></node>`,
     );
   }
   return `<?xml version="1.0" encoding="utf-8"?>

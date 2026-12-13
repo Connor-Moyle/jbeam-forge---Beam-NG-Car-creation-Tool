@@ -101,6 +101,7 @@ export interface LibraryItem {
 }
 import type { StoredLayout } from './layout-schema';
 import type { BeamngDetection, IngameStatus, InstallValidation } from './beamng';
+import type { LiveChannel, LiveStatus } from './ingame/live';
 import type { SourceFormat } from './project/schema';
 import type { TaxonomyEntry } from './taxonomy/schema';
 import type { JbeamObject } from './jbeam/parse';
@@ -313,6 +314,12 @@ export interface InvokeContract {
   'ingame:status': { req: undefined; res: IngameStatus };
   /** Install or update it in the game's mods folder. */
   'ingame:install': { req: undefined; res: IngameStatus };
+  /** Link to the game and start it if it isn't running (JBeam Forge is put in it first). */
+  'live:start': { req: undefined; res: LiveStatus & { launched: boolean } };
+  'live:status': { req: undefined; res: LiveStatus };
+  /** Ask JBeam Forge inside the running game for something about the car. */
+  'live:call': { req: { channel: LiveChannel; req?: unknown }; res: unknown };
+  'live:stop': { req: undefined; res: undefined };
   'beamng:validate': { req: { dir: string }; res: InstallValidation };
   /** Engine sound blends in the install (fork): names an engine's soundConfig sampleName can take. */
   'beamng:engineSounds': { req: undefined; res: { name: string }[] };
@@ -433,6 +440,10 @@ export const INVOKE_CHANNELS = [
   'beamng:detect',
   'ingame:status',
   'ingame:install',
+  'live:start',
+  'live:status',
+  'live:call',
+  'live:stop',
   'beamng:validate',
   'beamng:gameMaterials',
   'beamng:gameMaterialDefs',

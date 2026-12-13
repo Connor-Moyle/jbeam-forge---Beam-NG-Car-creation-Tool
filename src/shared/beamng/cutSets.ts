@@ -2,10 +2,11 @@ import { gameText } from './gameText';
 import { isJbeamObject, type JbeamObject } from '../jbeam/parse';
 import { readTable } from '../jbeam/tables';
 import { definedNodes, externalNodeRefs, type V3 } from '../suspension/transplant';
+import { placingMatrix, type Placing } from '../jbeam/placing';
 import { firstSlotType, fittingDefaults, slotTypesOf } from '../jbeam/slots';
 import { tyreOf } from '../suspension/arch';
 import { jbeamMaterialRefs } from '../export/materialRefs';
-import { findOptions } from '../suspension/options';
+import { findOptions, isGameWheelPart, type SetOptions } from '../suspension/options';
 import { engineSpecs, gearboxSpecs, isEnginePart, isGearboxPart, partTitle } from '../powertrain/specs';
 
 /**
@@ -104,19 +105,37 @@ const between = (text: string, open: string, close: string): string | null => {
   return a < 0 || b < 0 ? null : text.slice(a, b + close.length);
 };
 
+/** A mesh under another name, where its flexbody row puts it. */
+export interface MeshCopy extends Placing {
+  of: string;
+}
+
+/** The node as a copy of its own: renamed, with its row's place before whatever places it already. */
+function placedNode(node: string, name: string, copy: MeshCopy): string {
+  const end = node.indexOf('>') + 1;
+  const tag = node.slice(0, end).replace(/\bname="[^"]*"/, () => `name="${name}"`);
+  const own = (s: string) => s.replace(/(<node\b[^>]*?)\bid="([^"]*)"/g, (_m, a: string, id: string) => `${a}id="${id}__${name}"`);
+  return own(`${tag}${copy.pos || copy.rot || copy.scale ? `<matrix sid="placed">${placingMatrix(copy).map((n) => Number(n.toFixed(9))).join(' ')}</matrix>` : ''}${node.slice(end)}`);
+}
+
 /** A DAE holding just these nodes (from one or more source DAEs), with plain materials that keep the game's names. */
-export function subsetDae(sources: { doc: DaeDoc; names: string[] }[], shade: string, texture: (material: string) => string | null = () => null): string | null {
+export function subsetDae(sources: { doc: DaeDoc; names: string[] }[], shade: string, texture: (material: string) => string | null = () => null, copies: ReadonlyMap<string, MeshCopy> = new Map()): string | null {
   const nodes: string[] = [];
   const geometries: string[] = [];
   const materials = new Set<string>();
+  const had = new Set<string>();
   sources.forEach(({ doc, names }, d) => {
     const prefix = sources.length > 1 ? `d${d}_` : '';
     for (const name of names) {
-      const range = doc.nodes.get(name);
+      const copy = copies.get(name);
+      const range = doc.nodes.get(copy?.of ?? name);
       if (!range) continue;
       let node = doc.text.slice(range[0], range[1]);
       for (const url of node.matchAll(/url="#([^"]+)"/g)) {
         const id = url[1]!;
+        // Drawn twice (a left hub and a right one), in the file once.
+        if (had.has(prefix + id)) continue;
+        had.add(prefix + id);
         const g = doc.text.indexOf(`<geometry id="${id}"`);
         const end = g < 0 ? -1 : doc.text.indexOf('</geometry>', g);
         if (end > 0) geometries.push(doc.text.slice(g, end + '</geometry>'.length).replace(`id="${id}"`, `id="${prefix}${id}"`));
@@ -128,6 +147,7 @@ export function subsetDae(sources: { doc: DaeDoc; names: string[] }[], shade: st
         materials.add(mat);
         return `target="#${mat}-m"`;
       });
+      if (copy) node = placedNode(node, name, copy);
       nodes.push(node);
     }
   });
@@ -210,7 +230,35 @@ export function slotDefaults(body: JbeamObject): string[] {
 
 const NOT_SUSPENSION = /^wheel|^tire|tyre|hubcap|cladding|mudflap|fender|trim|skin|paint|licenseplate/i;
 
-export const SET_CATEGORIES = new Set(['Front Suspension', 'Rear Suspension', 'Suspension']);
+const SET_CATEGORIES = new Set(['Front Suspension', 'Rear Suspension', 'Suspension']);
+
+/**
+ * Which parts are a whole suspension, told from their slots. Most cars call the slot a suspension;
+ * the American semi's front end is a "us_semi_axle_F", hung on the frame with its springs, shocks,
+ * steering and hubs in it. An axle counts when the hubs hang on it and it isn't itself a piece of
+ * a suspension (the tandem's axles sit in one).
+ */
+export function suspensionRoots(pool: Iterable<JbeamObject>, car?: Iterable<JbeamObject>): (body: JbeamObject) => boolean {
+  const all = [...pool];
+  const named = (slotType: string) => SET_CATEGORIES.has(categoryOf(slotType) ?? '') && /suspension|axle/i.test(slotType);
+  const inSuspensions = declaredSlotTypes(all.filter((b) => named(firstSlotType(b))));
+  const is = (body: JbeamObject) => {
+    const slotType = firstSlotType(body);
+    if (named(slotType)) return true;
+    return /axle/i.test(slotType) && categoryOf(slotType) === 'Axles & Differentials' && !/diff|shaft|transfer|hub/i.test(slotType) && !inSuspensions.has(slotType) && [...declaredSlotTypes([body])].some((t) => /hub/i.test(t));
+  };
+  if (!car) return is;
+  const own = [...car];
+  const slots = declaredSlotTypes(own);
+  if (own.some(is) || all.some((b) => slots.has(firstSlotType(b)) && is(b))) return is;
+  // The city bus: axles on airbags with the wheels straight on them, no hubs.
+  const wheelAxle = (body: JbeamObject) => {
+    const slotType = firstSlotType(body);
+    return slots.has(slotType) && /axle/i.test(slotType) && !/diff|shaft|transfer|hub/i.test(slotType) && Array.isArray(body.nodes) && [...declaredSlotTypes([body])].some((t) => /wheeldata|^wheel|_wheel/i.test(t));
+  };
+  if (own.some(wheelAxle)) return wheelAxle;
+  return (body) => is(body) || (slots.has(firstSlotType(body)) && /hub/i.test(firstSlotType(body)) && Array.isArray(body.pressureWheels) && Array.isArray(body.nodes));
+}
 
 const PANEL_KINDS: [RegExp, string][] = [
   [/hood|bonnet/i, 'Hoods'],
@@ -411,6 +459,28 @@ export interface SetPlan {
 }
 
 /**
+ * A plan with the car's own parts that sit in slots of the game's wheels (its hubcaps): a choice for
+ * that slot, with their models.
+ */
+export function withWheelExtras(plan: SetPlan, rows: readonly { slot: string; part: string }[], find: (name: string) => JbeamObject | undefined): SetPlan {
+  const options = plan.files['options.json'] ? (JSON.parse(plan.files['options.json']) as SetOptions) : { slots: [], parts: {}, anchors: {} };
+  const has = new Set(plan.set.parts as string[]);
+  const extra = rows.filter((r, i) => !has.has(r.part) && find(r.part) && rows.findIndex((x) => x.part === r.part) === i);
+  if (!extra.length) return plan;
+  for (const { slot, part } of extra) {
+    const body = find(part)!;
+    options.parts[part] = body;
+    const row = options.slots.find((s) => s.slotType === slot);
+    const alt = { part, title: partTitle(body, part) };
+    if (row) {
+      if (!row.alternatives.some((a) => a.part === part)) row.alternatives.push(alt);
+    }
+    else options.slots.push({ slotType: slot, title: /hubcap/i.test(slot) ? 'Hubcaps' : slot, default: '', alternatives: [alt] });
+  }
+  return { ...plan, meshes: [...new Set([...plan.meshes, ...extra.flatMap((r) => [...flexMeshes(find(r.part)!), ...propMeshes(find(r.part)!)])])], files: { ...plan.files, 'options.json': JSON.stringify(options) } };
+}
+
+/**
  * The complete suspensions, engines, gearboxes and panels of one car, as the game fits them (the
  * part and its slot defaults). `only` keeps it to these root parts.
  */
@@ -439,12 +509,12 @@ export function* planSets(vehicle: string, info: CarInfo, own: ReadonlyMap<strin
   const roots: { kind: 'suspension' | 'engine' | 'gearbox' | 'panel'; part: string; parts: string[] }[] = [];
   const sharedSlots = new Set([...commonParts.values()].flatMap((b) => slotTypesOf(b)));
   const carSlots = declaredSlotTypes(own.values());
+  const isSuspension = suspensionRoots([...commonParts.values(), ...own.values()], own.values());
   for (const [partName, body] of [...own, ...[...commonParts].filter(([n, b]) => !own.has(n) && carSlots.has(firstSlotType(b)))]) {
     const slotType = firstSlotType(body);
     const shared = !own.has(partName);
-    const category = categoryOf(slotType);
     // A set starts at the suspension itself (not a hub or subframe on its own).
-    if (category && SET_CATEGORIES.has(category) && /suspension|axle/i.test(slotType)) roots.push({ kind: 'suspension', part: partName, parts: suspensionClosure(partName, find, 120, sharedSlots) });
+    if (isSuspension(body)) roots.push({ kind: 'suspension', part: partName, parts: suspensionClosure(partName, find, 120, sharedSlots) });
     // Body panels (fork): the stock part alone; its own slots (glass, handles) stay the game's.
     else if (!shared && panelCategory(slotType) && flexMeshes(body).length) roots.push({ kind: 'panel', part: partName, parts: [partName] });
   }
@@ -500,6 +570,10 @@ export function* planSets(vehicle: string, info: CarInfo, own: ReadonlyMap<strin
     // The tyre the game fits to it: down its slots' defaults (wheel, then tyre), the first with a size.
     const tyre = kind === 'suspension' ? (partClosure(partName, find, () => false, 400).map((p) => tyreOf(find(p)!)).find((t) => t !== null) ?? null) : null;
     const options = findOptions(parts, find, pool);
+    // The models of those choices come too, or one that's fitted is in the car with nothing to see.
+    // Not wheels and tyres: the game's own fit every car.
+    const wheelSlot = /^(wheel|tire|hubcap|trimring|wheeldata)/i;
+    const optional = Object.values(options.parts).filter((b) => !isGameWheelPart(b) && !slotTypesOf(b).some((t) => wheelSlot.test(t))).flatMap((b) => [...flexMeshes(b), ...propMeshes(b)]);
     const set = {
       version: 1,
       kind,
@@ -522,7 +596,7 @@ export function* planSets(vehicle: string, info: CarInfo, own: ReadonlyMap<strin
     yield {
       kind,
       part: partName,
-      meshes,
+      meshes: [...new Set([...meshes, ...optional])],
       shade: kind === 'suspension' ? '0.5 0.5 0.52' : kind === 'panel' ? '0.62 0.63 0.66' : '0.32 0.33 0.35',
       meshFile,
       files: {

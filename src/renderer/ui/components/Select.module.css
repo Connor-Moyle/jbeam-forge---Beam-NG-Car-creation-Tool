@@ -16,6 +16,12 @@
   transition: border-color var(--dur-fast) var(--ease);
 }
 
+.trigger > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .trigger:hover:not(:disabled) {
   border-color: var(--border-2);
 }

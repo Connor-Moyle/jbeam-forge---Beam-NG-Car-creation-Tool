@@ -88,7 +88,7 @@
 
 .tuneRow {
   display: grid;
-  grid-template-columns: 7em 1fr 5em;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
   color: var(--text-1);

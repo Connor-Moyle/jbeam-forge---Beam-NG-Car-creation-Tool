@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { leftOff } from '@shared/gameCars/configs';
+import { referenceConfig } from '@shared/gameCars/reference';
 import type { Project, VehicleConfig } from '@shared/project/schema';
 import { configFileName, configFromPc, resolveConfig } from '@shared/export/configs';
 import { call } from '@renderer/diagnostics/ipc';
@@ -13,9 +15,11 @@ import { useSceneStore } from '@renderer/app/stores/scene';
  */
 
 /** The configuration the panel is on (null = the default) and whether the viewport previews it. */
-export const useConfigUi = create<{ selected: string | null; preview: boolean; select: (id: string | null) => void; setPreview: (on: boolean) => void }>()((set) => ({
+export const useConfigUi = create<{ selected: string | null; preview: boolean; /** Which of the stock car's configurations the 3D view shows (undefined: the one that's open; null: every part). */ shown: string | null | undefined; show: (file: string | null | undefined) => void; select: (id: string | null) => void; setPreview: (on: boolean) => void }>()((set) => ({
   selected: null,
   preview: false,
+  shown: undefined,
+  show: (shown) => set({ shown }),
   select: (selected) => set({ selected }),
   setPreview: (preview) => set({ preview }),
 }));
@@ -103,6 +107,55 @@ export function applyConfigPreview(included: ReadonlySet<string> | null): void {
   if (!included || !doc) return;
   previewHidden = Object.keys(doc.assignments).filter((k) => !included.has(doc.assignments[k]!) && !scene.hidden[k]);
   if (previewHidden.length) scene.setHidden(previewHidden, true);
+}
+
+/** Meshes hidden because the stock car's configuration on show hasn't got them. */
+let offConfig = new Set<string>();
+let offFor: string | null = null;
+
+/**
+ * A stock car's model has every part it can have, all in one place: the 3D view shows the
+ * configuration that's open (or the one picked to look at), and hides the rest.
+ */
+export function watchShownConfig(): () => void {
+  const sync = () => {
+    const doc = projectStore.getState().doc;
+    const { sources, setHidden } = useSceneStore.getState();
+    const meshes = Object.values(sources).flatMap((s) => s.meshes.map((m) => ({ key: m.key, name: m.name })));
+    if (doc && offFor !== doc.meta.createdAt) {
+      offFor = doc.meta.createdAt;
+      offConfig = new Set();
+      if (useConfigUi.getState().shown !== undefined) useConfigUi.setState({ shown: undefined });
+    }
+    const { shown } = useConfigUi.getState();
+    const config = doc ? referenceConfig(doc.reference, shown === undefined ? doc.reference?.config : shown) : null;
+    const now = new Set<string>();
+    if (doc && config) {
+      for (const k of leftOff(config, meshes)) now.add(k);
+      // Set aside when the car came in (far-away copies, parts of other configurations), and not on this one.
+      const on = new Set(config.parts.flatMap((p) => p.meshes.map((m) => m.toLowerCase())));
+      for (const m of meshes) if (doc.ignoredMeshes.includes(m.key) && !on.has(m.name.toLowerCase().replace(/\.\d{3}$/, ''))) now.add(m.key);
+    }
+    const here = new Set(meshes.map((m) => m.key));
+    const show = [...offConfig].filter((k) => !now.has(k) && here.has(k));
+    const hide = [...now].filter((k) => !offConfig.has(k));
+    offConfig = now;
+    if (show.length) setHidden(show, false);
+    if (hide.length) setHidden(hide, true);
+  };
+  sync();
+  const offs = [
+    projectStore.subscribe((s, p) => {
+      if (s.doc?.reference !== p.doc?.reference || s.doc?.ignoredMeshes !== p.doc?.ignoredMeshes || s.doc?.meta.createdAt !== p.doc?.meta.createdAt) sync();
+    }),
+    useSceneStore.subscribe((s, p) => {
+      if (s.sources !== p.sources) sync();
+    }),
+    useConfigUi.subscribe((s, p) => {
+      if (s.shown !== p.shown) sync();
+    }),
+  ];
+  return () => offs.forEach((off) => off());
 }
 
 /** Move a configuration up or down the list (the order the game lists them in is by name, but ours is the user's). */

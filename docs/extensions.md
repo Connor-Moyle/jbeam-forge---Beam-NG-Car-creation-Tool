@@ -46,6 +46,7 @@ Each extension runs in a worker of its own. It has no access to your files, the 
 | `await forge.settings.get()` | The app's settings (read only). |
 | `await forge.jbeam.parse(text)` | Reads jbeam text (comments, missing and trailing commas allowed) into plain objects. |
 | `forge.ui.notify(message, tone)` | A message in the status bar; `tone` is `info`, `success`, `warning` or `danger`. |
+| `await forge.ui.choose(title, [{ value, label }], current)` | Asks the user to pick one of a list; returns its `value`, or `null` when they cancel. |
 | `forge.on('projectChanged' \| 'projectOpened', fn)` | Called when the project changes (at most twice a second) or another opens. |
 | `forge.log(...)` | Writes to the app's log (Help → Open log folder). |
 
@@ -70,7 +71,7 @@ With `"import"`:
 | `await forge.project.create({ name, slug?, brand?, description? })` | Starts a new mod (asking to save the open one first). `true` when it was made. |
 | `await forge.project.declarePort({ game, credit? })` | For content from another game: asks **the user** to declare they own `game` and that the mod will be free, and records it (the mod's description and a `ported_from.txt` credit the game). Throws if they decline: stop there. |
 | `await forge.project.setReference({ game, carId, folder?, files, specs })` | Keeps the original's text files (`{ 'car.jbeam': text, … }`, 32 MB at most) and a spec sheet (`{ Weight: '1180 kg', … }`) with the project, shown in the Reference car panel. |
-| `await forge.import.file(path, { scale?, upAxis?, forwardAxis? })` | Imports a model file from its folders (DAE, FBX, OBJ, glTF, GLB, STL, KN5) into the open mod. Returns `{ sourceId, meshes: [{ key, name }], bounds: { min, max, size } }` (metres, BeamNG space: check the size to catch centimetre files). |
+| `await forge.import.file(path, { scale?, upAxis?, forwardAxis?, gameMaterials? })` | Imports a model file from its folders (DAE, FBX, OBJ, glTF, GLB, STL, KN5) into the open mod. Returns `{ sourceId, meshes: [{ key, name }], bounds: { min, max, size } }` (metres, BeamNG space: check the size to catch centimetre files). |
 | `await forge.import.model(model)` | Imports a model the extension built (from a game's own format, say). Returns the same as `import.file`. |
 | `await forge.parts.autoClassify()` | Sorts the meshes not in a part yet into parts by their names and places (as the app offers after an import), without asking. Returns `{ parts, assigned, unassigned }`. |
 | `await forge.parts.create(kind, meshKeys, position?)` | Adds a part of a kind (`'body'`, `'hood'`, `'door'`…, as in Parts → Add part) holding those meshes. Returns `{ id, name }`. |

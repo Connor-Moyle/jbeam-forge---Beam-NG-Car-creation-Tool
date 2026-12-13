@@ -1,5 +1,7 @@
 import { app, BrowserWindow, clipboard, shell } from 'electron';
-import { INGAME_ZIP, ingameStatus, installIngame } from '../beamng/ingame';
+import { INGAME_ZIP, ingameStatus, installIngame, sameZip } from '../beamng/ingame';
+import { LIVE_CHANNELS } from '@shared/ingame/live';
+import { gameRuns, launchArgs, launchGame, LiveLink } from '../beamng/live';
 import { sendEvent } from './register';
 import { z } from 'zod';
 import { demoCarObj } from '@shared/tutorial/demoCar';
@@ -275,6 +277,47 @@ export function registerIpcHandlers(services: HandlerServices): void {
   });
   registerInvoke('beamng:validate', ({ dir }) => beamng.validate(dir), z.object({ dir: z.string().min(1).max(1024) }));
   const installDir = () => settings.get().beamngInstallDir;
+
+  // ---------------------------------------------------------------- the running game, live
+  let link: LiveLink | null = null;
+  app.on('will-quit', () => void link?.stop());
+  registerInvoke('live:start', async () => {
+    const mods = await modsDir();
+    const userDir = dirname(mods);
+    const running = await gameRuns();
+    const now = await ingameStatus(ingameZip(), mods);
+    if (now.bundled && (!now.installed || now.updateAvailable || (!now.unpacked && !running && !(await sameZip(ingameZip(), join(mods, INGAME_ZIP)))))) {
+      if (running) throw new Error(`BeamNG.drive is running without this version of JBeam Forge in it. Close the game, then press the button again: it is put in and the game starts.`);
+      await mkdir(mods, { recursive: true });
+      await installIngame(ingameZip(), mods);
+    } else if (!now.installed) throw new Error('This copy of JBeam Forge doesn’t include the in-game version, which answers for the game.');
+    if (link?.userDir !== userDir) {
+      await link?.stop();
+      link = new LiveLink(userDir);
+    }
+    await link.start();
+    if (!running) {
+      const dir = installDir();
+      if (!dir) throw new Error('Set BeamNG’s folder in Settings → BeamNG first.');
+      const args = launchArgs(userDir, (await beamng.detect()).userDir);
+      logger.info(`starting the game: ${dir}${args.length ? ' with its own user folder' : ''}`);
+      await launchGame(dir, args);
+    }
+    return { ...(await link.status()), launched: !running };
+  });
+  registerInvoke('live:status', async () => link?.status() ?? { running: false, connected: false, level: null, model: null });
+  registerInvoke(
+    'live:call',
+    async ({ channel, req }) => {
+      if (!link) throw new Error('The game isn’t linked.');
+      return link.call(channel, req);
+    },
+    z.object({ channel: z.enum(LIVE_CHANNELS), req: z.unknown().optional() }),
+  );
+  registerInvoke('live:stop', async () => {
+    await link?.stop();
+    return undefined;
+  });
   registerInvoke('beamng:engineSounds', async () => {
     const dir = installDir();
     return dir ? (await scanEngineSounds(dir)).map((s) => ({ name: s.name })) : [];

@@ -25,7 +25,7 @@ import { exportableProps, propRow, PROPS_HEADER } from '../props/props';
 import type { PartScripts } from '../lua/export';
 import { applyAlternate, applyDrivetrainToAxle, applyDrivetrainToGearbox, DEFAULT_DRIVETRAIN, planAlternate, planDrivetrain, renameClashingNames } from '../powertrain/drivetrain';
 import { camerasInternalSection } from '../cameras/cameras';
-import { seatIds, seatOccupantSlot, type Hand } from './occupants';
+import { ownOccupantSlot, seatIds, seatOccupantSlot, type Hand } from './occupants';
 import { applyChoices, type SetChoices, type SetOptions } from '../suspension/options';
 import { latchEvents, latchKindOf, resolveBlendTexts } from '../sound/blend';
 import { buildFeatureParts } from './features';
@@ -36,6 +36,8 @@ import { engineRevRange, fitShiftingToEngine, type RevRange } from '../powertrai
 import { heaviestPerNode, PHYSICS_DT, softenedValue, stabilise, type StabiliseBeam } from '../proxy/stability';
 import { setWheels } from '../suspension/wheels';
 import { mainAdditions } from './drivable';
+import { movedMeshes, nameInModel, withExportedMeshes } from '../systems/meshes';
+import { mergeSection, overrideParts, OWN_EDITORS, presentSections, withoutUsed } from '../systems/sections';
 
 /**
  * Project → jbeam parts (SPEC §4.15), in the verified 0.39 format
@@ -49,7 +51,7 @@ import { mainAdditions } from './drivable';
  * Node groups are per *slot*, so parts riding on a slot keep working whichever variant is installed.
  */
 
-type Doc = Pick<Project, 'meta' | 'parts' | 'assignments' | 'ignoredMeshes' | 'nodes' | 'beams' | 'tris' | 'proxy' | 'hinges'> & Partial<Pick<Project, 'torsionbars' | 'rails' | 'axles' | 'sources' | 'powertrain' | 'variables' | 'features' | 'props' | 'cameras' | 'triggers' | 'hydros'>>;
+type Doc = Pick<Project, 'meta' | 'parts' | 'assignments' | 'ignoredMeshes' | 'nodes' | 'beams' | 'tris' | 'proxy' | 'hinges'> & Partial<Pick<Project, 'systems' | 'axles' | 'sources' | 'powertrain' | 'variables' | 'features' | 'props' | 'cameras' | 'triggers' | 'hydros' | 'meshOptions'>>;
 
 export interface TaxonomyLookup {
   entry(id: string): TaxonomyEntry | undefined;
@@ -62,6 +64,8 @@ export interface JbeamExportOptions {
   /** Exported mesh name → its materials (as exported), for glass that shatters. */
   meshMaterials?: ReadonlyMap<string, readonly string[]>;
   /** Lights: material → signal and on/off materials, on the main part. */
+  /** Glass materials with a cracked twin in the mod; without this, all of them. */
+  glassMaterials?: ReadonlySet<string>;
   glowMap?: Readonly<Record<string, { simpleFunction: JbeamValue; off: string; on: string }>>;
   /** Fitted suspensions' jbeam (by catalogue set id), brought over into the mod. */
   suspensions?: Readonly<Record<string, SuspensionSetData>>;
@@ -83,6 +87,10 @@ const SHELL_WEIGHT = 0.12;
 /** Round a fitted wheel's axle, the reach within which the car's own nodes don't collide with the car (m): out from the axle, and to each side. */
 const WHEEL_ZONE_RADIUS = 0.5;
 const WHEEL_ZONE_SIDE = 0.22;
+/** A fitted wheel's hub node, made by the game. */
+const WHEEL_NODE = /^[fr]w\d*(l|ll|r|rr)$/;
+/** Beams' spring (N/m, all together) below which a real car's node is no place to bolt anything to. */
+const MOUNT_HOLD = 10_000_000;
 
 /** How a beam's values were eased so the car holds together at 2000 Hz. */
 interface Softening {
@@ -546,7 +554,11 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const body = bodyPart(doc, tax);
     const structural = new Set(doc.parts.filter((p) => !p.variantOf && (p.id === body?.id || (SHELL_KINDS as readonly string[]).includes(p.taxonomyId))).map((p) => p.id));
     const nodes = bodyNodes.filter((n) => structural.has(n.partId));
-    return nodes.length ? nodes : bodyNodes;
+    // A point its own car holds with next to nothing (the Bolide's ref1r, there to steer by: 3 MN/m in all) can't
+    // carry a 6 MN/m bolt, let alone fifteen: it was flung off at spawn and took the fuel tanks with it.
+    const spring = new Map<string, number>();
+    for (const b of doc.beams) for (const id of [b.id1, b.id2]) spring.set(id, (spring.get(id) ?? 0) + (typeof b.options?.beamSpring === 'number' ? b.options.beamSpring : Infinity));
+    return (nodes.length ? nodes : bodyNodes).map((n) => (n.asInGame && (spring.get(n.id) ?? 0) < MOUNT_HOLD ? { ...n, loose: true } : n));
   })();
   const extraSlots: WritableValue[] = [];
   // Parts not built from our structure (the game's sets, plates, the hitch): their beams load our nodes.
@@ -561,7 +573,9 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   })();
   // Wheel and powertrain device names the axles before the one being brought already use (each is built once by the game).
   const usedNames = new Set<string>();
-  const bring = (setId: string, sourceId: string, tag: string, target: readonly { id: string; pos: [number, number, number] }[], tuning: Record<string, number>, slotRewrites?: Record<string, { slotType: string; part: string }>, edits?: PowertrainEdits, choices?: SetChoices, driveline?: PowertrainEdits, linkedNodes?: Record<string, string>, axle?: { steer?: number | undefined; used: ReadonlySet<string>; names: Set<string> }) => {
+  // What of the systems went into a fitted set's own parts: not written again on the car.
+  const usedBySets = new Set<string>();
+  const bring = (setId: string, sourceId: string, tag: string, target: readonly { id: string; pos: [number, number, number]; loose?: boolean }[], tuning: Record<string, number>, slotRewrites?: Record<string, { slotType: string; part: string }>, edits?: PowertrainEdits, choices?: SetChoices, driveline?: PowertrainEdits, linkedNodes?: Record<string, string>, axle?: { steer?: number | undefined; used: ReadonlySet<string>; names: Set<string> }) => {
     const got = opts.suspensions?.[setId];
     if (!got) return null;
     // An axle beyond the first of its end carries its own copies of its wheels and tyres.
@@ -586,7 +600,8 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const meshTransforms: Record<string, M> = {};
     for (const [key, m] of opts.meshTransforms ?? []) if (key.startsWith(`${sourceId}:`) && !key.includes('/')) meshTransforms[key.slice(sourceId.length + 1)] = m;
     // Every engine shares the e_ node names (only one is fitted at a time), so the gearbox fits whichever is chosen.
-    const t = transplantSuspension({ parts: data.parts, root: data.root, anchors: data.anchors, offset, partPrefix: `${slug}_${tag}_`, nodePrefix: `${tag.startsWith('E') ? 'e' : tag.toLowerCase()}_`, target, meshNames, tuning, slotRewrites, linkedNodes, fallbackGroup: bodyGroup, held: found.held, track: trackChange(fullDoc, sourceId) ?? undefined, meshTransforms, ownWheels: !!ownWheels });
+    const moved = transplantSuspension({ parts: data.parts, root: data.root, anchors: data.anchors, offset, allNodes: bodyNodes, partPrefix: `${slug}_${tag}_`, nodePrefix: `${tag.startsWith('E') ? 'e' : tag.toLowerCase()}_`, target, meshNames, tuning, slotRewrites, linkedNodes, fallbackGroup: bodyGroup, held: found.held, track: trackChange(fullDoc, sourceId) ?? undefined, meshTransforms, ownWheels: !!ownWheels });
+    const t = { ...moved, parts: overrideParts(moved.parts, fullDoc.systems ?? [], usedBySets) };
     for (const [name, content] of Object.entries(t.parts)) files.push({ file: `${name}.jbeam`, part: name, text: serializeJbeam({ [name]: content }), source: { id: sourceId, root: name === t.rootPart } });
     foreign.push({ slot: foreignSlot, parts: Object.values(t.parts) });
     return t;
@@ -604,13 +619,35 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const others = (pt?.alternates ?? []).map((a) => opts.suspensions?.[a.setId]).map((s) => (s ? blockNodes(s.parts) : new Map<string, unknown>()));
     for (const id of blockNodes(fittedEngine.parts).keys()) if (others.every((o) => o.has(id))) blockOfEngine[id] = `e_${id}`;
   }
+  // Sets of one car know each other's nodes by name, and are joined where that car joins them (its
+  // driveshaft runs from the gearbox to the rear differential, its engine sits on the front
+  // subframe), not through stand-ins bolted to the body.
+  const carOf = (setId: string) => setId.split('/')[0];
+  const boxSet = pt?.gearbox ? opts.suspensions?.[pt.gearbox.setId] : undefined;
+  const boxNodeNames: Record<string, string> = boxSet ? Object.fromEntries(Object.values(boxSet.parts).flatMap((p) => [...definedNodes(p).keys()].map((id) => [id, `g_${id}`]))) : {};
+  const ofBox = (setId: string) => (pt?.gearbox && carOf(pt.gearbox.setId) === carOf(setId) ? boxNodeNames : {});
+  // Its engine's, too, whatever they're called (the bus's en1r), when it's the only engine to choose.
+  const engineNodeNames: Record<string, string> = fittedEngine && !pt?.alternates?.length ? Object.fromEntries(Object.values(fittedEngine.parts).flatMap((p) => [...definedNodes(p).keys()].map((id) => [id, `e_${id}`]))) : {};
+  const ofEngine = (setId: string) => (pt?.engine && carOf(pt.engine.setId) === carOf(setId) ? engineNodeNames : {});
+  const ofAxles = (setId: string) => {
+    const out: Record<string, string> = {};
+    for (const { index, t } of axleSets) {
+      const axle = fullDoc.axles![index]!;
+      // With another suspension to choose for it, those nodes aren't always there.
+      if (!axle.fitted || axle.alternates?.length || carOf(axle.fitted.setId) !== carOf(setId)) continue;
+      const made = new Set(Object.values(t.parts).flatMap((p) => [...definedNodes(p).keys()]));
+      const prefix = `${axleTag(index).toLowerCase()}_`;
+      for (const p of Object.values(opts.suspensions?.[axle.fitted.setId]?.parts ?? {})) for (const id of definedNodes(p).keys()) if (made.has(`${prefix}${id}`)) out[id] ??= `${prefix}${id}`;
+    }
+    return out;
+  };
   (fullDoc.axles ?? []).forEach((axle, i) => {
     if (!axle.fitted) return;
     foreignSlot = `axle:${i}`;
     // This axle's suspensions (one is installed at a time) share names freely; they avoid the earlier axles'.
     const names = new Set<string>();
     const unique = { steer: axle.steer, used: new Set(usedNames), names };
-    const t = bring(axle.fitted.setId, axle.fitted.sourceId, axleTag(i), mountNodes, axle.tuning, undefined, undefined, axle.fitted.choices, axle.edits, blockOfEngine, unique);
+    const t = bring(axle.fitted.setId, axle.fitted.sourceId, axleTag(i), mountNodes, axle.tuning, undefined, undefined, axle.fitted.choices, axle.edits, { ...ofBox(axle.fitted.setId), ...ofEngine(axle.fitted.setId), ...blockOfEngine }, unique);
     if (!t) return;
     axleSets.push({ index: i, t });
     // The other suspensions for this axle fill the same slot: the player (or a configuration) picks one.
@@ -661,7 +698,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   if (pt?.engine) {
     const tags = engineTags(pt);
     foreignSlot = 'engine';
-    const t = bring(pt.engine.setId, pt.engine.sourceId, tags.get(pt.engine.sourceId) ?? 'E', mountNodes, pt.engine.tuning, rewritesFor(pt.engine.setId).rewrites, withBlends(pt.engine.edits), pt.engine.choices, undefined, gearboxNodes);
+    const t = bring(pt.engine.setId, pt.engine.sourceId, tags.get(pt.engine.sourceId) ?? 'E', mountNodes, pt.engine.tuning, rewritesFor(pt.engine.setId).rewrites, withBlends(pt.engine.edits), pt.engine.choices, undefined, { ...ofAxles(pt.engine.setId), ...gearboxNodes });
     if (t) {
       // One engine slot name whichever engine is the default (engines from different cars name theirs differently), so configurations keep working.
       const engineSlot = engineSlotType(slug);
@@ -710,7 +747,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     // Its beams to its own car's engine block go to the same points of the engine fitted here, by name
     // (by place, a block of another size left them on stand-ins bolted to the body).
     foreignSlot = 'gearbox';
-    const t = bring(pt.gearbox.setId, pt.gearbox.sourceId, 'G', [...engineNodes, ...mountNodes], pt.gearbox.tuning, undefined, pt.gearbox.edits, pt.gearbox.choices, undefined, blockOfEngine);
+    const t = bring(pt.gearbox.setId, pt.gearbox.sourceId, 'G', [...engineNodes, ...mountNodes], pt.gearbox.tuning, undefined, pt.gearbox.edits, pt.gearbox.choices, undefined, { ...ofAxles(pt.gearbox.setId), ...ofEngine(pt.gearbox.setId), ...blockOfEngine });
     // Without an engine of ours to plug into, the gearbox hangs off the body.
     if (t && !engineTransmissionSlots.length) extraSlots.push([t.rootSlotType, [t.rootSlotType], [], t.rootPart, 'Transmission']);
     // Its launch and shift revs were written for its own car's engine: brought into ours' range
@@ -771,7 +808,8 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   // real one now, in the same place. The model stays as a light shell that collides with nothing,
   // or two engine blocks would fight for the bay and push the bonnet off. (Lightened here, so the
   // easing of its beams goes by the weight it will have.)
-  const isShell = (part: Part) => part.taxonomyId === 'engine' && !!engineParts;
+  // Parts taken from a running car are never that: its engine came as the fitted one (the city bus's engine door isn't).
+  const isShell = (part: Part) => part.taxonomyId === 'engine' && !!engineParts && !doc.nodes.some((n) => n.partId === part.id && n.asInGame);
   const ownNodes = (part: Part) => {
     const entry = tax.entry(part.taxonomyId);
     const nodes = entry && partRole(entry, partSettings(doc, part, entry)) === 'own' ? doc.nodes.filter((n) => n.partId === part.id) : [];
@@ -780,10 +818,12 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   // The game's physical occupants (0.40): every seat with structure seats one; the driver's is the
   // front seat on the driver camera's side.
   const isSeat = (p: Part) => ['seat', 'rear_seat'].includes(tax.entry(p.taxonomyId)?.id ?? '') && ownNodes(p).length >= 4;
-  const seatIdOf = seatIds(doc.parts.filter((p) => !p.variantOf && isSeat(p)).map((p) => ({ id: p.id, nodes: ownNodes(p) })));
+  // A car of the game's says who sits where: a seat of its own it leaves empty stays empty.
+  const theirs = doc.parts.flatMap((p) => p.occupants ?? []);
+  const seatIdOf = seatIds(doc.parts.filter((p) => !p.variantOf && !p.occupants?.length && isSeat(p) && !(theirs.length && ownNodes(p).every((n) => n.asInGame))).map((p) => ({ id: p.id, nodes: ownNodes(p) })), theirs.map((o) => o.id));
   const driverCam = fullDoc.cameras?.find((c) => c.type === 'driver');
   const hand: Hand = driverCam && driverCam.pos[0] < 0 ? 'RHD' : 'LHD';
-  const driverSeat = [...seatIdOf].find(([, id]) => id === (hand === 'RHD' ? 'FR' : 'FL'))?.[0] ?? null;
+  const driverSeat = theirs.some((o) => o.vars.$isDriver) ? null : [...seatIdOf].find(([, id]) => id === (hand === 'RHD' ? 'FR' : 'FL'))?.[0] ?? null;
   // With a game suspension on an axle, that axle's own wheels, tyres and brakes ride on the game's wheel:
   // the rim and disc spin with its hub, the tyre with its tyre, the caliper steers with the knuckle.
   const wheelGroups = new Map<string, string[]>();
@@ -830,6 +870,18 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   // Animated meshes move as props, not flexbodies (those that can't be hung stay flexbodies).
   const propFrames = exportableProps(fullDoc, bodyPart(doc, tax)?.id, nodesExported(doc, tax));
   const propKeys = new Set(propFrames.keys());
+  // Nodes the game's borrowed sets bring: a system may sit on those as well as on the car's own.
+  const gameNodes = new Set(foreign.flatMap((f) => f.parts.flatMap((p) => (Array.isArray(p.nodes) ? p.nodes.slice(1) : []).flatMap((r) => (Array.isArray(r) && typeof r[0] === 'string' ? [r[0]] : [])))));
+  // The systems as they go in: on nodes that are there, with the mod's names for the meshes they move.
+  const ownNodeIds = new Set(doc.nodes.map((n) => n.id));
+  const keyInModel = new Map(Object.keys(doc.assignments).filter((k) => !fromFitted(k) && opts.meshNames.has(k) && !doc.ignoredMeshes.includes(k)).map((k) => [nameInModel(k), k]));
+  const inMod = new Set(opts.meshNames.values());
+  const systems = (fullDoc.systems ?? [])
+    .filter((s) => !s.off)
+    .map((s) => ({ ...s, sections: presentSections(withoutUsed(s.sections, usedBySets), (id) => ownNodeIds.has(id) || gameNodes.has(id) || WHEEL_NODE.test(id)) }));
+  for (const s of systems) for (const mesh of movedMeshes(s.sections.props)) if (keyInModel.has(mesh)) propKeys.add(keyInModel.get(mesh)!);
+  const meshInMod = (mesh: string) => (keyInModel.has(mesh) ? opts.meshNames.get(keyInModel.get(mesh)!) : inMod.has(mesh) ? mesh : undefined);
+  const saidOf = new Map(Object.entries(fullDoc.meshOptions ?? {}).flatMap(([k, o]) => (opts.meshNames.has(k) ? [[opts.meshNames.get(k)!, o] as const] : [])));
   const meshesOf = (partId: string) =>
     Object.keys(doc.assignments)
       .filter((k) => doc.assignments[k] === partId && !doc.ignoredMeshes.includes(k) && opts.meshNames.has(k) && !fromFitted(k) && !propKeys.has(k))
@@ -906,7 +958,15 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const groups = !nodes.length ? wheelGroups.get(part.id) : undefined;
     const meshes = meshesOf(part.id);
     const seatId = nodes.length >= 4 ? seatIdOf.get(part.variantOf ?? part.id) : undefined;
-    const occupant = seatId ? seatOccupantSlot(seatId, part.displayName, nodes, { driver: (part.variantOf ?? part.id) === driverSeat ? hand : null, mesh: meshes[0], hip: part.hip }) : null;
+    const own1 = (part.occupants ?? []).map((o) => ownOccupantSlot(o, part.displayName, nodes, (id) => ownNodeIds.has(id), meshInMod));
+    // A seat of the game's that has lost a node they hang from seats one, by its shape.
+    const shapeId = seatId ?? (own1.length && own1.every((o) => !o) && nodes.length >= 4 ? part.occupants![0]!.id : undefined);
+    const isDriver = part.occupants?.[0]?.vars.$isDriver;
+    const occupants = own1.some((o) => o)
+      ? own1.flatMap((o) => (o ? [o] : []))
+      : shapeId
+        ? [seatOccupantSlot(shapeId, part.displayName, nodes, { driver: isDriver === 'RHD' || isDriver === 'LHD' ? isDriver : (part.variantOf ?? part.id) === driverSeat ? hand : null, mesh: meshes[0] })]
+        : [];
 
     const content: Record<string, WritableValue> = {
       information: { authors: opts.author || 'JBeam Forge', name: part.displayName, value: partPrice(part, entry) },
@@ -921,7 +981,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     // suspensions' and engine's slots, the features, the reference nodes and cameras; a kit body without them
     // spawned as a shell on the ground with no wheels.
     const bodyShell = !!body && (part.id === body.id || part.variantOf === body.id);
-    const moreSlots = [...(bodyShell ? extraSlots : []), ...featureSlots, ...(occupant ? [occupant] : [])];
+    const moreSlots = [...(bodyShell ? extraSlots : []), ...featureSlots, ...occupants];
     if (moreSlots.length) content.slots2 = [...((content.slots2 as WritableValue[] | undefined) ?? [['name', 'allowTypes', 'denyTypes', 'default', 'description']]), ...moreSlots];
     if (bodyShell) Object.assign(content, fx.bodySections);
     if (bodyShell && doc.proxy.refNodes) {
@@ -943,9 +1003,10 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
       const bind = groups ?? flexGroupsOf(doc, part, group!);
       const rows: WritableValue[] = [['mesh', '[group]:', 'nonFlexMaterials']];
       for (const m of meshes) {
-        const mat = glass ? opts.meshMaterials?.get(m)?.[0] : undefined;
-        if (mat) rows.push({ deformGroup: glassBreakGroup(part), deformMaterialBase: mat, deformMaterialDamaged: damagedMaterialName(mat) });
-        rows.push([m, bind]);
+        const said = saidOf.get(m);
+        const mat = glass && !said ? opts.meshMaterials?.get(m)?.[0] : undefined;
+        if (mat && (!opts.glassMaterials || opts.glassMaterials.has(mat))) rows.push({ deformGroup: glassBreakGroup(part), deformMaterialBase: mat, deformMaterialDamaged: damagedMaterialName(mat) });
+        rows.push(said ? [m, bind, [], said] : [m, bind]);
       }
       if (glass && rows.length > meshes.length + 1) rows.push({ deformGroup: '' });
       content.flexbodies = rows;
@@ -964,27 +1025,28 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     if (beams.length) content.beams = beamsSection(part, beams, preset, settings.attachment, hinge, posOf, partVars, glass, softening, shell, hinge ? ridingNodes(doc, part.id) : []);
     const aero = partAero(part.taxonomyId, settings) ?? undefined;
     // A seat's triangles wrap its mesh's hull, where the occupant sits: they would push the body out.
-    if (tris.length && !occupant) content.triangles = trianglesSection(tris, slotType, preset, aero && { ...aero, pos: posOf, downforce: partVars.downforce });
+    if (tris.length && !occupants.length) content.triangles = trianglesSection(tris, slotType, preset, aero && { ...aero, pos: posOf, downforce: partVars.downforce });
     if (hinge && nodes.length) Object.assign(content, hingeSections(doc, part, hinge, nodes));
     const rams = (fullDoc.hydros ?? []).filter((h) => h.partId === part.id && nodePos.has(h.id1) && nodePos.has(h.id2));
     if (rams.length) content.hydros = hydrosSection(rams, softening);
-    const bars = own ? (fullDoc.torsionbars ?? []).filter((t) => t.partId === part.id && t.ids.every((id) => posOf(id))) : [];
-    if (bars.length) content.torsionbars = [['id1:', 'id2:', 'id3:', 'id4:'], ...bars.map((t) => [...t.ids, { spring: num(t.spring), damp: num(t.damp), deform: t.deform ?? 'FLT_MAX', strength: t.strength ?? 'FLT_MAX', ...(t.precompressionAngle ? { precompressionAngle: num(t.precompressionAngle) } : {}) }])];
-    const rails = own ? (fullDoc.rails ?? []).filter((r) => r.partId === part.id && r.links.every((id) => posOf(id)) && r.slides.some((s) => posOf(s.id))) : [];
-    if (rails.length) {
-      content.rails = Object.fromEntries(rails.map((r) => [r.name, { 'links:': r.links, looped: r.looped, capped: r.capped }]));
-      content.slidenodes = [
-        ['id:', 'railName', 'attached', 'fixToRail', 'tolerance', 'spring', 'strength', 'capStrength'],
-        ...rails.flatMap((r) => r.slides.filter((s) => posOf(s.id)).map((s) => [s.id, r.name, true, s.fixed, num(s.tolerance), num(s.spring), s.strength ?? 'FLT_MAX', s.strength ?? 'FLT_MAX'])),
-      ];
-    }
     const clickable = (doc.triggers ?? []).filter((t) => t.partId === part.id);
-    if (clickable.length && nodes.length >= 3) addTriggers(content, clickable, nodes);
+    if (clickable.length) {
+      const on = triggerNodes(doc, part.id);
+      if (on.length >= 3) addTriggers(content, clickable, on);
+    }
     const scripted = opts.scripts?.get(part.id);
     if (scripted) {
       const rows = Array.isArray(content.controller) ? (content.controller) : [['fileName']];
       content.controller = [...rows, ...(scripted.rows as unknown as WritableValue[])];
       for (const [k, v] of Object.entries(scripted.sections)) if (!(k in content)) content[k] = v as WritableValue;
+    }
+    // The systems this part carries, after what it has of its own.
+    for (const system of systems) {
+      if (system.partId !== part.id) continue;
+      for (const [name, section] of Object.entries(system.sections)) {
+        const ready = name in OWN_EDITORS ? null : withExportedMeshes(section, meshInMod);
+        if (ready !== null) content[name] = mergeSection(content[name] as JbeamValue | undefined, ready);
+      }
     }
     const doc1: WritableObject = { [part.name]: content };
     files.push({ file: `${part.name}.jbeam`, part: part.name, text: serializeJbeam(doc1) });
@@ -1245,10 +1307,30 @@ function addTriggers(content: Record<string, WritableValue>, triggers: readonly 
     const size = { x: num(hi[0]! - lo[0]!), y: num(hi[1]! - lo[1]!), z: num(hi[2]! - lo[2]!) };
     const centre = { x: num((hi[0]! + lo[0]!) / 2), y: num((hi[1]! + lo[1]!) / 2), z: num((hi[2]! + lo[2]!) / 2) };
     rows.push([id, f.ref, f.x, f.y, 'box', size, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, centre]);
-    links.push([id, 'action0', t.action]);
+    links.push([id, 'action0', t.action], ...Object.entries(t.also ?? {}).map(([input, action]) => [id, input, action]));
   }
   content.triggers2 = [TRIGGERS_HEADER, ...rows];
   content.triggerEventLinks2 = [['triggerId:triggers2', 'triggerInput', 'inputAction'], ...links];
+}
+
+/**
+ * The nodes a part's click-points sit on: its own, or with too few of those what moves with it. A
+ * door of the game's can be one node, the rest being its door panel's; a sun visor has none, and sits on the body.
+ */
+export function triggerNodes(doc: Pick<Project, 'parts' | 'nodes'>, partId: string): StructNode[] {
+  const on = new Set([partId]);
+  const nodes = () => doc.nodes.filter((n) => on.has(n.partId));
+  if (nodes().length >= 3) return nodes();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of doc.parts) if (p.parentPartId && on.has(p.parentPartId) && !p.variantOf && !on.has(p.id)) grew = !!on.add(p.id);
+  }
+  let up = doc.parts.find((p) => p.id === partId)?.parentPartId;
+  for (let i = 0; nodes().length < 3 && up && i < 64; i++) {
+    on.add(up);
+    up = doc.parts.find((p) => p.id === up)?.parentPartId;
+  }
+  return nodes();
 }
 
 function triggerFrame(nodes: readonly StructNode[], at: readonly number[]): { ref: string; x: string; y: string; offset: JbeamObject; origin: readonly number[]; axes: number[][] } {

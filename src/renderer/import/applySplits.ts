@@ -32,6 +32,7 @@ export function geometryTriangleCount(g: BufferGeometry): number {
 export function subsetGeometry(g: BufferGeometry, triangles: readonly number[]): BufferGeometry {
   const src = triangleIndexArray(g);
   const out = new BufferGeometry();
+  if (g.userData.frame) out.userData = { frame: g.userData.frame as number[] };
   for (const [name, attr] of Object.entries(g.attributes)) out.setAttribute(name, attr);
   const index = new Uint32Array(triangles.length * 3);
   triangles.forEach((t, i) => {

@@ -18,17 +18,22 @@ import { bodyPart, buildJbeamFiles, damagedMaterialName, nodesExported, SET_KIND
 import { placeRefNodes } from '@shared/proxy/derive';
 import type { Project } from '@shared/project/schema';
 import { buildGlowMap, lightFunction, onMaterialName } from '@shared/export/lights';
-import { fittedMeshTransforms, loadFittedSets, tyreFouls, useSetData, useSuspensionCatalogue } from '@renderer/suspension/commands';
+import { fittedMeshTransforms, fittedSetIds, loadFittedSets, tyreFouls, useSetData, useSuspensionCatalogue } from '@renderer/suspension/commands';
 import { exportMeshNames, infoJson, materialsJson } from '@shared/export/files';
 import { withMeasured } from '@shared/export/performance';
 import { configFileName, configInfoJson, includedParts, resolveConfig } from '@shared/export/configs';
 import { configLabels, configStats } from '@shared/export/configStats';
+import { idleKeys } from '@renderer/suspension/idle';
+import { withCarFiles } from '@shared/export/carFiles';
 import { exportScripts } from '@shared/lua/export';
 import { checkLua } from '@shared/lua/check';
 import { templateById } from '@renderer/scripts/registry';
 import { validateExport, type ValidationReport } from '@shared/export/validate';
 import { writeDae, type DaeMesh } from './dae';
 import { exportableProps } from '@shared/props/props';
+import { nameInModel } from '@shared/systems/meshes';
+import { propMeshes } from '@shared/beamng/cutSets';
+import type { JbeamObject } from '@shared/jbeam/parse';
 import { withPaintedFaces } from '@renderer/paint/facePaint';
 import { collectMaterials, createTextureNamer, projectMaterialExport, skinMaterialsJson, type TextureCopy } from './materials';
 import { textureToDds, toBase64 } from './textureConvert';
@@ -46,6 +51,7 @@ import { budgetWarnings } from '@shared/export/budgets';
 import { powertrainDevices } from '@shared/powertrain/specs';
 import { powertrainChain } from '@shared/powertrain/chain';
 import { isJbeamObject, parseJbeam } from '@shared/jbeam/parse';
+import { fittedSystems, systemIssues } from '@renderer/systems/commands';
 import { commonRoot, engineModFiles, panelModFiles, rimModFiles, toCommon, tyreModFiles, type ModKind } from '@shared/export/modKinds';
 
 const logger = rlog('export');
@@ -157,10 +163,11 @@ export function prepareExport(options: ExportOptions = {}): PreparedExport | nul
   const allMeshes = jbeamOnly ? rawMeshes : withMeshNames(doc, rawMeshes);
   // A tyre, wheel or panel mod's meshes are its flexbodies: every mesh goes, parts or not.
   const wheelish = kind === 'tyres' || kind === 'wheels' || kind === 'panel';
-  const ignoredKeys = new Set(doc.ignoredMeshes);
+  const { unused } = idleKeys(doc);
+  const ignoredKeys = new Set([...doc.ignoredMeshes, ...unused]);
   const meshNames = jbeamOnly
     ? originalMeshNames(allMeshes, (k) => !!doc.assignments[k] && !ignoredKeys.has(k))
-    : exportMeshNames(wheelish ? { ...doc, assignments: { ...Object.fromEntries(allMeshes.map((m) => [m.key, 'mesh'])), ...doc.assignments } } : doc, allMeshes);
+    : exportMeshNames(wheelish ? { ...doc, assignments: { ...Object.fromEntries(allMeshes.map((m) => [m.key, 'mesh'])), ...doc.assignments } } : { ...doc, ignoredMeshes: [...ignoredKeys] }, allMeshes);
   const exported = allMeshes.filter((m) => meshNames.has(m.key));
 
   // Project materials first; a mesh without any (shouldn't happen after import) keeps its imported one.
@@ -188,6 +195,8 @@ export function prepareExport(options: ExportOptions = {}): PreparedExport | nul
   );
   // Only props the jbeam can hang get their origin at the pivot; the rest stay plain flexbodies.
   const propPivot = new Map([...exportableProps(doc, bodyPart(doc, tax)?.id, nodesExported(doc, tax))].map(([k, x]) => [k, x.prop.pivot] as const));
+  const gameParts = [...fittedSetIds(doc).flatMap((id) => Object.values(useSetData.getState().data[id]?.parts ?? {})), ...(doc.systems ?? []).filter((s) => !s.off).map((s) => s.sections as JbeamObject)];
+  const movedByGame = new Set(gameParts.flatMap(propMeshes));
   // Vehicle scripts: controllers, keys, their files, and meshes that become live screens.
   const body = bodyPart(doc, tax);
   const scripts = exportScripts(doc.scripts ?? [], { slug, bodyPartId: body?.id ?? null, partIds: new Set(doc.parts.filter((p) => !SET_KINDS.has(p.taxonomyId)).map((p) => p.id)), template: templateById });
@@ -216,7 +225,8 @@ export function prepareExport(options: ExportOptions = {}): PreparedExport | nul
       ...(painted.backMaterials ? { backMaterials: painted.backMaterials } : {}),
       flipV: formatOf.get(m.sourceId) === 'gltf' || formatOf.get(m.sourceId) === 'glb',
       // Animated parts turn about their pivot, which the game takes from the mesh's origin.
-      ...(propPivot.has(m.key) ? { origin: propPivot.get(m.key)! } : {}),
+      // One the game's own prop rows move keeps the node it had in the game's model.
+      ...(propPivot.has(m.key) ? { origin: propPivot.get(m.key)! } : movedByGame.has(nameInModel(m.key)) && m.geometry.userData.frame ? { frame: m.geometry.userData.frame as number[] } : {}),
     };
   });
   const dae = writeDae(daeMeshes, [...project.colors, ...mats.materials.map((m) => ({ name: m.name, color: m.baseColor })), ...scripts.screens.map((sc) => ({ name: sc.name, color: [0.02, 0.02, 0.02, 1] as [number, number, number, number] }))]);
@@ -253,6 +263,7 @@ export function prepareExport(options: ExportOptions = {}): PreparedExport | nul
     materialJsonAll[onMaterialName(name)] = on;
   }
   // Glass: a frosted, cracked-looking twin of each glass material for when it shatters.
+  const cracked = new Set<string>();
   for (const [i, dm] of daeMeshes.entries()) {
     const part = partOf(exported[i]!.key);
     if (!part || tax.entry(part.taxonomyId)?.beamPreset !== 'glass_brittle') continue;
@@ -268,10 +279,11 @@ export function prepareExport(options: ExportOptions = {}): PreparedExport | nul
       stage.opacityFactor = Math.max(0.75, typeof stage.opacityFactor === 'number' ? stage.opacityFactor : 0);
     }
     materialJsonAll[damagedMaterialName(name)] = dmg;
+    cracked.add(name);
   }
   const meshMaterials = new Map(daeMeshes.map((dm) => [dm.name, dm.materials]));
   // Jbeam only: material names are the modder's own, so no glow maps or glass swaps point at ours.
-  const jbeams = buildJbeamFiles(doc, tax, { meshNames, author, suspensions: useSetData.getState().data, wheelParts: useSetData.getState().wheelParts, meshTransforms: fittedMeshTransforms(), glowMap: jbeamOnly ? {} : glowMap, meshMaterials: jbeamOnly ? new Map() : meshMaterials, scripts: scripts.parts });
+  const jbeams = buildJbeamFiles(doc, tax, { glassMaterials: cracked, meshNames, author, suspensions: useSetData.getState().data, wheelParts: useSetData.getState().wheelParts, meshTransforms: fittedMeshTransforms(), glowMap: jbeamOnly ? {} : glowMap, meshMaterials: jbeamOnly ? new Map() : meshMaterials, scripts: scripts.parts });
   const root = `vehicles/${slug}`;
   // The default configuration, then every one made in the Configurations panel: a .pc, its info and a preview each.
   const configs = [null, ...doc.configs];
@@ -301,18 +313,19 @@ export function prepareExport(options: ExportOptions = {}): PreparedExport | nul
     ...(jbeamOnly ? [] : [{ path: `${root}/main.materials.json`, text: `${JSON.stringify(materialJsonAll, null, 2)}\n` }]),
     { path: `${root}/info.json`, text: `${JSON.stringify(infoJson(doc, author, defaultPc), null, 2)}\n` },
     ...configFiles,
-    ...scripts.files.map((f) => (f.base64 !== undefined ? { path: f.path, base64: f.base64 } : { path: f.path, text: f.text ?? '' })),
+    ...withCarFiles(scripts.files.map((f) => (f.base64 !== undefined ? { path: f.path, base64: f.base64 } : { path: f.path, text: f.text ?? '' })), doc.carFiles, root),
   ];
 
   const exportedSources = new Set(exported.map((m) => m.sourceId));
   const missingTextures = sources.filter((s) => exportedSources.has(s.sourceId)).flatMap((s) => (s.textures?.missing ?? []).map((ref) => ({ material: s.fileName, ref })));
-  const report = validateExport(doc, tax, {
+  const report = validateExport({ ...doc, ignoredMeshes: [...ignoredKeys] }, tax, {
     meshNames,
     daeNodes: new Set(daeMeshes.map((m) => m.name)),
     missingTextures,
     loadedMeshKeys: allMeshes.map((m) => m.key),
   });
   for (const e of scripts.errors) report.errors.push({ code: 'SCRIPT', message: e });
+  for (const p of systemIssues(doc, fittedSystems(doc, useSetData.getState().data))) report.warnings.push({ code: 'SYSTEM', message: p.text });
   // A suspension that is the whole running gear (four wheels: a box trailer's) on one axle, and
   // another on the other: two sets of wheels in the same place. A tandem (the dump truck's two rear
   // axles, RR1…RL2) is all one end, and fine with a front suspension.

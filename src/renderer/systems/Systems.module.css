@@ -1,0 +1,95 @@
+.value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.value > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.setting {
+  align-items: start;
+}
+
+.grid,
+.rows,
+.raw {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.rows {
+  gap: var(--space-2);
+}
+
+.gridRow {
+  display: flex;
+  gap: var(--space-half);
+}
+
+.gridRow > * {
+  min-width: 0;
+}
+
+.card {
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--border-0);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+
+.cardHead > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.code {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+}
+
+.problem {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-label);
+}
+
+.warn {
+  display: block;
+  width: 100%;
+  margin: 0 0 var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-left: var(--border-width-accent) solid var(--warning);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: var(--text-label);
+  text-align: left;
+  cursor: pointer;
+}
+
+.group {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--text-1);
+  font-size: var(--text-label);
+}

@@ -38,6 +38,12 @@ export async function zipVersion(path: string): Promise<string | null> {
   }
 }
 
+/** The same file, byte for byte (a build of the same version can still differ). */
+export async function sameZip(a: string, b: string): Promise<boolean> {
+  const [x, y] = await Promise.all([a, b].map((p) => readFile(p).catch(() => null)));
+  return !!x && !!y && x.equals(y);
+}
+
 /** Compare dotted versions ("0.16.0" < "0.16.1"); anything unreadable counts as oldest. */
 export function newer(a: string | null, b: string | null): boolean {
   if (!a) return false;

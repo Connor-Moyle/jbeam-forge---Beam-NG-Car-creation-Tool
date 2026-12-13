@@ -56,15 +56,18 @@ export function mainAdditions(texts: readonly string[], hasEngine: boolean, fuel
 
   // Fuel and batteries: what the engines and motors ask for, less what some part already holds.
   const wanted = new Map<string, string>(); // storage name → energy type
+  const asked: { names: string[]; type: string }[] = [];
   const defined = new Set<string>();
   for (const p of parts) {
     if (Array.isArray(p.energyStorage)) for (const r of p.energyStorage.slice(1)) if (Array.isArray(r) && typeof r[1] === 'string') defined.add(r[1]);
     for (const section of Object.values(p)) {
       if (!isJbeamObject(section) || typeof section.requiredEnergyType !== 'string') continue;
       const names = typeof section.energyStorage === 'string' ? [section.energyStorage] : Array.isArray(section.energyStorage) ? section.energyStorage.filter((n): n is string => typeof n === 'string') : ['mainTank'];
-      for (const n of names) if (!wanted.has(n)) wanted.set(n, section.requiredEnergyType);
+      asked.push({ names, type: section.requiredEnergyType });
     }
   }
+  // An engine names every tank it could draw on (the 200BX's: main and auxiliary). With one of them on the car it has what it needs.
+  for (const { names, type } of asked) if (!names.some((n) => defined.has(n))) for (const n of names) if (!wanted.has(n)) wanted.set(n, type);
   const missing = [...wanted].filter(([n]) => !defined.has(n));
   const storages: Record<string, JbeamObject> = {};
   const storageRows: JbeamValue[][] = [];

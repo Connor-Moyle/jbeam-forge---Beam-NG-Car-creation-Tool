@@ -225,3 +225,10 @@ describe('game-rip and Blender naming (a converted car with mixed conventions)',
     expect(proposal.lowConfidence).toEqual(['k']);
   });
 });
+
+describe('engine doors', () => {
+  it('are a lid, not an engine (the city bus)', () => {
+    for (const name of ['enginedoor', 'engine_door', 'enginelid']) expect(classifier.classify(name).taxonomyId, name).toBe('trunk');
+    expect(classifier.classify('engine_block').taxonomyId).toBe('engine');
+  });
+});

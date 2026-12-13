@@ -15,6 +15,7 @@ const PRESET_LABELS: Record<(typeof PRESET_IDS)[number], string> = {
   jbeam: 'JBeam',
   suspension: 'Suspension',
   moving: 'Moving Parts',
+  systems: 'Systems',
   triggers: 'Triggers',
   engine: 'Engine',
   sound: 'Sound',

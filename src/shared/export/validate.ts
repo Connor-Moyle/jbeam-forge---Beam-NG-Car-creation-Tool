@@ -1,7 +1,7 @@
 import type { Project } from '../project/schema';
 import { partRole, partSettings } from '../proxy/generate';
 import { GAME_SET_IDS } from '../proxy/presets';
-import { bodyPart, flexGroupOf, isEmptyPart, slotTypeOf, type TaxonomyLookup } from './jbeam';
+import { bodyPart, flexGroupOf, isEmptyPart, slotTypeOf, triggerNodes, type TaxonomyLookup } from './jbeam';
 
 /**
  * Export validation (SPEC §3.2, §4.15). Hard failures block export — they are
@@ -9,7 +9,7 @@ import { bodyPart, flexGroupOf, isEmptyPart, slotTypeOf, type TaxonomyLookup } f
  * broken in-game; warnings don't.
  */
 
-type Doc = Pick<Project, 'meta' | 'parts' | 'assignments' | 'ignoredMeshes' | 'nodes' | 'beams' | 'tris' | 'proxy' | 'hinges'> & Partial<Pick<Project, 'triggers' | 'axles' | 'powertrain'>>;
+type Doc = Pick<Project, 'meta' | 'parts' | 'assignments' | 'ignoredMeshes' | 'nodes' | 'beams' | 'tris' | 'proxy' | 'hinges'> & Partial<Pick<Project, 'triggers' | 'axles' | 'powertrain' | 'systems'>>;
 
 export interface ExportIssue {
   code: string;
@@ -148,9 +148,10 @@ export function validateExport(doc: Doc, tax: TaxonomyLookup, input: ValidationI
   for (const t of doc.triggers ?? []) {
     const owner = partById.get(t.partId);
     if (!owner) warn('trigger-orphan', `Trigger ${t.id} was on a part that no longer exists; move it to another part in the Triggers workspace.`);
-    else if (doc.nodes.filter((n) => n.partId === t.partId).length < 3) warn('trigger-no-nodes', `Trigger ${t.id} needs ${owner.displayName} to have nodes (generate its structure), or it won't be written.`, owner.id);
+    else if (triggerNodes(doc, t.partId).length < 3) warn('trigger-no-nodes', `Trigger ${t.id} needs ${owner.displayName} to have nodes (generate its structure), or it won't be written.`, owner.id);
   }
   if (unassigned) warn('meshes-unassigned', `${unassigned} mesh${unassigned === 1 ? ' is' : 'es are'} not assigned to any part and won't be exported.`);
+  for (const s of doc.systems ?? []) if (!partById.has(s.partId)) warn('system-orphan', `${s.label} (Systems workspace) was on a part that no longer exists: pick another part for it, or it won't be written.`);
   drivetrainIssues(doc, warn);
   return { errors, warnings };
 }

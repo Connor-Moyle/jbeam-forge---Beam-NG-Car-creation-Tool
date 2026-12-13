@@ -34,6 +34,23 @@ The app detects both folders; see **Settings → BeamNG**. Never install mods in
    - a screenshot if something looks wrong.
 7. **Fix and repeat.** The phase stays open until a spawn passes checks 1–5.
 
+## Hands off, in a separate profile
+
+`scripts/dev/game-test.mjs` starts the game, spawns an exported car, presses F10, and collects what the log says. With `--user=<folder>` it runs on a profile of its own, so your mods, settings and saves stay out of it:
+
+```
+npm run build:ingame
+node scripts/dev/game-test.mjs --vehicle-mod=<export .zip> --vehicle=practice_car --drive --user=artifacts/beamng-user
+```
+
+`game-session.mjs` takes the same `--user` and keeps the game open between batches.
+
+Inside the game, JBeam Forge's own checks (the **Test results** panel) open and shut every panel, run the rams, drop the car 1 m on its wheels, drive it round a skidpad and run it into a bollard at 50 km/h. Each says pass or fail, with the numbers. Give a car a few seconds to settle before reading anything off it.
+
+Two traps when measuring by hand:
+- The game's accelerometer (`sensors.gx`…) buzzes on a car that is standing still. Compare node positions over time before calling a car shaky.
+- The game's UI can't `fetch` game files; `XMLHttpRequest` to `/vehicles/…` works.
+
 ## What to paste when it fails
 
 - The lines around the **first** error mentioning the mod or `jbeam`. Later errors are often consequences of it.

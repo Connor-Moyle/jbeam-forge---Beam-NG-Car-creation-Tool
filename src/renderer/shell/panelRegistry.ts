@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { Box, BadgePlus, PaintRoller, Volume2, CarFront, FileCode, Gauge, ListTree, Wrench, Package, FlaskConical, FolderTree, LayoutGrid, Palette, SlidersHorizontal, ScrollText, Code2, FlaskRound, Table2, DoorOpen, MousePointerClick, CircleDot, Disc3, LayoutTemplate, PanelTop, Pentagon, type LucideIcon } from 'lucide-react';
+import { Box, BadgePlus, PaintRoller, Volume2, CarFront, FileCode, Gauge, ListTree, Wrench, Package, FlaskConical, FolderTree, LayoutGrid, Palette, SlidersHorizontal, ScrollText, Code2, FlaskRound, Table2, DoorOpen, MousePointerClick, CircleDot, Cpu, Disc3, LayoutTemplate, PanelTop, Pentagon, type LucideIcon } from 'lucide-react';
 import { ScenePanel } from '@renderer/panels/ScenePanel';
 import { InspectorPanel } from '@renderer/panels/InspectorPanel';
 import { MaterialsPanel } from '@renderer/panels/MaterialsPanel';
@@ -9,6 +9,7 @@ import { KitGalleryPanel } from '@renderer/panels/KitGallery';
 import { JbeamPreviewPanel } from '@renderer/panels/JbeamPreviewPanel';
 import { JbeamTablesPanel } from '@renderer/jbeam/JbeamTablesPanel';
 import { JbeamPropertiesPanel } from '@renderer/jbeam/JbeamPropertiesPanel';
+import { SystemPanel, SystemsPanel } from '@renderer/systems/SystemsPanel';
 import { MovingPartPanel, MovingPartsPanel } from '@renderer/moving/MovingPartsPanel';
 import { TriggerPanel, TriggersPanel } from '@renderer/triggers/TriggersPanel';
 import { TyreBuilderPanel, WheelBuilderPanel } from '@renderer/wheels/WheelBuilders';
@@ -50,6 +51,8 @@ export const PANELS = {
   'jbeam-props': { title: 'Node & beam values', icon: SlidersHorizontal, component: JbeamPropertiesPanel },
   'moving-parts': { title: 'Moving parts', icon: DoorOpen, component: MovingPartsPanel },
   'moving-part': { title: 'Moving part', icon: SlidersHorizontal, component: MovingPartPanel },
+  systems: { title: 'Systems', icon: Cpu, component: SystemsPanel },
+  system: { title: 'System', icon: SlidersHorizontal, component: SystemPanel },
   triggers: { title: 'Triggers', icon: MousePointerClick, component: TriggersPanel },
   trigger: { title: 'Trigger', icon: SlidersHorizontal, component: TriggerPanel },
   'tyre-builder': { title: 'Tyre builder', icon: CircleDot, component: TyreBuilderPanel },

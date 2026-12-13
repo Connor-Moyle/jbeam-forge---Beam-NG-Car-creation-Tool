@@ -162,3 +162,17 @@ button.pill:hover {
   border-radius: var(--radius-sm);
   background: var(--bg-2);
 }
+
+/* Inside the game: its own picture or the drawn model, and putting changes on the car there */
+.live {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  z-index: var(--z-overlay);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}

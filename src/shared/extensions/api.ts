@@ -136,6 +136,7 @@ export const EXTENSION_METHODS = [
   'project.declarePort',
   'project.setReference',
   'settings.get',
+  'ui.choose',
   'jbeam.parse',
   'parts.autoClassify',
   'parts.create',
@@ -265,7 +266,7 @@ export type FromExtension =
   | { type: 'error'; message: string };
 
 /** Messages from the app to an extension's worker. */
-export type ToExtension = { type: 'run'; id: string } | { type: 'reply'; reqId: number; ok: boolean; value?: unknown; error?: string } | { type: 'event'; name: 'projectChanged' | 'projectOpened' };
+export type ToExtension = { type: 'run'; id: string; arg?: string } | { type: 'reply'; reqId: number; ok: boolean; value?: unknown; error?: string } | { type: 'event'; name: 'projectChanged' | 'projectOpened' };
 
 /**
  * The code that runs before an extension's own in its worker: the `forge`
@@ -288,7 +289,7 @@ export const EXTENSION_BOOTSTRAP = `"use strict";
   self.addEventListener("message", function (e) {
     var m = e.data || {};
     if (m.type === "run" && commands[m.id]) {
-      Promise.resolve().then(function () { return commands[m.id](); }).catch(function (err) { post({ type: "error", message: "Command " + m.id + ": " + (err && err.message || String(err)) }); });
+      Promise.resolve().then(function () { return commands[m.id](m.arg); }).catch(function (err) { post({ type: "error", message: "Command " + m.id + ": " + (err && err.message || String(err)) }); });
     } else if (m.type === "reply" && pending[m.reqId]) {
       var p = pending[m.reqId]; delete pending[m.reqId];
       if (m.ok) p.resolve(m.value); else p.reject(new Error(m.error || "failed"));
@@ -336,7 +337,7 @@ export const EXTENSION_BOOTSTRAP = `"use strict";
       create: function (kind, meshKeys, position) { return request("parts.create", [String(kind), meshKeys || [], position || null]); },
     }),
     jbeam: Object.freeze({ parse: function (text) { return request("jbeam.parse", [String(text)]); } }),
-    ui: Object.freeze({ notify: function (message, tone) { post({ type: "notify", message: String(message), tone: tone }); } }),
+    ui: Object.freeze({ notify: function (message, tone) { post({ type: "notify", message: String(message), tone: tone }); }, choose: function (title, options, current) { return request("ui.choose", [String(title || ""), options || [], current || null]); } }),
     on: function (name, fn) { (listeners[name] = listeners[name] || []).push(fn); },
     log: function () { post({ type: "log", level: "info", message: Array.prototype.map.call(arguments, String).join(" ") }); },
   });

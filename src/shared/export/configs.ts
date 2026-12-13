@@ -1,6 +1,7 @@
 import type { Part, Project, VehicleConfig } from '../project/schema';
 import { partPrice } from '../parts/materials';
 import { pcPaints, type GamePaint } from '../paints/paints';
+import { isGameWheelPart, slotRows } from '../suspension/options';
 import { designName } from '../powertrain/design';
 import { firstSlotType } from '../jbeam/slots';
 import { axleTag, axleTags, bodyPart, engineSlotType, engineTags, isEmptyPart, SET_KINDS, slotTypeOf, variableName, type SuspensionSetData, type TaxonomyLookup } from './jbeam';
@@ -13,7 +14,7 @@ import { axleTag, axleTags, bodyPart, engineSlotType, engineTags, isEmptyPart, S
 
 type Doc = Pick<Project, 'meta' | 'parts' | 'variables'> & Partial<Pick<Project, 'axles' | 'assignments' | 'paints' | 'powertrain'>>;
 /** Fitted suspensions' jbeam by set id: each fitted axle becomes a slot a configuration can leave empty. */
-type Sets = Readonly<Record<string, Pick<SuspensionSetData, 'parts' | 'root'>>>;
+type Sets = Readonly<Record<string, Pick<SuspensionSetData, 'parts' | 'root' | 'options'>>>;
 
 export interface SlotChoice {
   slotType: string;
@@ -115,11 +116,37 @@ export interface PcFile {
   paints?: GamePaint[];
 }
 
+/**
+ * What's in the slots of the game's own wheels (the tyre, the hubcap): those wheels stay the game's,
+ * so a tyre other than the wheel's usual one is said in the configuration, the way the game's do.
+ */
+export function wheelPicks(doc: Partial<Pick<Project, 'meta' | 'axles'>>, sets: Sets | undefined, chosen: Readonly<Record<string, string>>): Record<string, string> {
+  const out: Record<string, string> = {};
+  (doc.axles ?? []).forEach((axle, i) => {
+    const tags = axleTags(axle, i);
+    const fittings = [axle.fitted, ...(axle.alternates ?? [])].flatMap((f) => {
+      const data = f && sets?.[f.setId];
+      return f && data && doc.meta ? [{ f, data, prefix: `${doc.meta.slug}_${f === axle.fitted ? axleTag(i) : (tags.get(f.sourceId) ?? axleTag(i))}_` }] : [];
+    });
+    const fitted = new Set(Object.values(chosen));
+    const on = fittings.find((x) => fitted.has(`${x.prefix}${x.data.root}`));
+    if (!on) return;
+    const declared = new Set(Object.values(on.data.parts).concat(Object.values(on.data.options?.parts ?? {})).filter((b) => !isGameWheelPart(b)).flatMap((b) => slotRows(b).map((r) => r.key)));
+    for (const [slot, c] of Object.entries(on.f.choices ?? {})) {
+      if (declared.has(slot)) continue;
+      const own = on.data.parts[c.default] ?? on.data.options?.parts[c.default];
+      out[slot] = own && !isGameWheelPart(own) ? `${on.prefix}${c.default}` : c.default;
+    }
+  });
+  return out;
+}
+
 /** A configuration as a .pc: every slot's part (defaults where the config says nothing), and its values. */
 export function resolveConfig(doc: Doc, tax: TaxonomyLookup, config: VehicleConfig | null, sets?: Sets): PcFile {
   const parts: Record<string, string> = {};
   for (const slot of slotChoices(doc, tax, sets)) parts[slot.slotType] = slot.defaultPart;
   if (config) for (const [slot, name] of Object.entries(config.parts)) if (slot in parts) parts[slot] = name;
+  Object.assign(parts, wheelPicks(doc, sets, parts));
   return { format: 2, model: doc.meta.slug, parts, vars: { ...(config?.vars ?? {}) }, ...(doc.paints ? pcPaints({ paints: doc.paints }, config) : {}) };
 }
 

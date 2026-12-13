@@ -41,13 +41,15 @@ export interface GameBridge {
 }
 
 /** The car being driven, as the game built it (jbeamForge.lua → currentVehicle). */
-type Maybe<T> = T | false | null | undefined;
+export type Maybe<T> = T | false | null | undefined;
 export type GameBeam = [string, string, Maybe<number>?, Maybe<number>?, Maybe<number | 'FLT_MAX'>?, Maybe<number | 'FLT_MAX'>?, Maybe<string>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<string>?, Maybe<Record<string, number | boolean | string>>?];
 
 export interface GameVehicle {
   id: number;
   model: string;
   dir: string;
+  /** Its main part (not in the tree: that's what fills its slots). */
+  main?: string;
   /** It comes with the game (not a mod's car). */
   official?: boolean;
   config: { file?: string; parts?: Record<string, string>; vars?: Record<string, number>; paints?: unknown };
@@ -58,13 +60,14 @@ export interface GameVehicle {
   beams: GameBeam[];
   /** [node1, node2, node3, part] */
   torsionbars: { ids: string[]; part?: Maybe<string>; spring: number; damp: number; deform?: Maybe<number | 'FLT_MAX'>; strength?: Maybe<number | 'FLT_MAX'>; angle?: Maybe<number> }[];
-  triggers: { name: string; part?: Maybe<string>; action: string; pos: [number, number, number]; size: [number, number, number] }[];
+  triggers: { name: string; part?: Maybe<string>; action: string; /** Its other clicks. */ also?: Maybe<Record<string, string>>; pos: [number, number, number]; size: [number, number, number] }[];
   rails: { name: string; part?: Maybe<string>; links: string[]; looped: boolean; capped: boolean; slides: { id: string; spring: Maybe<number>; strength?: Maybe<number | 'FLT_MAX'>; tolerance: number; fixed: boolean }[] }[];
   tris: [string, string, string, Maybe<string>?, Maybe<Record<string, number | boolean | string>>?][];
   latches: GameLatch[];
   /** Part → the slots it sits in, then itself: "/body/door_FL/mirror_L/mirror_L". */
   paths: Record<string, string>;
-  flexbodies: { mesh: string; nodes?: string[]; part?: string }[];
+  /** `more`: what it does when what holds it bends or breaks (glass cracks). */
+  flexbodies: { mesh: string; /** Its name in the models, when it's drawn more than once. */ of?: Maybe<string>; /** Where its row puts it: metres, degrees, times. */ pos?: Maybe<[number, number, number]>; rot?: Maybe<[number, number, number]>; scale?: Maybe<[number, number, number]>; nodes?: string[]; part?: string; more?: Maybe<Record<string, number | boolean | string>> }[];
   /** Every slot of the car and the part in it. */
   tree: GameSlot[];
   refNodes?: Record<'ref' | 'back' | 'left' | 'up' | 'leftCorner' | 'rightCorner', string | undefined>;
@@ -114,7 +117,20 @@ const MY_SCRIPTS = `/${GAME_LIBRARY}/scripts/mine/`;
 
 type Handler = (req: never) => unknown;
 
-export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; game: { vehicle: () => Promise<GameVehicle | null>; cutCar: (car: GameVehicle) => Promise<DrivenCar>; spawn: (model: string, config?: string) => Promise<void>; close: () => Promise<void>; draw: (structure: { nodes: [number, number, number][]; beams: [number, number][] } | null) => Promise<void> } } {
+/** Where the game's camera goes to be the viewport's, in the car's own space, and which of the car's meshes fade. */
+export interface WorldLook {
+  eye: readonly number[];
+  forward: readonly number[];
+  up: readonly number[];
+  fov: number;
+  /** The whole car's opacity, then meshes hidden and meshes kept solid. `faded` changes whenever those do. */
+  faded?: string;
+  alpha?: number;
+  hide?: string[];
+  show?: string[];
+}
+
+export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; game: { vehicle: () => Promise<GameVehicle | null>; cutCar: (car: GameVehicle) => Promise<DrivenCar>; spawn: (model: string, config?: string, stay?: boolean) => Promise<void>; close: () => Promise<void>; draw: (structure: { nodes: [number, number, number][]; beams: [number, number][] } | null) => Promise<void>; look: (look: WorldLook | null) => Promise<void>; car: () => Promise<{ id: number; model: string; config: string } | null> } } {
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
   const emit = (channel: EventChannel, payload: unknown) => listeners.get(channel)?.forEach((l) => l(payload));
 
@@ -388,9 +404,11 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
     vehicle: () => lua<GameVehicle | null>('vehicle:current').then(gameVehicle),
     /** The driven car's suspensions, engine and gearbox cut into the set folder the pickers read, and a model of the rest. */
     cutCar: (car: GameVehicle) => cutDrivenCar(lua, car),
-    spawn: (model: string, config?: string) => lua<void>('vehicle:spawn', { model, ...(config ? { config } : {}) }),
+    spawn: (model: string, config?: string, stay?: boolean) => lua<void>('vehicle:spawn', { model, ...(config ? { config } : {}), ...(stay ? { stay } : {}) }),
     measure: (model: string, config?: string) => lua<{ model: string; config: string }>('vehicle:measure', { model, ...(config ? { config } : {}) }),
     model: () => lua<string | null>('vehicle:model'),
+    configs: () =>
+      lua<{ model: string; name: string; current: Maybe<string>; ready: boolean; configs: { file: string; name: string }[] } | null>('vehicle:configs').then((c) => (c ? { ...c, current: c.current || null, configs: list<{ file: string; name: string }>(c.configs) } : null)),
     telemetry: () => lua<Record<string, unknown> | null>('vehicle:telemetry'),
     checks: (wait = 0, only: string[] = []) => lua<{ started: boolean }>('vehicle:checks', { wait, only }),
     checksStatus: () => lua<{ stage: string; checks: Record<string, CheckResult> } | null>('vehicle:checksStatus'),
@@ -409,6 +427,8 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
     },
     close: () => lua<void>('ui:close'),
     draw: (structure: { nodes: [number, number, number][]; beams: [number, number][] } | null) => lua<void>('world:draw', structure),
+    look: (look: WorldLook | null) => lua<void>('world:look', look ?? {}),
+    car: () => lua<{ id: number; model: string; config: string } | null>('world:car'),
   };
 
   bridge.on('JBeamForgeEvent', (payload) => {

@@ -45,6 +45,7 @@ export function buildShaped(base: BufferGeometry, shape: Shape, model: MeshModel
   const src = base.index ? base.toNonIndexed() : base;
   const corners = shape.triCount * 3;
   const out = new BufferGeometry();
+  if (base.userData.frame) out.userData = { frame: base.userData.frame as number[] };
   // Corners of each output triangle in the source's attribute arrays (added triangles borrow their neighbour's).
   const from = new Int32Array(corners);
   for (let t = 0; t < shape.triCount; t++) {

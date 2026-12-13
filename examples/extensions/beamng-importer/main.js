@@ -7,14 +7,18 @@
 //   1. makes a new mod ("<car>_edit", so it never clashes with the original);
 //   2. asks you to declare you own the game and the mod will be free;
 //   3. imports every .dae model of the vehicle (BeamNG space, 1:1: no scaling);
-//   4. reads the jbeam, picks the parts of the default configuration, and adds
-//      their nodes, beams and collision triangles with their values (spring,
+//   4. asks which of the car's configurations to open (its .pc files), reads the
+//      jbeam, picks the parts of that one, and adds their nodes, beams and collision triangles with their values (spring,
 //      damping, weight, collision…), tied to the mod's parts by the meshes
 //      each jbeam part draws (its flexbodies);
 //   5. keeps every .jbeam, .pc and info file with the project (Reference car
 //      panel) so nothing is lost: hydros, slidenodes, powertrain, controllers
 //      and the like are there to copy from.
 // Nodes come in as hand-placed, so Generate keeps them.
+//
+// "Open another configuration of this car" takes the project's parts and
+// structure to another of the car's .pc files, from the files kept with it.
+// What both configurations have keeps your changes.
 
 const NODE_ID = /^[A-Za-z][A-Za-z0-9_]*$/;
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
@@ -30,6 +34,15 @@ forge.commands.register({
   run: () =>
     importVehicle().catch((err) => {
       forge.ui.notify(`Import stopped: ${err && err.message ? err.message : String(err)}`, 'danger');
+    }),
+});
+
+forge.commands.register({
+  id: 'open-configuration',
+  label: 'Open another configuration of this car',
+  run: (config) =>
+    openConfiguration(config).catch((err) => {
+      forge.ui.notify(`Not opened: ${err && err.message ? err.message : String(err)}`, 'danger');
     }),
 });
 
@@ -67,33 +80,10 @@ async function importVehicle() {
     textBytes += f.size;
   }
   const info = parseJson(texts['info.json']) || {};
-  const parts = {};
-  for (const [rel, text] of Object.entries(texts)) {
-    if (!/\.jbeam$/i.test(rel)) continue;
-    try {
-      const doc = await forge.jbeam.parse(text);
-      for (const [name, body] of Object.entries(doc || {})) if (body && typeof body === 'object' && !Array.isArray(body)) parts[name] = body;
-    } catch (err) {
-      forge.log(`skipped ${rel}: ${err.message}`);
-    }
-  }
-  const main = Object.keys(parts).find((n) => parts[n].slotType === 'main');
-  if (!main) throw new Error('No main part (slotType "main") in the jbeam files.');
-
-  // ---- the default configuration's parts
-  const pcName = typeof info.default_pc === 'string' ? info.default_pc : Object.keys(texts).find((r) => /\.pc$/i.test(r) && !r.includes('/'))?.replace(/\.pc$/i, '');
-  const pc = (pcName && parseJson(texts[`${pcName}.pc`])) || { parts: {} };
-  const chosen = pc.parts || {};
-  const included = [];
-  const parentOf = {};
-  const visit = (name, parent) => {
-    if (!name || !parts[name] || included.includes(name)) return;
-    included.push(name);
-    parentOf[name] = parent;
-    for (const s of slotsOf(parts[name])) visit(Object.prototype.hasOwnProperty.call(chosen, s.name) ? chosen[s.name] : s.default, name);
-  };
-  visit(main, null);
-  const variables = variableDefaults(included.map((n) => parts[n]));
+  const parts = await readParts(texts);
+  const pcName = await chooseConfig(texts, typeof info.default_pc === 'string' ? info.default_pc : null);
+  if (pcName === false) return;
+  const { included, parentOf, variables } = partsOn(parts, texts, pcName);
 
   // ---- the new mod, and the porting declaration
   const niceName = await displayName(info, carId);
@@ -106,20 +96,128 @@ async function importVehicle() {
   const models = files.filter((f) => /\.dae$/i.test(f.name));
   if (!models.length) forge.ui.notify('The vehicle has no .dae models in its folder (they may be in vehicles/common).', 'warning');
   const meshes = [];
+  // A car of the game's own wears the game's materials by name: its textures are spread over the whole install.
+  const stock = /[\\/]content[\\/]vehicles[\\/][^\\/]+\.zip$/i.test(picked);
   for (const m of models) {
     forge.ui.notify(`Importing ${m.name}…`);
-    const r = await forge.import.file(m.path);
+    const r = await forge.import.file(m.path, stock ? { gameMaterials: true } : {});
     meshes.push(...r.meshes);
   }
 
+  const brought = await bringStructure({ label: `Bring over ${niceName}'s structure`, parts, included, parentOf, variables, meshes });
+  const { nodes, beams, tris, skipped, ignore } = brought;
+
+  // ---- keep the files and the spec sheet
+  const specs = {};
+  for (const k of ['Name', 'Brand', 'Author', 'Body Style', 'Country', 'Type', 'Derby Class', 'Region']) if (typeof info[k] === 'string' && info[k]) specs[k] = info[k];
+  if (info.Years && Number.isFinite(info.Years.min)) specs.Years = `${info.Years.min}–${info.Years.max}`;
+  const pcInfo = parseJson(texts[`info_${pcName}.json`]) || {};
+  for (const k of ['Configuration', 'Weight', 'Power', 'Torque', 'Top Speed', '0-100 km/h', 'Drivetrain', 'Transmission', 'Fuel Type']) if (pcInfo[k] !== undefined && typeof pcInfo[k] !== 'object') specs[k] = String(pcInfo[k]);
+  specs['Imported parts'] = `${included.length} of ${Object.keys(parts).length} (configuration ${pcName || 'default'})`;
+  await forge.project.setReference({ game: 'BeamNG.drive', carId, folder, files: texts, specs, config: pcName });
+
+  const extra = [];
+  for (const name of included) for (const section of ['hydros', 'slidenodes', 'rails', 'pressureWheels', 'powertrain', 'controller']) if (parts[name][section]) extra.push(section);
+  forge.ui.notify(
+    `${niceName}: ${meshes.length - ignore.length} meshes, ${nodes.length} nodes, ${beams.length} beams, ${tris.length} triangles.` +
+      (extra.length ? ` Also in its jbeam (see Reference car → Files): ${[...new Set(extra)].join(', ')}.` : '') +
+      (skipped.options ? ` ${skipped.options} values that used expressions were left at the part's defaults.` : ''),
+    'success',
+  );
+}
+
+/** Every jbeam part in the car's files, by name. */
+async function readParts(texts) {
+  const parts = {};
+  for (const [rel, text] of Object.entries(texts)) {
+    if (!/\.jbeam$/i.test(rel)) continue;
+    try {
+      const doc = await forge.jbeam.parse(text);
+      for (const [name, body] of Object.entries(doc || {})) if (body && typeof body === 'object' && !Array.isArray(body)) parts[name] = body;
+    } catch (err) {
+      forge.log(`skipped ${rel}: ${err.message}`);
+    }
+  }
+  return parts;
+}
+
+/** Which configuration to open: asked when the car has several. Null: it has none; false: cancelled. */
+async function chooseConfig(texts, standard) {
+  const names = Object.keys(texts).filter((r) => /\.pc$/i.test(r) && !r.includes('/')).map((r) => r.replace(/\.pc$/i, '')).sort((a, b) => a.localeCompare(b));
+  if (names.length < 2) return names[0] || null;
+  const label = (n) => {
+    const said = (parseJson(texts[`info_${n}.json`]) || {}).Configuration;
+    const words = typeof said === 'string' && said && !/^vehiclesData\./.test(said) ? said : n.replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    return n === standard ? `${words} (the game’s default)` : words;
+  };
+  const picked = await forge.ui.choose('Which configuration?', names.map((n) => ({ value: n, label: label(n) })), names.includes(standard) ? standard : names[0]);
+  return picked || false;
+}
+
+/** The parts a configuration puts on the car, what each sits on, and the tuning values. */
+function partsOn(parts, texts, pcName) {
+  const pc = (pcName && parseJson(texts[`${pcName}.pc`])) || {};
+  const chosen = pc.parts && typeof pc.parts === 'object' ? pc.parts : pc;
+  const main = (typeof pc.mainPartName === 'string' && parts[pc.mainPartName] && pc.mainPartName) || Object.keys(parts).find((n) => parts[n].slotType === 'main');
+  if (!main) throw new Error('No main part (slotType "main") in the jbeam files.');
+  const included = [];
+  const parentOf = {};
+  const has = (k) => typeof chosen[k] === 'string';
+  const visit = (name, parent, path) => {
+    if (!name || !parts[name] || included.includes(name)) return;
+    included.push(name);
+    parentOf[name] = parent;
+    for (const s of slotsOf(parts[name])) {
+      const at = `${path}${s.name}/`;
+      const pick = has(at) ? chosen[at] : has(s.name) ? chosen[s.name] : s.default;
+      visit(pick && pick !== 'none' && !parts[pick] ? s.default : pick, name, at);
+    }
+  };
+  visit(main, null, '/');
+  const variables = variableDefaults(included.map((n) => parts[n]));
+  for (const [k, v] of Object.entries(pc.vars || {})) if (Number.isFinite(v)) variables[k.replace(/^\$/, '')] = v;
+  return { included, parentOf, variables };
+}
+
+/** Another of the car's configurations, in the project that's open. */
+async function openConfiguration(wanted) {
+  const doc = await forge.project.get();
+  const ref = doc && doc.reference;
+  if (!ref || ref.kind !== 'game' || !/^beamng/i.test(ref.game || '')) throw new Error('this project wasn’t started from a BeamNG car.');
+  const parts = await readParts(ref.files);
+  const pcName = typeof wanted === 'string' && `${wanted}.pc` in ref.files ? wanted : await chooseConfig(ref.files, ref.config || null);
+  if (!pcName) return;
+  if (pcName === ref.config) {
+    forge.ui.notify('That configuration is the one that’s open.');
+    return;
+  }
+  const { included, parentOf, variables } = partsOn(parts, ref.files, pcName);
+  const before = new Set(partsOn(parts, ref.files, ref.config || null).included);
+  const meshes = [...new Set([...Object.keys(doc.assignments), ...doc.ignoredMeshes])].filter((k) => !k.includes('/')).map((key) => ({ key, name: key.slice(key.indexOf(':') + 1) }));
+  const { nodes, beams } = await bringStructure({ label: `Open the ${pcName} configuration`, parts, included, parentOf, variables, meshes, before, reference: { ...ref, config: pcName } });
+  forge.ui.notify(`Now the ${pcName.replace(/_/g, ' ')} configuration: ${nodes.length} nodes, ${beams.length} beams. Undo takes it back.`, 'success');
+}
+
+/**
+ * The parts' meshes sorted into the mod's parts, and their nodes, beams and triangles on them.
+ * `before`: the parts of the configuration the project had, when it goes from one to another.
+ */
+async function bringStructure({ label, parts, included, parentOf, variables, meshes, before, reference }) {
   // Which jbeam part draws which mesh.
   const meshPart = {};
   for (const name of included) for (const row of tableRows(parts[name].flexbodies)) if (typeof row.mesh === 'string' && !(row.mesh in meshPart)) meshPart[row.mesh] = name;
+  // What it moves (steering wheel, needles, pedals) is drawn by its props.
+  for (const name of included) for (const row of tableRows(parts[name].props)) if (typeof row.mesh === 'string' && !/^(SPOT|POINT)LIGHT$/.test(row.mesh) && !(row.mesh in meshPart)) meshPart[row.mesh] = name;
 
-  await forge.parts.autoClassify();
+  // Meshes this configuration puts on the car that another had set aside are sorted into parts again.
   let doc = await forge.project.get();
+  const on = new Set(meshes.filter((m) => baseName(m.name) in meshPart).map((m) => m.key));
+  if (doc.ignoredMeshes.some((k) => on.has(k))) await forge.project.update('Show this configuration', [{ op: 'replace', path: '/ignoredMeshes', value: doc.ignoredMeshes.filter((k) => !on.has(k)) }]);
+  await forge.parts.autoClassify();
+  doc = await forge.project.get();
   // Meshes no included part draws (other configurations' parts, LODs) are set aside.
   const ignore = meshes.filter((m) => !(baseName(m.name) in meshPart)).map((m) => m.key);
+
   // A body part to fall back on.
   let body = doc.parts.find((p) => p.taxonomyId === 'body') || doc.parts.find((p) => !p.parentPartId);
   if (!body) {
@@ -138,6 +236,12 @@ async function importVehicle() {
     votes[jp][pp] = (votes[jp][pp] || 0) + 1;
   }
   const partFor = {};
+  // The shell is the mod's body whatever its trim was sorted as: the part the game tells front and up
+  // by, or the one with the most nodes.
+  const count = (n) => tableRows(parts[n].nodes).length;
+  const shells = included.filter((n) => count(n) && tableRows(parts[n].refNodes).length);
+  const shell = (shells.length ? shells : included.filter(count)).sort((a, b) => count(b) - count(a))[0];
+  if (shell) partFor[shell] = body.id;
   const resolve = (name) => {
     if (partFor[name]) return partFor[name];
     const v = votes[name];
@@ -185,7 +289,33 @@ async function importVehicle() {
       tris.push(clean({ ids: [row.id1, row.id2, row.id3], partId, options: options(row, TRI_SKIP, skipped) }));
     }
   }
-  const ignored = [...new Set([...doc.ignoredMeshes, ...ignore])];
+  // Going from one configuration to another: what both have stays as you left it, and so does what you added.
+  if (before) {
+    const was = { nodes: new Set(), beams: new Set(), tris: new Set() };
+    const all = { nodes: new Set(), beams: new Set(), tris: new Set() };
+    const pair = (r) => [r.id1, r.id2].sort().join(' ');
+    const three = (ids) => [...ids].sort().join(' ');
+    for (const [name, body] of Object.entries(parts))
+      for (const set of before.has(name) && included.includes(name) ? [was, all] : [all]) {
+        for (const r of tableRows(body.nodes)) set.nodes.add(r.id);
+        for (const r of tableRows(body.beams)) set.beams.add(pair(r));
+        for (const r of tableRows(body.triangles)) set.tris.add(three([r.id1, r.id2, r.id3]));
+      }
+    const merge = (fresh, old, key, kind) => {
+      const now = new Map(fresh.map((x) => [key(x), x]));
+      const had = new Map(old.map((x) => [key(x), x]));
+      // In both: as it is in the project, gone if it was deleted there.
+      const out = fresh.filter((x) => !was[kind].has(key(x)) || had.has(key(x))).map((x) => (was[kind].has(key(x)) ? { ...had.get(key(x)), partId: x.partId } : x));
+      for (const x of old) if (!now.has(key(x)) && !all[kind].has(key(x))) out.push(x);
+      return out;
+    };
+    const keptParts = new Set(doc.parts.map((p) => p.id));
+    nodes.splice(0, nodes.length, ...merge(nodes, doc.nodes, (n) => n.id, 'nodes').filter((n) => keptParts.has(n.partId)));
+    const here = new Set(nodes.map((n) => n.id));
+    beams.splice(0, beams.length, ...merge(beams, doc.beams, pair, 'beams').filter((b) => here.has(b.id1) && here.has(b.id2)));
+    tris.splice(0, tris.length, ...merge(tris, doc.tris, (t) => three(t.ids), 'tris').filter((t) => t.ids.every((id) => here.has(id))));
+  }
+  const ignored = [...new Set([...doc.ignoredMeshes.filter((k) => !on.has(k)), ...ignore])];
   for (const k of ignore) delete assignments[k];
   // Parts sorted out for meshes that were then set aside are left empty: drop them.
   const used = new Set([...Object.values(assignments), ...nodes.map((n) => n.partId)]);
@@ -213,13 +343,29 @@ async function importVehicle() {
   }
   // A part the game draws on other parts' nodes (lights, glass, grille…) has none of its own: it rides on its parent's.
   // One that came with nodes keeps them, even if its kind usually rides (the Pigeon's gauges have their own).
+  // A part with no nodes anywhere above it (an exhaust sorted under an empty "Exhaust system") hangs on
+  // the mod's part for what it's on in the game, or it has nothing to be bound to.
+  const kept = new Set(keep.map((p) => p.id));
+  const chain = (id) => {
+    const out = [];
+    for (let p = keep.find((x) => x.id === id); p && !out.includes(p.id); p = keep.find((x) => x.id === p.parentPartId)) out.push(p.id);
+    return out;
+  };
+  const most = [...kept].filter(hasNodes).sort((a, b) => nodes.filter((n) => n.partId === b).length - nodes.filter((n) => n.partId === a).length)[0];
+  for (const p of keep) {
+    if (!hasMeshes(p.id) || chain(p.id).some(hasNodes)) continue;
+    let up = null;
+    for (let jp = Object.keys(partFor).find((n) => partFor[n] === p.id), i = 0; jp && !up && i < 64; jp = parentOf[jp], i++) if (kept.has(partFor[jp]) && hasNodes(partFor[jp]) && !chain(partFor[jp]).includes(p.id)) up = partFor[jp];
+    up = up || (kept.has(body.id) && hasNodes(body.id) ? body.id : most);
+    if (up && up !== p.id) p.parentPartId = up;
+  }
   const proxyParts = { ...doc.proxy.parts };
   const settings = (role) => ({ mode: 'hull', detail: 0.5, symmetry: true, maxEdge: 0, minEdge: 0, inset: 0, bracing: 'none', attachment: 'bolted', massKg: null, role });
   for (const p of keep) {
     if (hasNodes(p.id)) proxyParts[p.id] = { ...(proxyParts[p.id] || settings('own')), role: 'own' };
     else if (p.parentPartId && hasMeshes(p.id)) proxyParts[p.id] = settings('rides');
   }
-  await forge.project.update(`Bring over ${niceName}'s structure`, [
+  await forge.project.update(label, [
     { op: 'replace', path: '/parts', value: keep },
     { op: 'replace', path: '/nodes', value: nodes },
     { op: 'replace', path: '/beams', value: beams },
@@ -228,25 +374,10 @@ async function importVehicle() {
     { op: 'replace', path: '/ignoredMeshes', value: ignored },
     { op: 'replace', path: '/proxy/parts', value: proxyParts },
     { op: 'replace', path: '/proxy/refNodes', value: refNodesOf(included.map((n) => parts[n]), nodes) },
+    { op: 'replace', path: '/hinges', value: doc.hinges.filter((h) => kept.has(h.partId)) },
+    ...(reference ? [{ op: 'replace', path: '/reference', value: reference }] : []),
   ]);
-
-  // ---- keep the files and the spec sheet
-  const specs = {};
-  for (const k of ['Name', 'Brand', 'Author', 'Body Style', 'Country', 'Type', 'Derby Class', 'Region']) if (typeof info[k] === 'string' && info[k]) specs[k] = info[k];
-  if (info.Years && Number.isFinite(info.Years.min)) specs.Years = `${info.Years.min}–${info.Years.max}`;
-  const pcInfo = parseJson(texts[`info_${pcName}.json`]) || {};
-  for (const k of ['Configuration', 'Weight', 'Power', 'Torque', 'Top Speed', '0-100 km/h', 'Drivetrain', 'Transmission', 'Fuel Type']) if (pcInfo[k] !== undefined && typeof pcInfo[k] !== 'object') specs[k] = String(pcInfo[k]);
-  specs['Imported parts'] = `${included.length} of ${Object.keys(parts).length} (configuration ${pcName || 'default'})`;
-  await forge.project.setReference({ game: 'BeamNG.drive', carId, folder, files: texts, specs });
-
-  const extra = [];
-  for (const name of included) for (const section of ['hydros', 'slidenodes', 'rails', 'pressureWheels', 'powertrain', 'controller']) if (parts[name][section]) extra.push(section);
-  forge.ui.notify(
-    `${niceName}: ${meshes.length - ignore.length} meshes, ${nodes.length} nodes, ${beams.length} beams, ${tris.length} triangles.` +
-      (extra.length ? ` Also in its jbeam (see Reference car → Files): ${[...new Set(extra)].join(', ')}.` : '') +
-      (skipped.options ? ` ${skipped.options} values that used expressions were left at the part's defaults.` : ''),
-    'success',
-  );
+  return { nodes, beams, tris, skipped, ignore };
 }
 
 /**
