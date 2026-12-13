@@ -1,3 +1,4 @@
+import { namedMeshes } from '../jbeam/meshFormula';
 import { isJbeamObject, type JbeamObject, type JbeamValue } from '../jbeam/parse';
 import { turnedOffset } from '../jbeam/placing';
 import { readTable } from '../jbeam/tables';
@@ -18,10 +19,18 @@ import { firstSlotType, slotTypesOf } from '../jbeam/slots';
 
 export type V3 = [number, number, number];
 
-/** The defaults of a part's variables table ($caster_F → 0…). */
+/** The numbers in a part's components, as formulas name them ("$components.dualyOffsets_R.offsetInner"). */
+export function componentValues(part: JbeamObject): [string, number][] {
+  const walk = (o: JbeamObject, path: string): [string, number][] =>
+    Object.entries(o).flatMap(([k, v]): [string, number][] => (typeof v === 'number' || typeof v === 'boolean' ? [[`${path}.${k}`, Number(v)]] : isJbeamObject(v) ? walk(v, `${path}.${k}`) : []));
+  return isJbeamObject(part.components) ? walk(part.components, '$components') : [];
+}
+
+/** The defaults of a part's variables table ($caster_F → 0…), and its components. */
 export function variableDefaults(parts: Iterable<JbeamObject>): Map<string, number> {
   const out = new Map<string, number>();
   for (const p of parts) {
+    for (const [k, v] of componentValues(p)) out.set(k, v);
     const t = p.variables;
     if (!Array.isArray(t) || !Array.isArray(t[0])) continue;
     const col = t[0].map(String).indexOf('default');
@@ -31,41 +40,91 @@ export function variableDefaults(parts: Iterable<JbeamObject>): Map<string, numb
 }
 
 /**
- * A coordinate as a number: plain numbers, a "$variable" or a "$=…" formula of numbers, variables,
- * + - * / and brackets (positions the game lets tuning move: "$=-1.147-$caster_F"). NaN when it
- * can't be worked out.
+ * A coordinate as a number: plain numbers, a "$variable" or a "$=…" formula of the kind the game's
+ * files place things with: numbers, variables, components, + - * / and brackets
+ * ("$=-1.147-$caster_F"), "$loadPosition == nil and 0 or $loadPosition" and
+ * "case($trackwidth_F == nil, $trackoffset_F+0.3, $trackwidth_F)". A variable nobody sets counts as
+ * nil where that's asked, else as 0. NaN when it can't be worked out.
  */
 export function coordinate(v: JbeamValue | undefined, vars: ReadonlyMap<string, number>): number {
   if (typeof v === 'number') return v;
   if (typeof v !== 'string' || !v.startsWith('$')) return NaN;
   const src = v.startsWith('$=') ? v.slice(2) : v;
-  const tokens = src.match(/\$[A-Za-z_][A-Za-z0-9_]*|\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+|[-+*/()]/g) ?? [];
+  const tokens = src.match(/\$components(?:\.[A-Za-z_][A-Za-z0-9_]*)+|\$[A-Za-z_][A-Za-z0-9_]*|[A-Za-z]+|\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+|[=~<>]=|[-+*/(),<>]/g) ?? [];
   if (tokens.join('') !== src.replace(/\s+/g, '')) return NaN;
+  type Val = number | boolean | undefined;
   let i = 0;
-  const atom = (): number => {
+  let bad = false;
+  const num = (x: Val) => Number(x ?? 0);
+  const yes = (x: Val) => x !== undefined && x !== false;
+  const expect = (t: string) => {
+    if (tokens[i++] !== t) bad = true;
+  };
+  const atom = (): Val => {
     const t = tokens[i++];
-    if (t === '-') return -atom();
-    if (t === '+') return atom();
+    if (t === '-') return -num(atom());
+    if (t === '+') return num(atom());
+    if (t === 'not') return !yes(atom());
     if (t === '(') {
-      const r = sum();
-      i++; // ')'
+      const r = either();
+      expect(')');
       return r;
     }
-    if (t?.startsWith('$')) return vars.get(t) ?? 0;
-    return t === undefined ? NaN : Number(t);
+    if (t === 'case') {
+      expect('(');
+      const when = either();
+      expect(',');
+      const a = either();
+      expect(',');
+      const b = either();
+      expect(')');
+      return yes(when) ? a : b;
+    }
+    if (t === 'nil') return undefined;
+    if (t === 'true' || t === 'false') return t === 'true';
+    if (t?.startsWith('$')) return vars.get(t);
+    if (t === undefined || !/^[\d.]/.test(t)) bad = true;
+    return Number(t);
   };
-  const product = (): number => {
+  const product = (): Val => {
     let r = atom();
-    while (tokens[i] === '*' || tokens[i] === '/') r = tokens[i++] === '*' ? r * atom() : r / atom();
+    while (tokens[i] === '*' || tokens[i] === '/') r = tokens[i++] === '*' ? num(r) * num(atom()) : num(r) / num(atom());
     return r;
   };
-  const sum = (): number => {
+  const sum = (): Val => {
     let r = product();
-    while (tokens[i] === '+' || tokens[i] === '-') r = tokens[i++] === '+' ? r + product() : r - product();
+    while (tokens[i] === '+' || tokens[i] === '-') r = tokens[i++] === '+' ? num(r) + num(product()) : num(r) - num(product());
     return r;
   };
-  const r = sum();
-  return i === tokens.length ? r : NaN;
+  const compared = (): Val => {
+    const a = sum();
+    const op = tokens[i] ?? '';
+    if (!/^(?:[=~<>]=|[<>])$/.test(op)) return a;
+    i++;
+    const b = sum();
+    const same = a === undefined || b === undefined ? a === b : num(a) === num(b);
+    return op === '==' ? same : op === '~=' ? !same : op === '<' ? num(a) < num(b) : op === '>' ? num(a) > num(b) : op === '<=' ? num(a) <= num(b) : num(a) >= num(b);
+  };
+  const both = (): Val => {
+    let r = compared();
+    while (tokens[i] === 'and') {
+      i++;
+      const b = compared();
+      if (yes(r)) r = b;
+    }
+    return r;
+  };
+  const either = (): Val => {
+    let r = both();
+    while (tokens[i] === 'or') {
+      i++;
+      const b = both();
+      if (!yes(r)) r = b;
+    }
+    return r;
+  };
+  const r = either();
+  return i === tokens.length && !bad ? num(r) : NaN;
 }
 
 /**
@@ -124,6 +183,9 @@ export function externalNodeRefs(parts: Record<string, JbeamObject>, vehicleNode
   return out;
 }
 
+/** The car's own rows with a corner on a set's points. */
+type HomeRows = readonly { ids: readonly string[]; options?: Readonly<Record<string, number | string | boolean>> | undefined }[] | undefined;
+
 export interface TransplantInput {
   parts: Record<string, JbeamObject>;
   /** The root part (the suspension itself). */
@@ -163,6 +225,8 @@ export interface TransplantInput {
   fallbackGroup?: string;
   /** The set's own nodes its car's body also held (the Autobello's fx0): bolted to the new body. */
   held?: readonly string[];
+  /** The set is where it was on its own car: held by that car's own beams, not by bolts. Not with a track change or an offset. */
+  home?: { joints: readonly { node: string; to: string; options?: Readonly<Record<string, number | string | boolean>> | undefined }[]; without: readonly string[]; tris?: HomeRows; bars?: HomeRows; /** Rails of the body its nodes slide on there. */ rails?: readonly string[] };
   /** The axle's track against the set's own: hubs slide out, arms stretch from their inner ends, the wheel slots follow (see suspension/track.ts). Unset: as the game made it. */
   track?: TrackChange;
   /**
@@ -251,7 +315,8 @@ function rewriteSlots(table: JbeamValue, rewrites: Readonly<Record<string, { slo
     if (i === 0 || !Array.isArray(row) || typeof row[typeCol] !== 'string') return row;
     const r = rewrites[row[typeCol]];
     if (!r) return row;
-    return row.map((c, j) => (j === typeCol ? r.slotType : j === defCol ? r.part : j === allowCol && Array.isArray(c) ? [r.slotType] : c));
+    // That set is put in its place on its own: what this slot did to the part it held is in there already.
+    return row.map((c, j) => (isJbeamObject(c) ? Object.fromEntries(Object.entries(c).filter(([k]) => !/^node(Offset|Move|Rotate)\d{0,2}$/.test(k))) : j === typeCol ? r.slotType : j === defCol ? r.part : j === allowCol && Array.isArray(c) ? [r.slotType] : c));
   });
 }
 
@@ -262,6 +327,8 @@ export interface TransplantResult {
   /** Original body node → the new car's node it now attaches to. */
   attached: Record<string, string>;
   warnings: string[];
+  /** Held only as its own car held it: nothing on the body carries more than it did there. */
+  asInGame?: boolean;
 }
 
 /**
@@ -352,82 +419,12 @@ export function shiftOffset(v: JbeamValue, d: number): JbeamValue {
   return v;
 }
 
-/**
- * Slot offsets baked into the parts: a part placed in a slot with a nodeOffset (the MD-Series' own
- * wheel in its hub's wheel slot) states its nodes in the slot's frame, and the game moves them by the
- * offset (x by the node's side, y and z as they are; a chain of slots adds up). Those nodes moved,
- * and the offsets taken off the rows, so every reader of the set sees where the nodes really are:
- * read as they came, the MD-Series' wheels sat 1.3 m in front of its axle and 0.5 m apart.
- */
-export function bakeSlotOffsets(parts: Record<string, JbeamObject>): Record<string, JbeamObject> {
-  const vars = variableDefaults(Object.values(parts));
-  const out: Record<string, JbeamObject> = { ...parts };
-  const num = (v: JbeamValue | undefined) => {
-    const n = coordinate(v, vars);
-    return Number.isFinite(n) ? n : 0;
-  };
-  const shiftNodes = (name: string, d: V3) => {
-    const p = out[name];
-    if (!p || !Array.isArray(p.nodes) || !Array.isArray(p.nodes[0])) return;
-    const h = p.nodes[0].map(String);
-    const [ix, iy, iz] = [h.indexOf('posX'), h.indexOf('posY'), h.indexOf('posZ')];
-    if (ix < 0 || iy < 0 || iz < 0) return;
-    out[name] = {
-      ...p,
-      nodes: p.nodes.map((row, i) => {
-        if (i === 0 || !Array.isArray(row)) return row;
-        const r = [...row];
-        r[ix] = shiftOffset(r[ix] ?? 0, num(r[ix]) < 0 ? -d[0] : d[0]);
-        r[iy] = shiftOffset(r[iy] ?? 0, d[1]);
-        r[iz] = shiftOffset(r[iz] ?? 0, d[2]);
-        return r;
-      }),
-    };
-  };
-  const seen = new Set<string>();
-  const walk = (name: string, acc: V3) => {
-    if (seen.has(name)) return;
-    seen.add(name);
-    const p = out[name];
-    if (!p) return;
-    for (const table of ['slots', 'slots2'] as const) {
-      const t = p[table];
-      if (!Array.isArray(t) || !Array.isArray(t[0])) continue;
-      const h = t[0].map(String);
-      const defCol = h.indexOf('default');
-      const rows = t.map((row, i) => {
-        if (i === 0 || !Array.isArray(row)) return row;
-        const child = defCol >= 0 && typeof row[defCol] === 'string' ? (row[defCol]) : '';
-        const last = row[row.length - 1];
-        const o = isJbeamObject(last) && isJbeamObject(last.nodeOffset) ? last.nodeOffset : null;
-        const here: V3 = o ? [acc[0] + num(o.x), acc[1] + num(o.y), acc[2] + num(o.z)] : acc;
-        if (child && out[child]) {
-          if (here.some((v) => Math.abs(v) > 1e-9)) shiftNodes(child, here);
-          walk(child, here);
-        }
-        if (!o || !child || !out[child]) return row;
-        const { nodeOffset: _gone, ...rest } = last as JbeamObject;
-        return Object.keys(rest).length ? [...row.slice(0, -1), rest] : row.slice(0, -1);
-      });
-      out[name] = { ...out[name]!, [table]: rows };
-    }
-  };
-  const children = new Set<string>();
-  for (const p of Object.values(parts)) for (const table of ['slots', 'slots2'] as const) {
-    const t = p[table];
-    if (!Array.isArray(t) || !Array.isArray(t[0])) continue;
-    const defCol = t[0].map(String).indexOf('default');
-    for (const row of t.slice(1)) if (Array.isArray(row) && typeof row[defCol] === 'string') children.add(row[defCol]);
-  }
-  for (const name of Object.keys(parts)) if (!children.has(name)) walk(name, [0, 0, 0]);
-  return out;
-}
-
 /** Slot rows' nodeOffset {x, y, z} (where child parts such as wheels sit) moved with the suspension. */
-function shiftSlotOffsets(table: JbeamValue, offset: V3): JbeamValue {
+function shiftSlotOffsets(table: JbeamValue, offset: V3, /** Slot types only the set's own parts fit: their points are moved, not their slots. */ own: ReadonlySet<string>): JbeamValue {
   if (!Array.isArray(table)) return table;
   return table.map((row, i) => {
     if (i === 0 || !Array.isArray(row)) return row;
+    if (row.some((c) => typeof c === 'string' ? own.has(c) : Array.isArray(c) && c.some((x) => typeof x === 'string' && own.has(x)))) return row;
     return row.map((cell) => {
       if (!isJbeamObject(cell) || !isJbeamObject(cell.nodeOffset)) return cell;
       const o = cell.nodeOffset;
@@ -446,16 +443,19 @@ function shiftSlotOffsets(table: JbeamValue, offset: V3): JbeamValue {
  * == true and 3.0 or 2.0", the Sunburst's rally arms): the mod declares no components, so the game
  * takes the "or" value. Written out as that value, so every reader of the mod sees the same number.
  */
-const COMPONENT_SWITCH = /^\$=\s*\$components\.\w+\s*==\s*true\s+and\s+(\S+)\s+or\s+(\S+)\s*$/;
-export function bakeComponents(value: JbeamValue): JbeamValue {
+/** Components the game's shared parts bring, there for every car: whether twin rear wheels run as one (its "dually type" part). */
+const GAME_COMPONENTS = ['simplifiedDuallies'];
+const COMPONENT_SWITCH = /^\$=\s*\$components\.(\w+)(?:\.\w+)*\s*(?:==\s*true|~=\s*nil)\s+and\s+(\S+)\s+or\s+(\S+)\s*$/;
+export function bakeComponents(value: JbeamValue, has: ReadonlySet<string> = new Set()): JbeamValue {
   if (typeof value === 'string') {
     const m = COMPONENT_SWITCH.exec(value);
-    if (!m) return value;
-    const n = Number(m[2]);
-    return Number.isFinite(n) ? n : value;
+    if (!m || has.has(m[1]!)) return value;
+    const n = Number(m[3]);
+    const name = /^'([^']*)'$/.exec(m[3]!);
+    return Number.isFinite(n) ? n : name ? name[1]! : value;
   }
-  if (Array.isArray(value)) return value.map(bakeComponents);
-  if (isJbeamObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, bakeComponents(v)]));
+  if (Array.isArray(value)) return value.map((v) => bakeComponents(v, has));
+  if (isJbeamObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, bakeComponents(v, has)]));
   return value;
 }
 
@@ -518,7 +518,9 @@ const HUB_NODE = /^[fr]w1(?:l{1,2}|r{1,2})$/i;
 export function transplantSuspension(given: TransplantInput): TransplantResult {
   // Component switches baked first: the weights below read the numbers (a formula read as 25 kg
   // gave a 2 kg node mounts stiff enough to throw it off at spawn).
-  const input: TransplantInput = { ...given, parts: Object.fromEntries(Object.entries(given.parts).map(([n, p]) => [n, bakeComponents(p) as JbeamObject])) };
+  // The set's own components come along (the Percheron's tyres say whether its twin wheels are one); the rest of its car's don't.
+  const has = new Set([...GAME_COMPONENTS, ...Object.values(given.parts).flatMap((p) => (isJbeamObject(p.components) ? Object.keys(p.components) : []))]);
+  const input: TransplantInput = { ...given, parts: Object.fromEntries(Object.entries(given.parts).map(([n, p]) => [n, bakeComponents(p, has) as JbeamObject])) };
   const warnings: string[] = [];
   const partNames = new Map(Object.keys(input.parts).map((n) => [n, `${input.partPrefix}${n}`]));
   const slotTypes = new Map<string, string>();
@@ -532,6 +534,36 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
   /** The strings of a section that can be nodes, into `into`. */
   const collectNodes = (v: JbeamValue | undefined, into: Set<string>) => {
     if (v !== undefined) mapNodes(v, (t, sure) => (sure || !things.has(t) ? (into.add(t), t) : t));
+  };
+  /**
+   * What a slot tells the part in it (a lamp's bulb: "$nodeRef": "2rfr1ll", "$posX": 1.175): the
+   * nodes by their names here, and its place in the car, moved with the set.
+   */
+  const placeVars = new Map<string, number>();
+  for (const p of Object.values(input.parts)) {
+    if (!Array.isArray(p.props)) continue;
+    for (const row of p.props) {
+      const last = Array.isArray(row) ? row[row.length - 1] : undefined;
+      const at = isJbeamObject(last) && isJbeamObject(last.baseTranslationGlobal) ? last.baseTranslationGlobal : {};
+      (['x', 'y', 'z'] as const).forEach((axis, k) => typeof at[axis] === 'string' && at[axis].startsWith('$') && placeVars.set(at[axis], k));
+    }
+  }
+  const withSlotVariables = (table: JbeamValue): JbeamValue =>
+    !Array.isArray(table)
+      ? table
+      : table.map((row, i) => {
+          const last = Array.isArray(row) ? row[row.length - 1] : undefined;
+          if (i === 0 || !Array.isArray(row) || !isJbeamObject(last) || !isJbeamObject(last.variables)) return row;
+          const variables = Object.fromEntries(
+            Object.entries(last.variables).map(([k, v]) => [k, typeof v === 'string' ? (nodeIds.get(v) ?? v) : placeVars.has(k) && typeof v === 'number' ? Math.round((v + input.offset[placeVars.get(k)!]!) * 1e6) / 1e6 : v]),
+          );
+          return [...row.slice(0, -1), { ...last, variables }];
+        });
+  /** A model's name in the mod; in a formula that picks one, each of those named. Undefined: none of them is in it. */
+  const meshHere = (mesh: string): string | undefined => {
+    if (!mesh.startsWith('$')) return input.meshNames[mesh];
+    // One that isn't named there comes from a component, renamed with it.
+    return namedMeshes(mesh).some((m) => input.meshNames[m] !== undefined) ? mesh.replace(/'([^']+)'|"([^"]+)"/g, (all, a?: string, b?: string) => (input.meshNames[a ?? b!] !== undefined ? `'${input.meshNames[a ?? b!]}'` : all)) : undefined;
   };
   const own = new Set<string>();
   // The hub nodes a wheel is built on (fw1r, fw1rr, rw1l…) keep their names when the set takes the
@@ -709,6 +741,9 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
       if (section !== 'beams' || !Array.isArray(v)) collectNodes(v, needed);
       else for (const row of v.slice(1)) if (Array.isArray(row) && !row.some((c) => isJbeamObject(c) && c.optional === true)) collectStrings(row.slice(0, 2), needed);
     }
+  // Still on its own car: what that car had in no configuration of this one isn't made up here.
+  const home = input.home && !input.track && input.offset.every((x) => Math.abs(x) < 1e-6) ? input.home : undefined;
+  const without = new Set(home?.without ?? []);
   const left = new Set<string>();
   const attached: Record<string, string> = {};
   const extra: [string, V3, number?][] = [];
@@ -721,14 +756,18 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     if (input.linkedNodes?.[id] || own.has(id)) continue;
     // A hub node the wheel part will bring is no part of the old body: made into a mounting point, it
     // sat at the wheel part's own coordinates (by the car's middle) with the arms beamed to it.
-    if (takesWheelParts && HUB_NODE.test(id)) continue;
+    // On its own car the hubs are there by these names, whichever set they're with (the Scintilla's half shafts come with its gearbox).
+    if ((takesWheelParts || home) && HUB_NODE.test(id)) continue;
     const at = add(add(pos, input.offset), railShift.get(id) ?? [0, 0, 0]);
     // A light node under stiff beams shakes the car apart: the Barstow gearbox's 20 MN/m beam to its
     // own exhaust landed on the Autobello's 0.4 kg exhaust node. Such nodes are passed over.
     const k = anchorSpring.get(id) ?? 0;
     const carries = (t: { weight?: number }) => t.weight === undefined || Math.sqrt(k / t.weight) * STABILITY_DT <= STABILITY_OK;
-    let best: { id: string; d: number } | null = null;
-    for (const t of input.target) {
+    // The point itself, on a copy of the car it's from: the game runs these springs on that node, light
+    // or not. Passed over, the Scintilla's suspensions brought 40 stand-ins each, 540 kg in all.
+    const itself = (input.allNodes ?? input.target).find((t) => t.id === id && dist2(at, t.pos) < 1e-6);
+    let best: { id: string; d: number } | null = itself ? { id, d: 0 } : null;
+    for (const t of itself ? [] : input.target) {
       if (!carries(t)) continue;
       const d = dist2(at, t.pos);
       if (!best || d < best.d) best = { id: t.id, d };
@@ -741,7 +780,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     if (best && best.d <= MOUNT_SNAP ** 2) {
       attached[id] = best.id;
       nodeIds.set(id, best.id);
-    } else if (best && !needed.has(id)) {
+    } else if (best && (!needed.has(id) || without.has(id))) {
       left.add(id);
     } else if (best) {
       const kept = `${input.nodePrefix}${id}`;
@@ -795,11 +834,29 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
   }
   // Nodes the old body also held: bolted to the new one, with springs their weight can carry.
   const heldMounts: { node: string; to: string[]; spring: number }[] = [];
+  const there = new Set((input.allNodes ?? input.target).map((t) => t.id));
+  // A hub the game's wheel brings keeps its name, whether or not the set states it as well.
+  const hubHere = (id: string) => takesWheelParts && HUB_NODE.test(id);
+  const placeOf = (id: string) => (hubHere(id) ? id : own.has(id) ? (nodeIds.get(id) ?? id) : there.has(id) ? id : input.linkedNodes?.[id]);
+  const joints = (home?.joints ?? []).flatMap(({ node, to, options }): JbeamValue[][] => {
+    const [a, b] = [own.has(node) || hubHere(node) ? placeOf(node) : undefined, placeOf(to)];
+    return a && b && a !== b ? [[a, b, ...(options ? [{ ...options }] : [])]] : [];
+  });
+  const faces = (rows: HomeRows): JbeamValue[][] =>
+    (rows ?? []).flatMap(({ ids, options }) => {
+      const at = ids.map(placeOf);
+      return at.every((id) => id !== undefined) ? [[...(at), ...(options ? [{ ...options }] : [])]] : [];
+    });
+  const homeTables = { triangles: faces(home?.tris), torsionbars: faces(home?.bars) };
+  const jointed = new Set((home?.joints ?? []).map((j) => j.node));
+  const stillHeld = new Set(joints.map((j) => j[0]));
   const weights = new Map<string, number>();
   for (const body of Object.values(input.parts)) for (const [id, w] of definedWeights(body, vars)) if (!weights.has(id)) weights.set(id, w);
   for (const id of input.held ?? []) {
     const at = setPositions.get(id);
     if (!at || !own.has(id)) continue;
+    // Its own car's beams hold it, or this configuration of it held it by none. Bolts only where what held it has been taken away.
+    if (home && (!jointed.has(id) || stillHeld.has(`${input.nodePrefix}${id}`))) continue;
     // Never a hub, nor the carrier it turns in (any node beamed straight to a hub node): what the old
     // car had on those was a bump stop, a sway bar or a half-shaft, and a bolt to the body locks the
     // wheel's travel until something breaks (the Covet's rear hubs were bolted solid).
@@ -831,9 +888,10 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
   // The rails the set brings. A node that slid on a rail of the old car's (the Covet's middle
   // engine mount rides a rail across its front subframe) has none to slide on here: the game
   // wrenched it away at spawn and the mount and its bolts broke. It stays a plain mounted node.
-  const rails = new Set<string>();
+  const rails = new Set<string>(home?.rails);
   for (const body of Object.values(input.parts)) if (isJbeamObject(body.rails)) for (const rail of Object.keys(body.rails)) rails.add(rail);
 
+  const ownSlots = new Set(slotTypes.values());
   const out: Record<string, JbeamObject> = {};
   for (const [name, body] of Object.entries(input.parts)) {
     const part: JbeamObject = {};
@@ -841,13 +899,17 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
       if (section === 'information') part[section] = value;
       // A part that fits several slots (one intake for three engines) keeps fitting each of them.
       else if (section === 'slotType') part[section] = typeof value === 'string' ? (slotTypes.get(value) ?? value) : Array.isArray(value) ? value.map((v) => (typeof v === 'string' ? (slotTypes.get(v) ?? v) : v)) : value;
-      else if (section === 'slots' || section === 'slots2') part[section] = shiftSlotOffsets(renameStrings(rewriteSlots(value, input.slotRewrites ?? {}), names), slotShift);
+      else if (section === 'slots' || section === 'slots2') part[section] = shiftSlotOffsets(withSlotVariables(renameStrings(rewriteSlots(value, input.slotRewrites ?? {}), names)), slotShift, ownSlots);
       else if (section === 'nodes' && Array.isArray(value)) {
         part[section] = value.map((row, i) => {
           if (i === 0 || !Array.isArray(row) || typeof row[0] !== 'string') return row;
           const [id, x, y, z, ...rest] = row;
           let moved: JbeamValue[];
-          if (typeof x === 'number' && typeof y === 'number' && typeof z === 'number') moved = worldAt.get(id) ?? add([x, y, z], input.offset);
+          if (typeof x === 'number' && typeof y === 'number' && typeof z === 'number') {
+            // A part may state a node again elsewhere (the split wheel puts the hub's axle end 6 cm further out): moved as the node moves, not put on the first.
+            const [base, at] = [baseAt.get(id), worldAt.get(id)];
+            moved = base && at ? ([x, y, z].map((v, k) => (v === base[k] ? at[k]! : round6(at[k]! + v - base[k]!)))) : add([x, y, z], input.offset);
+          }
           else {
             // Formula positions move too ("$=… + d"), by what the node moves at its worked-out position.
             const [base, at] = [baseAt.get(id), worldAt.get(id)];
@@ -857,7 +919,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
         });
       } else if (section === 'flexbodies' && Array.isArray(value)) {
         part[section] = value
-          .filter((row, i) => i === 0 || !Array.isArray(row) || typeof row[0] !== 'string' || input.meshNames[row[0]] !== undefined)
+          .filter((row, i) => i === 0 || !Array.isArray(row) || typeof row[0] !== 'string' || meshHere(row[0]) !== undefined)
           .map((row, i) => {
             if (i === 0 || !Array.isArray(row) || typeof row[0] !== 'string') return row;
             const [, bound, ...rest] = row;
@@ -879,7 +941,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
               const pos = isJbeamObject(last.pos) ? last.pos : {};
               rest[rest.length - 1] = { ...last, pos: Object.fromEntries((['x', 'y', 'z'] as const).map((k, j) => [k, shiftOffset(pos[k] ?? 0, round6(gain[j]!))])) };
             }
-            return [input.meshNames[row[0]]!, regrouped as JbeamValue, ...rest];
+            return [meshHere(row[0])!, regrouped as JbeamValue, ...rest];
           });
       } else if (section === 'props' && Array.isArray(value) && Array.isArray(value[0])) {
         // Props move a mesh by name: renamed to the mesh as exported, or left out when it wasn't
@@ -888,8 +950,8 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
         const meshCol = header.indexOf('mesh');
         const kept = value.filter((row, i) => i === 0 || !Array.isArray(row) || !propOnFrame(header, row) || propAsItWas(header, row));
         part[section] = (renameNodes(kept) as JbeamValue[]).map((row, i) => (Array.isArray(kept[i]) && propAsItWas(header, kept[i]) ? kept[i] : row))
-          .filter((row, i) => i === 0 || meshCol < 0 || !Array.isArray(row) || typeof row[meshCol] !== 'string' || /^(SPOTLIGHT|POINTLIGHT)$/.test(row[meshCol]) || input.meshNames[row[meshCol]] !== undefined)
-          .map((row, i) => (i === 0 || meshCol < 0 || !Array.isArray(row) || typeof row[meshCol] !== 'string' || !input.meshNames[row[meshCol]] ? row : row.map((c, j) => (j === meshCol ? input.meshNames[row[meshCol] as string]! : c))));
+          .filter((row, i) => i === 0 || meshCol < 0 || !Array.isArray(row) || typeof row[meshCol] !== 'string' || /^(SPOTLIGHT|POINTLIGHT)$/.test(row[meshCol]) || meshHere(row[meshCol]) !== undefined)
+          .map((row, i) => (i === 0 || meshCol < 0 || !Array.isArray(row) || typeof row[meshCol] !== 'string' || !meshHere(row[meshCol]) ? row : row.map((c, j) => (j === meshCol ? meshHere(row[meshCol] as string)! : c))));
       } else if (section === 'slidenodes' && Array.isArray(value)) {
         const kept = (renameNodes(value) as JbeamValue[]).filter((row, i) => i === 0 || !Array.isArray(row) || typeof row[1] !== 'string' || rails.has(row[1]));
         if (kept.some((row, i) => i > 0 && Array.isArray(row))) part[section] = kept;
@@ -916,6 +978,8 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
           // on their own, and it can only fight the body: the Bolide's engine brackets broke at
           // spawn and took the engine with them.
           const from = value[i];
+          // Where it was made for, its car's own rows stand as they are: two beams the same are twice as stiff.
+          if (home) return new Set(row.slice(0, n)).size === n && !(Array.isArray(from) && from.slice(0, n).some((c) => left.has(c as string)));
           if (section === 'beams' && Array.isArray(from) && ofFrame(from[0]) && ofFrame(from[1])) return false;
           if (Array.isArray(from) && from.slice(0, n).some((c) => left.has(c as string))) return false;
           const ids = row.slice(0, n) as string[];
@@ -929,7 +993,8 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
           alike.add(same);
           return true;
         });
-      } else part[section] = renameNodes(value);
+      } else if (section === 'components') part[section] = renameStrings(renameNodes(value), new Map(Object.entries(input.meshNames)));
+      else part[section] = renameNodes(value);
     }
     out[partNames.get(name)!] = part;
   }
@@ -945,13 +1010,18 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     const w = weights.get(id) ?? 25;
     if (k > 0 && Math.sqrt(k / w) * STABILITY_DT > PLAIN_LIMIT) ballast.set(renamed, Math.ceil(k * (STABILITY_DT / PLAIN_LIMIT) ** 2 * 10) / 10);
   }
-  if (ballast.size)
+  const asInGame = !!home && !mounts.length && !heldMounts.length;
+  if (ballast.size && !asInGame)
     for (const part of Object.values(out)) {
       if (!Array.isArray(part.nodes)) continue;
+      let running: JbeamValue | undefined;
       part.nodes = part.nodes.map((row) => {
+        if (isJbeamObject(row) && 'nodeWeight' in row) running = row.nodeWeight;
         if (!Array.isArray(row) || typeof row[0] !== 'string' || !ballast.has(row[0])) return row;
         const last = row[row.length - 1];
         const nodeWeight = ballast.get(row[0])!;
+        // Stated again by another part with more (the split wheel's axle ends, 20 kg on the hub's 4): never less than it had.
+        if (coordinate(isJbeamObject(last) && 'nodeWeight' in last ? last.nodeWeight : running, vars) >= nodeWeight) return row;
         return isJbeamObject(last) ? [...row.slice(0, -1), { ...last, nodeWeight }] : [...row, { nodeWeight }];
       });
     }
@@ -960,6 +1030,17 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
   if (root && extra.length) {
     const nodes = Array.isArray(root.nodes) ? root.nodes : [['id', 'posX', 'posY', 'posZ']];
     root.nodes = [...nodes, ...extra.map(([id, p, w]) => [id, ...p, ...(w ? [{ nodeWeight: w, collision: false, selfCollision: false, group: '' }] : [])] as JbeamValue[])];
+  }
+  if (root && joints.length) {
+    // First in the table: what the set's own rows say further down is not about these.
+    const [header, ...rest] = Array.isArray(root.beams) ? root.beams : [['id1:', 'id2:']];
+    root.beams = [header!, ...joints, ...rest];
+  }
+  for (const [name, rows] of Object.entries(homeTables)) {
+    if (!root || !rows.length) continue;
+    const had = root[name];
+    const [header, ...rest] = Array.isArray(had) && had.length ? had : [name === 'triangles' ? ['id1:', 'id2:', 'id3:'] : ['id1:', 'id2:', 'id3:', 'id4:']];
+    root[name] = [header!, ...rows, ...rest];
   }
   if (root && (mounts.length || heldMounts.length)) {
     const beams = Array.isArray(root.beams) ? root.beams : [['id1:', 'id2:']];
@@ -972,7 +1053,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     ];
   }
   const rootSlot = firstSlotType(input.parts[input.root]) || input.root;
-  return { parts: out, rootPart: rootName, rootSlotType: slotTypes.get(rootSlot) ?? rootSlot, attached, warnings };
+  return { parts: out, rootPart: rootName, rootSlotType: slotTypes.get(rootSlot) ?? rootSlot, attached, warnings, ...(asInGame ? { asInGame } : {}) };
 }
 
 /** The tunable variables of a set (from every part's variables table). */

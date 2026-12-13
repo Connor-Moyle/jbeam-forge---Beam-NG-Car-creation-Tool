@@ -36,14 +36,15 @@ export function gearRoots(tree: readonly GameSlot[], kindOf: (part: string) => G
 }
 
 /** The slots below a part where this car has something other than the game's default, as the choices a fitted set keeps. */
-export function drivenChoices(tree: readonly GameSlot[], root: GearRoot, find: (part: string) => JbeamObject | undefined, roots: readonly GearRoot[] = []): SetChoices {
+export function drivenChoices(tree: readonly GameSlot[], root: GearRoot, find: (part: string) => JbeamObject | undefined, roots: readonly GearRoot[] = [], /** Parts the set brings without being asked. */ brings: (part: string) => boolean = () => true): SetChoices {
   // A gearbox hangs on its engine's slot, but it is a set of its own: chosen here too, the engine brought a second one.
   const apart = roots.filter((r) => r.path !== root.path && r.path.startsWith(root.path));
   const out: SetChoices = {};
   for (const row of tree) {
     if (row.path === root.path || !row.path.startsWith(root.path) || apart.some((r) => row.path.startsWith(r.path))) continue;
     const declared = slotRows(find(row.parent) ?? {}).find((r) => r.key === row.slot);
-    if (!declared || declared.def === row.part) continue;
+    // The usual part is a choice too where the set leaves it out (a truck's mud flaps, in a slot of its rear axle).
+    if (!declared || (declared.def === row.part && (!row.part || brings(row.part)))) continue;
     if (row.part && !find(row.part)) continue;
     out[row.slot] = { default: row.part, offer: [] };
   }

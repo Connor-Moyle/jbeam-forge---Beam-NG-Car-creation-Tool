@@ -35,11 +35,16 @@ function replaced(v: JbeamValue, to: (s: string) => JbeamValue | null): JbeamVal
   }));
 }
 
-/** The sections of one of the car's parts to bring over. `latches`: coupler controllers that come as hinges. */
-export function carriedSections(body: JbeamObject, latches: ReadonlySet<string>): System['sections'] {
+/** Without the coupler controllers that came over as hinges. */
+export function withoutLatches(sections: System['sections'], latches: ReadonlySet<string>): System['sections'] {
+  return carriedSections(sections, latches, true);
+}
+
+/** The sections of one of the car's parts to bring over. `latches`: coupler controllers to leave out. */
+export function carriedSections(body: JbeamObject, latches: ReadonlySet<string> = new Set(), already = false): System['sections'] {
   const out: System['sections'] = {};
   for (const [name, v] of Object.entries(body)) {
-    if (ELSEWHERE.has(name) || name.startsWith('scale') || latches.has(name) || name === 'variables') continue;
+    if ((!already && ELSEWHERE.has(name)) || name.startsWith('scale') || latches.has(name) || name === 'variables') continue;
     if (name === 'controller' && isTable(v)) {
       const { header, rows } = rowsOf(v);
       const kept = rows.filter((r) => !(r.values.fileName === 'advancedCouplerControl' && typeof r.options.name === 'string' && latches.has(r.options.name)));

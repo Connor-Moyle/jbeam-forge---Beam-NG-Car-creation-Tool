@@ -1,4 +1,5 @@
 import { gameText } from './gameText';
+import { namedMeshes } from '../jbeam/meshFormula';
 import { isJbeamObject, type JbeamObject } from '../jbeam/parse';
 import { readTable } from '../jbeam/tables';
 import { definedNodes, externalNodeRefs, type V3 } from '../suspension/transplant';
@@ -94,7 +95,9 @@ function nodeEnd(text: string, from: number): number {
 export function indexDae(text: string): DaeDoc {
   const nodes = new Map<string, [number, number]>();
   for (const m of text.matchAll(/<node\b[^>]*\bname="([^"]+)"[^>]*>/g)) {
-    if (!nodes.has(m[1]!)) nodes.set(m[1]!, [m.index, nodeEnd(text, m.index)]);
+    // Some are written with a space at the end ("eu_hubcap_motif "), which the game takes off.
+    const name = m[1]!.trim();
+    if (name && !nodes.has(name)) nodes.set(name, [m.index, nodeEnd(text, m.index)]);
   }
   return { text, nodes };
 }
@@ -148,6 +151,7 @@ export function subsetDae(sources: { doc: DaeDoc; names: string[] }[], shade: st
         return `target="#${mat}-m"`;
       });
       if (copy) node = placedNode(node, name, copy);
+      else node = node.replace(/^(<node\b[^>]*?\bname=")([^"]*)"/, (all, a: string, had: string) => (had !== had.trim() ? `${a}${had.trim()}"` : all));
       nodes.push(node);
     }
   });
@@ -424,8 +428,11 @@ export function declaredSlotTypes(parts: Iterable<JbeamObject>): Set<string> {
   return out;
 }
 
+/** The models a part tells others to use: the Vivace's rally suspension has "halfshaft_model_R_ICE": "vivace_halfshaft_R_rally" among its components. */
+const modelsTold = (body: JbeamObject): string[] => (isJbeamObject(body.components) ? Object.entries(body.components).flatMap(([k, v]) => (/(^|_)(model|mesh)(_|$)/i.test(k) && typeof v === 'string' && !v.startsWith('$') ? [v] : [])) : []);
+
 export function flexMeshes(body: JbeamObject): string[] {
-  return Array.isArray(body.flexbodies) ? body.flexbodies.slice(1).flatMap((row) => (Array.isArray(row) && typeof row[0] === 'string' ? [row[0]] : [])) : [];
+  return [...(Array.isArray(body.flexbodies) ? body.flexbodies.slice(1).flatMap((row) => (Array.isArray(row) && typeof row[0] === 'string' ? namedMeshes(row[0]) : [])) : []), ...modelsTold(body)];
 }
 
 /** Meshes a part moves as props (pulleys, driveshafts, fans): lights have no mesh. */
@@ -434,7 +441,7 @@ export function propMeshes(body: JbeamObject): string[] {
   if (!Array.isArray(t) || !Array.isArray(t[0])) return [];
   const col = t[0].map(String).indexOf('mesh');
   if (col < 0) return [];
-  return t.slice(1).flatMap((row) => (Array.isArray(row) && typeof row[col] === 'string' && !/^(SPOTLIGHT|POINTLIGHT)$/.test(row[col]) ? [row[col]] : []));
+  return t.slice(1).flatMap((row) => (Array.isArray(row) && typeof row[col] === 'string' && !/^(SPOTLIGHT|POINTLIGHT)$/.test(row[col]) ? namedMeshes(row[col]) : []));
 }
 
 
@@ -470,6 +477,7 @@ export function withWheelExtras(plan: SetPlan, rows: readonly { slot: string; pa
   for (const { slot, part } of extra) {
     const body = find(part)!;
     options.parts[part] = body;
+    if (isGameWheelPart(body)) options.ownWheels = [...new Set([...(options.ownWheels ?? []), part])];
     const row = options.slots.find((s) => s.slotType === slot);
     const alt = { part, title: partTitle(body, part) };
     if (row) {
@@ -484,7 +492,7 @@ export function withWheelExtras(plan: SetPlan, rows: readonly { slot: string; pa
  * The complete suspensions, engines, gearboxes and panels of one car, as the game fits them (the
  * part and its slot defaults). `only` keeps it to these root parts.
  */
-export function* planSets(vehicle: string, info: CarInfo, own: ReadonlyMap<string, JbeamObject>, commonParts: ReadonlyMap<string, JbeamObject>, only?: ReadonlySet<string>): Generator<SetPlan> {
+export function* planSets(vehicle: string, info: CarInfo, own: ReadonlyMap<string, JbeamObject>, commonParts: ReadonlyMap<string, JbeamObject>, only?: ReadonlySet<string>, /** What the car being copied has on. */ fitted?: ReadonlySet<string>): Generator<SetPlan> {
   const raw = (n: string) => own.get(n) ?? commonParts.get(n);
   // Which parts fit each slot type, to mend slot defaults the game's files get wrong.
   const bySlot = new Map<string, string[]>();
@@ -569,11 +577,12 @@ export function* planSets(vehicle: string, info: CarInfo, own: ReadonlyMap<strin
     // The game's other parts for the set's slots (brakes, racks, turbos…), offered as choices.
     // The tyre the game fits to it: down its slots' defaults (wheel, then tyre), the first with a size.
     const tyre = kind === 'suspension' ? (partClosure(partName, find, () => false, 400).map((p) => tyreOf(find(p)!)).find((t) => t !== null) ?? null) : null;
-    const options = findOptions(parts, find, pool);
+    const options = findOptions(parts, find, pool, undefined, fitted);
     // The models of those choices come too, or one that's fitted is in the car with nothing to see.
     // Not wheels and tyres: the game's own fit every car.
     const wheelSlot = /^(wheel|tire|hubcap|trimring|wheeldata)/i;
-    const optional = Object.values(options.parts).filter((b) => !isGameWheelPart(b) && !slotTypesOf(b).some((t) => wheelSlot.test(t))).flatMap((b) => [...flexMeshes(b), ...propMeshes(b)]);
+    const ownWheels = [...parts, ...Object.keys(options.parts)].filter((p) => own.has(p) && isGameWheelPart(find(p)));
+    const optional = Object.entries(options.parts).filter(([n, b]) => ownWheels.includes(n) || (!isGameWheelPart(b) && !slotTypesOf(b).some((t) => wheelSlot.test(t)))).flatMap(([, b]) => [...flexMeshes(b), ...propMeshes(b)]);
     const set = {
       version: 1,
       kind,
@@ -603,7 +612,7 @@ export function* planSets(vehicle: string, info: CarInfo, own: ReadonlyMap<strin
         'jbeam.json': JSON.stringify(closure, null, 1),
         'anchors.json': JSON.stringify(externalNodeRefs(closure, vehicleNodes)),
         'held.json': JSON.stringify(heldByBody(closure, own)),
-        ...(options.slots.length ? { 'options.json': JSON.stringify({ ...options, anchors: externalNodeRefs(options.parts, vehicleNodes) }) } : {}),
+        ...(options.slots.length ? { 'options.json': JSON.stringify({ ...options, anchors: externalNodeRefs(options.parts, vehicleNodes), ...(ownWheels.length ? { ownWheels } : {}) }) } : {}),
       },
       set,
     };

@@ -19,7 +19,7 @@ import { assignToNewPart } from '@renderer/parts/commands';
 import { IDENTITY_EDIT, IDENTITY_MATRIX, isIdentityTransform, mirroredName, multiply, type M } from '@shared/mesh/meshEdit';
 import { correctOldTracks } from '@shared/suspension/track';
 import { ownWheelFittings, setTrack, setWheels } from '@shared/suspension/wheels';
-import { bakeSlotOffsets } from '@shared/suspension/transplant';
+import { bakeSlotOffsets } from '@shared/suspension/slotPlaces';
 import { axleTags, SET_KINDS } from '@shared/export/jbeam';
 import type { JbeamObject } from '@shared/jbeam/parse';
 import type { Project } from '@shared/project/schema';
@@ -124,7 +124,8 @@ export const useSetData = create<{ data: Record<string, SuspensionSetData>; /** 
     for (const id of missing) {
       const d = await call('suspension:set', { id });
       // Nodes of parts in slots with an offset (the MD-Series' wheels) moved to where the game puts them.
-      if (d) set((s) => ({ data: { ...s.data, [id]: { ...d, parts: bakeSlotOffsets(d.parts) } } }));
+      // As they came as well: the parts the exporter swaps in have yet to be moved, by the slots of the ones chosen.
+      if (d) set((s) => ({ data: { ...s.data, [id]: { ...d, parts: bakeSlotOffsets(d.parts), raw: d.parts } } }));
     }
   },
 }));

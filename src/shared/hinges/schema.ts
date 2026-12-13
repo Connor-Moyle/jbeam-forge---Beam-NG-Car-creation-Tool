@@ -52,7 +52,7 @@ export const HingeSchema = z.object({
   /** A car opened from the game: its own latch nodes, the car's and the part's (absent = the ones Generate made). */
   latchNodes: z.tuple([z.string(), z.string()]).optional(),
   /** Any more latches it has, each let go on its own (a hood's catch, after its lock): the game's controller and what opens and shuts it. */
-  moreLatches: z.array(z.object({ name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/), nodes: z.tuple([z.string(), z.string()]), strength: z.number().nonnegative(), push: z.tuple([z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()]) })).optional(),
+  moreLatches: z.array(z.object({ name: z.string().regex(/^(?=.*[A-Za-z])[A-Za-z0-9_]+$/), nodes: z.tuple([z.string(), z.string()]), strength: z.number().nonnegative(), push: z.tuple([z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()]) })).optional(),
   /** And how the game pushes it open and pulls it shut: newtons and seconds, then newtons and seconds (absent = worked out from its weight). */
   push: z.tuple([z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()]).optional(),
 });

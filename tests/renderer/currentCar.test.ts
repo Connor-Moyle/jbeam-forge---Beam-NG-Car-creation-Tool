@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { isOccupant } from '../../src/ingame/ownSets';
-import { beamOptions, bringOver, clearOfHubs, nodeOptions } from '../../src/ingame/currentCar';
+import { gameSkins, isOccupant, slotsInSets, withoutLeftOver } from '../../src/ingame/ownSets';
+import { beamOptions, bringOver, clearOfHubs, homeOfSet, nodeOptions } from '../../src/ingame/currentCar';
 import { gameVehicle, type GameVehicle } from '../../src/ingame/platform';
 import { buildTaxonomy } from '../../src/renderer/parts/taxonomy';
 import { createEmptyProject } from '../../src/shared/project/io';
 import { ProjectSchema } from '../../src/shared/project/schema';
 import { buildJbeamFiles } from '../../src/shared/export/jbeam';
-import { parseJbeam } from '../../src/shared/jbeam/parse';
+import { buildFeatureParts } from '../../src/shared/export/features';
+import { parseJbeam, type JbeamObject } from '../../src/shared/jbeam/parse';
 import { seated, type Seated } from '@shared/ingame/carried';
 
 describe('the car being driven, as Lua sends it', () => {
@@ -132,9 +133,9 @@ describe('a car copied from the game', () => {
     expect(rows().map((r) => [r[0], r[2]])).toEqual([['seat_occupant_FR', 'RHD']]);
   });
 
-  it('reads a node’s own settings and drops a material it doesn’t know', () => {
+  it('reads a node’s own settings and keeps a material it has no name for by its number', () => {
     expect(nodeOptions({ id: 'a', pos: null, collision: false, selfCollision: true, more: { nodeMaterial: 4, frictionCoef: 0.9 } })).toEqual({ options: { collision: false, selfCollision: true, nodeMaterial: '|NM_RUBBER', frictionCoef: 0.9 } });
-    expect(nodeOptions({ id: 'a', pos: null, more: { nodeMaterial: 99 } })).toEqual({});
+    expect(nodeOptions({ id: 'a', pos: null, more: { nodeMaterial: 99 } })).toEqual({ options: { nodeMaterial: 99 } });
   });
 });
 
@@ -152,5 +153,78 @@ describe('a truck with a fifth wheel', () => {
     expect(car.tris[0]!.slice(0, 4)).toEqual(['own_fw1l', 'own_fw13r', 'f1', 'fifthwheel']);
     expect(car.torsionbars[0]!.ids).toEqual(['own_fw1l', 'f1', 'own_fw13r', 'f1']);
     expect([car.rails[0]!.links, car.rails[0]!.slides[0]!.id, car.flexbodies[0]!.nodes]).toEqual([['own_fw1l', 'f1'], 'own_fw13r', ['own_fw1l']]);
+  });
+
+  it('names no mod can use get one it can; the game’s own numbers for tyre points stay', () => {
+    const n = (id: string, part: string, named?: boolean) => ({ id, part, pos: [0, 0, 0] as [number, number, number], ...(named ? { named } : {}) });
+    const odd = gameVehicle({ id: 1, model: 'm', dir: '/vehicles/m/', config: {}, jbeamFiles: {}, models: [], flexbodies: {}, nodes: [n('c5 ', 'seat', true), n('2dk4ll', 'cab', true), n('7', 'crate', true), n('812', 'tyre')], beams: [['c5 ', '7', 1], ['2dk4ll', '812', 1]] } as unknown as GameVehicle)!;
+    const car = clearOfHubs(odd, new Set());
+    expect(car.nodes.map((x) => x.id)).toEqual(['c5', '2dk4ll', 'n7', '812']);
+    expect(car.beams.map((b) => b.slice(0, 2))).toEqual([['c5', 'n7'], ['2dk4ll', '812']]);
+  });
+});
+
+describe('what holds a set on its own car', () => {
+  it('is every beam of the rest of the car that ends on it, once, with the body’s points as the copy names them', () => {
+    const nodes = [{ id: 'fl2r', part: 'axle' }, { id: 'en1', part: 'engine' }, { id: 'fw1r', part: 'frame' }, { id: 'ff1', part: 'frame' }].map((n) => ({ ...n, pos: [0, 0, 0] as [number, number, number] }));
+    const beams = [['ff1', 'fl2r', 19001000, 100, 'FLT_MAX', 'FLT_MAX', 'frame', 0], ['fw1r', 'fl2r', 5, 1, 1, 1, 'frame', 7], ['en1', 'fl2r', 5, 1, 1, 1, 'frame', 0], ['en1', 'fl2r', 5, 1, 1, 1, 'axle', 0], ['ff1', 'fl2r', 5, 1, 1, 1, 'frame', 6]];
+    const car = { nodes, beams, tris: [], torsionbars: [], rails: [], latches: [], flexbodies: [] } as unknown as GameVehicle;
+    const taken = new Set<string>();
+    const gear = new Set(['axle', 'engine']);
+    const home = homeOfSet(car, gear, { parts: { axle: {} }, anchors: { ff1: 0, ff99: 0 } }, taken);
+    expect(home.joints.map((j) => [j.node, j.to])).toEqual([['fl2r', 'ff1'], ['fl2r', 'own_fw1r'], ['fl2r', 'en1']]);
+    expect(home.joints[1]!.options).toMatchObject({ beamType: '|SUPPORT' });
+    expect(home.without).toEqual(['ff99']);
+    expect(homeOfSet(car, gear, { parts: { engine: {} }, anchors: {} }, taken).joints).toEqual([]);
+  });
+
+  it('is what rests on its hubs too, though the wheel on them has those points as its own', () => {
+    const nodes = [['fw1r', 'wheel_15'], ['fe1', 'fender']].map(([id, part]) => ({ id, part, pos: [0, 0, 0] }));
+    const car = { nodes, beams: [['fe1', 'fw1r', 201000, 1, 1, 1, 'fender', 7]], tris: [], torsionbars: [], rails: [], latches: [], flexbodies: [] } as unknown as GameVehicle;
+    const axle = { slotType: 'a', beams: [['id1:', 'id2:'], ['ax1', 'fw1r']] };
+    expect(homeOfSet(car, new Set(['axle', 'wheel_15']), { parts: { axle }, anchors: {} }, new Set()).joints.map((j) => [j.node, j.to])).toEqual([['fw1r', 'fe1']]);
+    expect(homeOfSet(car, new Set(['axle', 'wheel_15']), { parts: { engine: {} }, anchors: {} }, new Set()).joints).toEqual([]);
+  });
+
+  it('is its triangles and torsion bars with a corner on it too, so the wheel arch has no hole at the strut', () => {
+    const nodes = [['fs1r', 'strut'], ['f5', 'body'], ['f6', 'body'], ['fw1r', 'body']].map(([id, part]) => ({ id, part, pos: [0, 0, 0] }));
+    const tris = [['fs1r', 'f5', 'f6', 'body', { dragCoef: 5 }], ['f5', 'f6', 'fw1r', 'body'], ['fs1r', 'f5', 'f6', 'strut']];
+    const torsionbars = [{ ids: ['fw1r', 'f5', 'f6', 'fs1r'], part: 'body', spring: 9, damp: 1, deform: 'FLT_MAX', strength: 7 }];
+    const car = { nodes, beams: [], tris, torsionbars, rails: [], latches: [], flexbodies: [] } as unknown as GameVehicle;
+    const home = homeOfSet(car, new Set(['strut']), { parts: { strut: {} }, anchors: {} }, new Set());
+    expect(home.tris).toEqual([{ ids: ['fs1r', 'f5', 'f6'], options: { dragCoef: 5 } }]);
+    expect(home.bars).toEqual([{ ids: ['own_fw1r', 'f5', 'f6', 'fs1r'], options: { spring: 9, damp: 1, deform: 'FLT_MAX', strength: 7 } }]);
+  });
+});
+
+describe('what of the running gear no set brings', () => {
+  it('stays with the car, with what sits in it (the US semi’s mud flaps)', () => {
+    const tree = [['axle', '/axle/'], ['flaps', '/axle/flaps/'], ['bracket', '/axle/flaps/bracket/'], ['hub', '/axle/hub/']].map(([part, path]) => ({ part: part!, path: path! }));
+    expect([...withoutLeftOver(tree, new Set(tree.map((t) => t.part)), (p) => p !== 'flaps')]).toEqual(['axle', 'hub']);
+  });
+
+  it('go by slot: a bulb on the axle is the set’s, the same one on the cab or on a flap left behind is the car’s', () => {
+    const tree = [{ part: 'axle', path: '/a/' }, { part: 'bulb', path: '/a/b/' }, { part: 'flaps', path: '/a/f/' }, { part: 'bulb', path: '/a/f/b/' }, { part: 'bulb', path: '/cab/' }];
+    expect([...slotsInSets(tree, [{ path: '/a/' }], (p) => p !== 'flaps')]).toEqual(['/a/', '/a/b/']);
+  });
+});
+
+describe('the game’s liveries and trims', () => {
+  it('come over with the one it has on, and go out under their own slots', () => {
+    const own = new Map<string, JbeamObject>([
+      ['semi', { slotType: 'main', slots2: [['name', 'allowTypes', 'denyTypes', 'default', 'description'], ['paint_design', ['paint_design'], [], '', 'Paint Design'], ['skin_interior', ['skin_interior'], [], '', 'Interior Color']] }],
+      ['semi_breaker', { slotType: 'paint_design', information: { name: 'Breaker' }, globalSkin: 'breaker', default_color: 'White' }],
+      ['semi_duke', { slotType: 'paint_design', globalSkin: 'duke' }],
+      ['semi_tan', { slotType: 'skin_interior', skinName: 'tan' }],
+    ]);
+    const tree = [{ slot: 'paint_design', part: 'semi_breaker', parent: 'semi', path: '/paint_design/' }, { slot: 'skin_interior', part: '', parent: 'semi', path: '/skin_interior/' }];
+    const skins = gameSkins(tree, own, (n) => own.get(n));
+    expect(skins.map((s) => [s.slot, s.label, s.fitted, s.choices.length])).toEqual([['paint_design', 'Paint Design', 'semi_breaker', 2], ['skin_interior', 'Interior Color', '', 1]]);
+    const fx = buildFeatureParts({ plates: { front: null, rear: null }, hitch: null, nitrous: null, skins: [], gameSkins: skins }, { slug: 'x', author: '', groupOf: () => null, nodes: [], hasPart: () => false, bodyPartId: null, hasEngine: false });
+    const horn = (hasHorn: boolean) => buildFeatureParts({ plates: { front: null, rear: null }, hitch: null, nitrous: null, skins: [] }, { slug: 'x', author: '', groupOf: () => null, nodes: [], hasPart: () => false, bodyPartId: null, hasEngine: false, hasHorn }).mainSlots.find((r) => Array.isArray(r) && r[0] === 'soundscape_horn') as unknown[];
+    expect([horn(true)[3], horn(false)[3] === '']).toEqual(['', false]);
+    expect(fx.mainSlots.filter((r) => Array.isArray(r) && r[0] === 'paint_design')).toEqual([['paint_design', ['paint_design'], [], 'x_semi_breaker', 'Paint Design']]);
+    expect(fx.parts.x_semi_breaker).toMatchObject({ slotType: 'paint_design', globalSkin: 'breaker', default_color: 'White' });
+    expect(fx.parts.x_semi_tan).toMatchObject({ slotType: 'skin_interior', skinName: 'tan' });
   });
 });

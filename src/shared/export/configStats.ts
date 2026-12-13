@@ -1,7 +1,7 @@
 import type { Project, VehicleConfig } from '../project/schema';
 import { curvePeaks, effectiveRatios, effectiveTorque, setMass } from '../powertrain/edits';
 import { engineSpecs, gearboxSpecs } from '../powertrain/specs';
-import { DEFAULT_DRIVETRAIN, planDrivetrain } from '../powertrain/drivetrain';
+import { DEFAULT_DRIVETRAIN, planDrivetrain, systemDevices } from '../powertrain/drivetrain';
 import { includedParts, partsValue, slotChoices, type PcFile } from './configs';
 import { engineSlotType, engineTags, type SuspensionSetData, type TaxonomyLookup } from './jbeam';
 
@@ -11,7 +11,7 @@ import { engineSlotType, engineTags, type SuspensionSetData, type TaxonomyLookup
  * gearbox, fuel and induction, and value.
  */
 
-type Doc = Pick<Project, 'meta' | 'parts' | 'variables' | 'nodes'> & Partial<Pick<Project, 'axles' | 'assignments' | 'paints' | 'powertrain'>>;
+type Doc = Pick<Project, 'meta' | 'parts' | 'variables' | 'nodes'> & Partial<Pick<Project, 'axles' | 'assignments' | 'paints' | 'powertrain' | 'systems'>>;
 type Sets = Readonly<Record<string, Pick<SuspensionSetData, 'parts' | 'root'>>>;
 
 export interface ConfigStats {
@@ -86,7 +86,7 @@ export function configStats(doc: Doc, tax: TaxonomyLookup, pc: PcFile, sets: Set
   for (const a of fitted) weight += setMass(a.parts);
   let drivetrain: string | null = null;
   if (fitted.length && (engineSet || boxSet)) {
-    const plan = planDrivetrain({ engine: engineSet?.parts ?? null, gearbox: boxSet?.parts ?? null, axles: fitted }, pt?.drivetrain ?? DEFAULT_DRIVETRAIN);
+    const plan = planDrivetrain({ engine: engineSet?.parts ?? null, gearbox: boxSet?.parts ?? null, axles: fitted, body: systemDevices(doc.systems) }, pt?.drivetrain ?? DEFAULT_DRIVETRAIN);
     const driven = plan.axles.filter((a) => a.driven);
     drivetrain = !driven.length ? null : driven.length > 1 && driven.some((a) => a.front) && driven.some((a) => !a.front) ? 'AWD' : driven.every((a) => a.front) && fitted.length > 1 ? 'FWD' : 'RWD';
   }

@@ -70,6 +70,13 @@ describe('BeamNG part objects', () => {
   it('returns nothing when no node is found', () => {
     expect(subsetDae([{ doc: indexDae(DAE), names: ['missing'] }], '0 0 0')).toBeNull();
   });
+
+  it('finds a model whose name ends in a space, as the game does', () => {
+    const name = [...indexDae(DAE).nodes.keys()][0]!;
+    const doc = indexDae(DAE.replace(`name="${name}"`, `name="${name} "`));
+    expect(doc.nodes.has(name)).toBe(true);
+    expect(subsetDae([{ doc, names: [name] }], '0 0 0')).toContain(`name="${name}"`);
+  });
 });
 
 describe('what a suspension brings along', () => {

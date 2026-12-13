@@ -20,7 +20,7 @@
 // structure to another of the car's .pc files, from the files kept with it.
 // What both configurations have keeps your changes.
 
-const NODE_ID = /^[A-Za-z][A-Za-z0-9_]*$/;
+const NODE_ID = /^(?=.*[A-Za-z])[A-Za-z0-9_]+$/;
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 // Columns and settings the app writes itself.
 const NODE_SKIP = new Set(['id', 'posX', 'posY', 'posZ', 'nodeWeight', 'group']);

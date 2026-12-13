@@ -130,7 +130,11 @@ for _, k in ipairs({'cid', 'id1', 'id2', 'id3', 'partName', 'partOrigin', 'partP
 local NODE_EXTRAS = {'frictionCoef', 'slidingFrictionCoef', 'nodeMaterial', 'staticCollision', 'dragCoef', 'chemEnergy', 'burnRate', 'flashPoint', 'smokePoint', 'specHeat', 'selfIgnitionCoef',
   -- And what locks to what: a semi's tail lights hang on its frame by these alone, and fell off the copy without them.
   'tag', 'couplerTag', 'couplerStrength', 'couplerRadius', 'couplerStartRadius', 'couplerLockRadius', 'couplerLatchSpeed', 'couplerLock', 'couplerWeld', 'couplerTargets', 'breakGroup',
-  'vaporPoint', 'conductionRadius', 'baseTemp', 'containerBeam', 'isExhaust', 'surfaceCoef', 'noLoadCoef', 'fullLoadCoef', 'loadSensitivitySlope', 'softnessCoef', 'treadCoef'}
+  'vaporPoint', 'conductionRadius', 'baseTemp', 'containerBeam', 'isExhaust', 'surfaceCoef', 'noLoadCoef', 'fullLoadCoef', 'loadSensitivitySlope', 'softnessCoef', 'treadCoef',
+  -- How the exhaust sounds and bangs along its length: without these a copy's silencer silenced nothing.
+  'exhaustAudioMufflingCoef', 'exhaustAudioGainChange', 'exhaustAudioOpennessCoef', 'afterFireAudioCoef', 'afterFireVisualCoef', 'afterFireVolumeCoef', 'afterFireMufflingCoef',
+  -- What the engine wets, burns and heats; what a knock on it sounds like; what a trailer's plug passes on.
+  'engineGroup', 'selfIgnition', 'vkTag', 'cargoGroup', 'impactGenericEvent', 'impactMetalEvent', 'impactPlasticEvent', 'breakGenericEvent', 'breakGroupType', 'importElectrics', 'importInputs', 'fixed'}
 local TRI_EXTRAS = {'triangleType', 'groundModel', 'dragCoef', 'liftCoef', 'skinDragCoef', 'stallAngle', 'externalCollisionBias', 'breakGroup'}
 
 local function extrasOf(row, keys)
@@ -229,13 +233,20 @@ local function currentVehicle()
   -- The structure as the game built it from the configuration: every value resolved.
   if vdata and vdata.nodes then
     local names = {}
+    -- The point and beams the game makes for an inside camera: the copy's own camera makes them again.
+    local cameras = {}
+    for _, cam in pairs(type(vdata.cameras) == 'table' and type(vdata.cameras.onboard) == 'table' and vdata.cameras.onboard or {}) do
+      if type(cam) == 'table' and type(cam.x) == 'number' and cam.camNodeID then cameras[cam.camNodeID] = true end
+    end
     for cid = 0, tableSizeC(vdata.nodes) - 1 do
       local n = vdata.nodes[cid]
-      if n then
+      if n and not cameras[cid] then
         names[cid] = n.name or tostring(cid)
         out.nodes[#out.nodes + 1] = {id = names[cid], pos = vec(n.pos), weight = n.nodeWeight, part = n.partOrigin, collision = n.collision, selfCollision = n.selfCollision == true,
           -- No mesh hangs on it: a hinge or latch point. Left in the part's group, the copy's skin tore into spikes there.
-          loose = n.firstGroup == nil, more = extrasOf(n, NODE_EXTRAS)}
+          loose = n.firstGroup == nil, more = extrasOf(n, NODE_EXTRAS),
+          -- A crate's points are plain numbers, like the ones the game makes for tyres: these have a name of their own.
+          named = n.name ~= nil or nil}
       end
     end
     if vdata.beams then
@@ -280,7 +291,7 @@ local function currentVehicle()
         for _, s in pairs(type(vdata.slidenodes) == 'table' and vdata.slidenodes or {}) do
           if type(s) == 'table' and s.railName == name and names[s.id] and s.attached ~= false and s.attached ~= 0 then
             rail.part = rail.part or s.partOrigin
-            rail.slides[#rail.slides + 1] = {id = names[s.id], spring = type(s.spring) == 'number' and s.spring or false, strength = forceOf(s.strength), tolerance = tonumber(s.tolerance) or 0, fixed = not (s.fixToRail == false or s.fixToRail == 0)}
+            rail.slides[#rail.slides + 1] = {id = names[s.id], part = s.partOrigin, spring = type(s.spring) == 'number' and s.spring or false, strength = forceOf(s.strength), tolerance = tonumber(s.tolerance) or 0, fixed = not (s.fixToRail == false or s.fixToRail == 0)}
           end
         end
         if #rail.links == #links and #rail.slides > 0 then out.rails[#out.rails + 1] = rail end
@@ -372,6 +383,17 @@ channels['fs:read'] = function(req)
   local data = readBinary(path) or readFile(path)
   if req.binary then return b64encode(data or '') end
   return data
+end
+
+-- Which of these meshes a model file has, without sending it over (the game's shared models are 700 MB).
+channels['fs:naming'] = function(req)
+  local path = cleanPath(req.path, false)
+  local text = path and FS:fileExists(path) and readFile(path) or ''
+  local out = {}
+  for _, name in ipairs(req.names or {}) do
+    if type(name) == 'string' and (text:find('name="' .. name .. '"', 1, true) or text:find('name="' .. name .. ' "', 1, true)) then out[#out + 1] = name end
+  end
+  return out
 end
 
 -- Many small text files in one go (a pack's material.json files): false for one that can't be read.

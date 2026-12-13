@@ -131,11 +131,11 @@ export function wheelPicks(doc: Partial<Pick<Project, 'meta' | 'axles'>>, sets: 
     const fitted = new Set(Object.values(chosen));
     const on = fittings.find((x) => fitted.has(`${x.prefix}${x.data.root}`));
     if (!on) return;
-    const declared = new Set(Object.values(on.data.parts).concat(Object.values(on.data.options?.parts ?? {})).filter((b) => !isGameWheelPart(b)).flatMap((b) => slotRows(b).map((r) => r.key)));
+    const declared = new Set([...Object.entries(on.data.parts), ...Object.entries(on.data.options?.parts ?? {})].filter(([n, b]) => !isGameWheelPart(b, n, on.data.options?.ownWheels)).flatMap(([, b]) => slotRows(b).map((r) => r.key)));
     for (const [slot, c] of Object.entries(on.f.choices ?? {})) {
       if (declared.has(slot)) continue;
       const own = on.data.parts[c.default] ?? on.data.options?.parts[c.default];
-      out[slot] = own && !isGameWheelPart(own) ? `${on.prefix}${c.default}` : c.default;
+      out[slot] = own && !isGameWheelPart(own, c.default, on.data.options?.ownWheels) ? `${on.prefix}${c.default}` : c.default;
     }
   });
   return out;

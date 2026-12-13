@@ -32,6 +32,25 @@ describe('findOptions', () => {
   });
 });
 
+describe('a car being copied', () => {
+  it('brings a part it has inside another choice, though that choice leaves the slot empty', () => {
+    const car: Record<string, JbeamObject> = {
+      ...game,
+      car_brake_F_sport: { slotType: 'car_brake_F', information: { name: 'Sport Brakes' }, slots: [['type', 'default', 'description'], ['car_shield_F', '', 'Shield']] },
+      shield_a: { slotType: 'car_shield_F', slots: [['type', 'default', 'description'], ['car_badge', '', 'Badge']] },
+      shield_b: { slotType: 'car_shield_F' },
+      badge: { slotType: 'car_badge' },
+    };
+    const run = (fitted?: ReadonlySet<string>) => Object.keys(findOptions(set, (n) => car[n], Object.entries(car), undefined, fitted).parts);
+    expect(run()).not.toContain('shield_a');
+    const got = run(new Set(['car_brake_F_sport', 'shield_a', 'badge']));
+    expect(got).toEqual(expect.arrayContaining(['shield_a', 'badge']));
+    expect(got).not.toContain('shield_b');
+    // Past the limit on what's offered, the one it has still comes.
+    expect(Object.keys(findOptions(set, (n) => car[n], Object.entries(car), 1, new Set(['car_brake_F_race'])).parts)).toContain('car_brake_F_race');
+  });
+});
+
 describe('applyChoices', () => {
   const data = { parts: Object.fromEntries(set.map((n) => [n, game[n]!])), anchors: { f1: [0.5, -1.3, 0.4] as [number, number, number] }, root: 'car_suspension_F' };
   const options = { ...findOptions(set, find, Object.entries(game)), anchors: { b77: [0.6, -1.3, 0.2] as [number, number, number] } };

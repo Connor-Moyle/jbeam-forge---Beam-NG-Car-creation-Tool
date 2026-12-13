@@ -161,7 +161,7 @@ export function deleteBeams(doc: Pick<Project, 'beams'>, keys: readonly string[]
 
 /** Why a node id can't be used, or null when it's fine. */
 export function nodeIdProblem(doc: Pick<Project, 'nodes'>, oldId: string, newId: string): string | null {
-  if (!NODE_ID.test(newId)) return 'Node ids start with a letter and use only letters, digits and _.';
+  if (!NODE_ID.test(newId)) return 'Node ids use only letters, digits and _, with at least one letter.';
   if (newId !== oldId && doc.nodes.some((n) => n.id === newId)) return `There's already a node called ${newId}.`;
   return null;
 }

@@ -41,4 +41,29 @@ describe('a gearbox that brings its own transfer case', () => {
     expect(plan.boxDrop.size).toBe(0);
     expect(plan.boxLock.has('transfercase')).toBe(false);
   });
+
+  it('uses the drive shaft the car’s own body carries (the Van’s), not one of ours beside it', () => {
+    const body = { sys_0: { powertrain: [H, ['torsionReactor', 'torsionReactorR', 'transfercase', 1], ['shaft', 'driveshaft', 'torsionReactorR', 1]] }, sys_1: { powertrain: [H, ['shaft', 'loose', 'nothing', 1]] } } as Record<string, JbeamObject>;
+    const p = planDrivetrain({ engine: ENGINE, gearbox: BOX, body, axles: [{ index: 0, name: 'Front axle', y: -1.5, parts: FRONT }, { index: 1, name: 'Rear axle', y: 1.5, parts: REAR }] });
+    expect(p.rows).toBeNull();
+    expect(p.rewire.size).toBe(0);
+    expect(p.axles.map((a) => [a.driven, a.via])).toEqual([[true, 'transfercase_F'], [true, 'driveshaft']]);
+    expect(p.path.map((s) => s.label).join()).not.toContain('loose');
+  });
+
+  it('reads an input one of the set’s components names, and keeps the retarder on the output shaft (the Percheron’s)', () => {
+    const box = { box: { components: { retarderInput: 'splitter' }, powertrain: [H, ['manualGearbox', 'gearbox', 'clutch', 1], ['shaft', 'splitter', 'gearbox', 1], ['differential', 'transOutput', '$=$components.retarderInput', 1], ['hydrodynamicRetarder', 'retarder', 'transOutput', 2]] } } as Record<string, JbeamObject>;
+    const axle = { a: { components: { differentialR2Input: 'intershaft_R' }, powertrain: [H, ['differential', 'transfercase_R', 'driveshaft_R', 1], ['shaft', 'intershaft_R', 'transfercase_R', 2], ['torsionReactor', 'reactor', '$=$components.differentialR2Input', 1]] } } as Record<string, JbeamObject>;
+    const run = (body?: Record<string, JbeamObject>) => planDrivetrain({ engine: ENGINE, gearbox: box, axles: [{ index: 0, name: 'Rear axle', y: 1.5, parts: axle }], ...(body ? { body } : {}) });
+    expect(run().source).toBe('transOutput');
+    expect([...run().boxDrop]).toEqual([]);
+    expect([...run().rewire.get(0)!]).toEqual([['transfercase_R', ['jbf_driveshaft_1', 1]]]);
+    expect(run({ s: { powertrain: [H, ['shaft', 'driveshaft_R', 'transOutput', 1]] } }).rows).toBeNull();
+  });
+
+  it('keeps a pump the engine turns (the dump truck steers and tips with it), not a shaft to nowhere', () => {
+    const extra = { ...BOX, pump: { powertrain: [H, ['hydraulicPump', 'HydraulicPump', 'mainEngine', 2], ['shaft', 'nowhere', 'gearbox', 3]] } } as Record<string, JbeamObject>;
+    const p = planDrivetrain({ engine: ENGINE, gearbox: extra, axles: [{ index: 0, name: 'Front axle', y: -1.5, parts: FRONT }, { index: 1, name: 'Rear axle', y: 1.5, parts: REAR }] });
+    expect([...p.boxDrop]).toEqual(['nowhere']);
+  });
 });

@@ -16,7 +16,7 @@ import { ScrollArea } from '@renderer/ui/components/ScrollArea';
 import { Select } from '@renderer/ui/components/Select';
 import { Slider } from '@renderer/ui/components/Slider';
 import { Toggle } from '@renderer/ui/components/Toggle';
-import { addSkin, deleteSkin, LABELS, pickSkinTexture, renameSkin, setNitrous, setSkinOverride, toggleFeature, updateMount, useFeatureUi } from './commands';
+import { addSkin, deleteSkin, dropGameSkins, LABELS, pickSkinTexture, renameSkin, setGameSkin, setNitrous, setSkinOverride, toggleFeature, updateMount, useFeatureUi } from './commands';
 import styles from './FeaturesPanel.module.css';
 
 type Mounted = keyof typeof LABELS;
@@ -120,6 +120,14 @@ export function FeaturesPanel() {
         </FieldGroup>
 
         <FieldGroup title="Paint designs">
+          {f.gameSkins?.map((s) => (
+            <Field key={s.slot} label={s.label} hint={`From the game: players can pick any of its ${s.choices.length}. Shows on parts that still wear the game’s materials.`}>
+              <div className={styles.head}>
+                <Select value={s.fitted || 'none'} onChange={(v) => setGameSkin(s.slot, v === 'none' ? '' : v)} options={[{ value: 'none', label: 'None' }, ...s.choices.map((c) => ({ value: c.part, label: c.name }))]} aria-label={s.label} className={styles.grow} />
+                <IconButton icon={Trash2} size="sm" label={`Leave out the game’s ${s.label}`} onClick={() => dropGameSkins(s.slot)} />
+              </div>
+            </Field>
+          ))}
           <div className={styles.feature}>
             <div className={styles.head}>
               {f.skins.length > 0 && (

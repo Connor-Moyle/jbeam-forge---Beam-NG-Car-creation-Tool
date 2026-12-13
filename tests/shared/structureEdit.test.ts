@@ -102,7 +102,7 @@ describe('structure editing', () => {
 
   it('refuses invalid or taken node ids', () => {
     const doc = makeDoc();
-    expect(() => renameNode(doc, 'n1l', '1bad')).toThrow();
+    expect(() => renameNode(doc, 'n1l', '12')).toThrow();
     expect(() => renameNode(doc, 'n1l', 'n1r')).toThrow(/already/);
   });
 

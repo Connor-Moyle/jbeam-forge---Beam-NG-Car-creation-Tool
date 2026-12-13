@@ -275,6 +275,21 @@ describe('jbeam export', () => {
     expect(groupsOf(rearRim.name)).not.toEqual(['wheel_RL']); // no suspension on that axle: unchanged
   });
 
+  it('hangs what the body’s own parts have on an axle (the Van’s drive shaft) on the axle’s points as they’re called here', () => {
+    const { doc, meshes } = carProject();
+    const set = createPart(doc, tax, { taxonomyId: 'suspension_set', id: 'p_front_set' });
+    assignMeshes(doc, ['susp:arm_F'], set.id);
+    doc.axles = [{ id: 'a1', name: 'Front', y: -1.3, track: 1.5, steered: true, tuning: {}, ownMeshes: [], fitted: { setId: 'car/front', name: 'Strut', vehicle: 'Car', type: 'strut', sourceId: 'susp' } }];
+    doc.sources.push({ id: 'susp', placement: { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 } } as never);
+    const axle = { slotType: 'car_suspension_F', nodes: [['id', 'posX', 'posY', 'posZ'], ['ax3l', 0.2, -1.3, 0.3], ['ax3r', -0.2, -1.3, 0.3], ['ax4', 0, -1.1, 0.4]] };
+    const row = (idX: string) => ['driveshaft', 'SPOTLIGHT', 'ax3r', idX, 'ax4', { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 0 }, 0, 1, 0, 1];
+    doc.systems = [{ id: 'sys_0', partId: doc.parts[0]!.id, label: 'Shaft', sections: { props: [['func', 'mesh', 'idRef:', 'idX:', 'idY:', 'baseRotation', 'rotation', 'translation', 'min', 'max', 'offset', 'multiplier'], row('ax3l'), row('nowhere')] } }];
+    const files = buildJbeamFiles(doc, tax, { meshNames: exportMeshNames(doc, meshes), author: 'x', suspensions: { 'car/front': { root: 'car_suspension_F', anchors: {}, parts: { car_suspension_F: axle } } } });
+    const props = files.map((f) => parsePart(f.text)[1].props).filter((p) => p !== undefined);
+    expect(props).toHaveLength(1);
+    expect(readTable(props[0]!).records.map((r) => [r.values['idRef:'], r.values['idX:'], r.values['idY:']])).toEqual([['f_ax3r', 'f_ax3l', 'f_ax4']]);
+  });
+
   it('offers an axle’s other suspensions in its slot, each a configuration can pick', () => {
     const { doc, meshes } = carProject();
     const main = createPart(doc, tax, { taxonomyId: 'suspension_set', id: 'p_front_set' });

@@ -42,6 +42,11 @@ describe('what a car’s main part must provide for borrowed game parts', () => 
     expect(names).toEqual(expect.arrayContaining(['$bp_6C_R', '$bp_1SC_F', '$bp_2MC_F']));
   });
 
+  it('leaves unset a variable only asked as yes or no, and the components (the Percheron’s rear lamps)', () => {
+    const bulb = t({ slotType: 'bulb', props: [['func', 'mesh'], ['brakelight', 'SPOTLIGHT', { disable: '$= $disable == 1 and true or false', lightCastShadows: '$=$shadowEnable and true or false', lightRange: '$=$range*2', size: '$=$components.big == true and 3 or 2' }]] });
+    expect(mainAdditions([bulb], false).variables.map((r) => r[0])).toEqual(['$range']);
+  });
+
   it('leaves unset a variable a part checks for being unset (the Barstow’s $trackwidth_R)', () => {
     const axle = t({ slotType: 'axle_R', slots2: [['name', 'allowTypes', 'default', 'description'], ['wheel_R_5', ['wheel_R_5'], 'steelwheel', 'Rear Wheels', { nodeOffset: { x: '$=case($trackwidth_R == nil, $trackoffset_R+0.25, $trackwidth_R)', y: 1.4, z: 0.29 } }]] });
     const names = mainAdditions([axle], false).variables.map((r) => r[0]);

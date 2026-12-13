@@ -110,7 +110,7 @@ describe('logical node names', () => {
     expect(doc.nodes[0]!.id).toBe(b);
     expect(doc.nodes[1]!.id).toBe(a);
     expect(wb.renameProblem(doc, new Map([[a!, doc.nodes[2]!.id]]))).toMatch(/same name/);
-    expect(wb.renameProblem(doc, new Map([[a!, '9x']]))).toMatch(/valid/);
+    expect(wb.renameProblem(doc, new Map([[a!, '9 x']]))).toMatch(/valid/);
   });
 
   it('pairs the nodes of a left and a right part that share a prefix', () => {

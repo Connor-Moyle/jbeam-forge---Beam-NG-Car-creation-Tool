@@ -100,6 +100,57 @@ export function presentSections(sections: System['sections'], has: (id: string) 
   return out;
 }
 
+const CHANGE: Readonly<Record<string, (a: number, b: number) => number>> = { '+': (a, b) => a + b, '*': (a, b) => a * b, '<': Math.min, '>': Math.max };
+/** "$+cabinFilterCoef": a number the game works into the one the parts above gave. */
+const changeOf = (key: string) => /^\$([+*<>])([A-Za-z_]\w*)$/.exec(key);
+
+/** Two parts' settings as one part's, where either has numbers to work in (a door's "$+cabinFilterCoef" and its glass's). Null: neither has. */
+function addUp(had: JbeamObject, add: JbeamObject): JbeamObject | null {
+  if (![...Object.keys(had), ...Object.keys(add)].some(changeOf)) return null;
+  const out: JbeamObject = { ...had };
+  // Plain values first: what's worked into them follows, whichever part said it.
+  for (const [k, v] of Object.entries(add)) if (!changeOf(k)) out[k] = mergeSection(isJbeamObject(had[k] ?? null) ? had[k] : undefined, v);
+  for (const [k, v] of [...Object.entries(add)]) {
+    const op = changeOf(k);
+    if (op) out[k] = typeof v === 'number' && typeof out[k] === 'number' ? round(CHANGE[op[1]!]!(out[k], v)) : v;
+  }
+  for (const [k, v] of Object.entries(out)) {
+    const op = changeOf(k);
+    const base = op && out[op[2]!];
+    if (!op || typeof v !== 'number' || typeof base !== 'number') continue;
+    out[op[2]!] = round(CHANGE[op[1]!]!(base, v));
+    delete out[k];
+  }
+  return out;
+}
+const round = (x: number) => Math.round(x * 1e6) / 1e6;
+
+/**
+ * The plain values other parts work numbers into, taken out to go in the main part: the game adds to
+ * what the parts above gave, and a part read before the one with the value adds to nothing.
+ */
+export function basesFirst<S extends { sections: System['sections'] }>(systems: readonly S[]): { first: System['sections']; systems: S[] } {
+  const changed = new Set(systems.flatMap((s) => Object.entries(s.sections).flatMap(([name, v]) => (isJbeamObject(v) ? Object.keys(v).flatMap((k) => (changeOf(k) ? [`${name}:${changeOf(k)![2]}`] : [])) : []))));
+  const first: System['sections'] = {};
+  if (!changed.size) return { first, systems: [...systems] };
+  return {
+    systems: systems.map((s) => ({
+      ...s,
+      sections: Object.fromEntries(
+        Object.entries(s.sections).flatMap(([name, v]): [string, JbeamValue][] => {
+          if (!isJbeamObject(v)) return [[name, v]];
+          const bases = Object.entries(v).filter(([k, x]) => typeof x === 'number' && changed.has(`${name}:${k}`));
+          if (!bases.length) return [[name, v]];
+          first[name] = { ...(first[name] as JbeamObject | undefined), ...Object.fromEntries(bases) };
+          const rest = Object.entries(v).filter(([k]) => !bases.some(([b]) => b === k));
+          return rest.length ? [[name, Object.fromEntries(rest)]] : [];
+        }),
+      ),
+    })),
+    first,
+  };
+}
+
 /** A section added to one the part already has: rows after its rows, settings over its settings. */
 export function mergeSection(had: JbeamValue | undefined, add: JbeamValue): JbeamValue {
   if (had === undefined) return add;
@@ -108,7 +159,7 @@ export function mergeSection(had: JbeamValue | undefined, add: JbeamValue): Jbea
     const header = [...a.header, ...b.header.filter((c) => !a.header.includes(c))];
     return tableOf(header, [...a.rows, ...b.rows]);
   }
-  if (isJbeamObject(had) && isJbeamObject(add)) return Object.fromEntries([...new Set([...Object.keys(had), ...Object.keys(add)])].map((k) => [k, k in add ? mergeSection(isJbeamObject(had[k] ?? null) ? had[k] : undefined, add[k]!) : had[k]!]));
+  if (isJbeamObject(had) && isJbeamObject(add)) return addUp(had, add) ?? Object.fromEntries([...new Set([...Object.keys(had), ...Object.keys(add)])].map((k) => [k, k in add ? mergeSection(isJbeamObject(had[k] ?? null) ? had[k] : undefined, add[k]!) : had[k]!]));
   return add;
 }
 

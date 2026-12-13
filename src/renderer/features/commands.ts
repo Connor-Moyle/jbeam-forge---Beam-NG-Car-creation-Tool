@@ -86,6 +86,22 @@ export function addSkin(): string {
   return skin.id;
 }
 
+/** Which of the game's own designs the car wears to start with ('': none). */
+export function setGameSkin(slot: string, part: string): void {
+  editFeatures('Choose a design', (f) => {
+    const s = f.gameSkins?.find((x) => x.slot === slot);
+    if (s) s.fitted = part;
+  });
+}
+
+/** Leave the game's designs for a slot out of the mod. */
+export function dropGameSkins(slot: string): void {
+  editFeatures('Leave out the game’s designs', (f) => {
+    f.gameSkins = f.gameSkins?.filter((x) => x.slot !== slot);
+    if (!f.gameSkins?.length) delete f.gameSkins;
+  });
+}
+
 export function renameSkin(id: string, name: string): void {
   editFeatures(
     'Rename paint design',

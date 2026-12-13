@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { flexMeshes, propMeshes } from '@shared/beamng/cutSets';
 import type { JbeamObject } from '@shared/jbeam/parse';
-import { bakeComponents, bakeSlotOffsets, definedNodes, externalNodeRefs, planeDistance, scaleSteering, setGroups, shiftOffset, slender, thickness, transplantSuspension, tuningVariables, type V3 } from '@shared/suspension/transplant';
+import { bakeSlotOffsets } from '../../src/shared/suspension/slotPlaces';
+import { bakeComponents, coordinate, definedNodes, externalNodeRefs, planeDistance, scaleSteering, setGroups, shiftOffset, slender, thickness, transplantSuspension, tuningVariables, type V3 } from '@shared/suspension/transplant';
 import { translation } from '@shared/mesh/meshEdit';
 
 const PARTS: Record<string, JbeamObject> = {
@@ -35,7 +37,66 @@ const BODY: [string, V3][] = [
   ['fh1r', [-0.7, -1.3, 0.3]],
 ];
 
+describe('placing formulas', () => {
+  const vars = new Map([['$off', 0.05], ['$w', 0.4], ['$components.lift.front', -0.06], ['$components.wide', 1]]);
+  it.each([
+    ['$=case($trackwidth_F == nil, $off+0.25, $trackwidth_F)', 0.3],
+    ['$=case($w == nil, $off+0.25, $w)', 0.4],
+    ['$=$loadPosition == nil and 0 or $loadPosition', 0],
+    ['$=-6.10 + ($dollyOffsetY or 0)', -6.1],
+    ['$=0.5628+$components.lift.front', 0.5028],
+    ['$=$components.wide==true and 16 or 12', 16],
+    ['$=13.563-$w*2+0.62', 13.383],
+    ['$off', 0.05],
+  ])('%s', (f, v) => expect(coordinate(f, vars)).toBeCloseTo(v));
+  it('says so when it can’t read one', () => expect(coordinate('$=sin($w)', vars)).toBeNaN());
+});
+
 describe('suspension jbeam transplant', () => {
+  const run = (parts: Record<string, JbeamObject>, offset: V3 = [0, 0, 0]) => transplantSuspension({ parts: bakeSlotOffsets(parts), root: 's', anchors: {}, offset, partPrefix: 'm_', nodePrefix: 'f_', target: [], meshNames: {}, tuning: {} }).parts;
+
+  it('a wheel that states the hub’s axle end again keeps its own place and weight (the MD-Series’ split wheels)', () => {
+    const out = run({
+      s: {
+        slotType: 's',
+        components: { mount: { z: 0.1 } },
+        slots2: [['name', 'allowTypes', 'denyTypes', 'default', 'description'], ['wheel_x', ['wheel_x'], [], 'w', 'Wheel', { nodeOffset: { x: -0.01, y: -1.4, z: '$=0.5+$components.mount.z' } }], ['mount', ['mount'], [], 'high', 'Mount']],
+        nodes: [['id', 'posX', 'posY', 'posZ'], ['sw1', 1.22, -1.4, 0.5, { nodeWeight: 4 }], ['in', 0.6, -1.4, 0.5, { nodeWeight: 4 }]],
+        beams: [['id1:', 'id2:'], { beamSpring: 40_000_000 }, ['sw1', 'in']],
+      },
+      high: { slotType: 'mount', components: { mount: { z: -0.06 } } },
+      w: { slotType: 'wheel_x', nodes: [['id', 'posX', 'posY', 'posZ'], { nodeWeight: 20 }, ['sw1', 1.28, 0, 0]] },
+    }, [0.1, 0, 0]);
+    const rows = (p: string) => (out[p]!.nodes as unknown[][]).filter((r) => r[0] === 'f_sw1');
+    expect(rows('m_w')).toEqual([['f_sw1', expect.closeTo(1.37), expect.closeTo(-1.4), expect.closeTo(0.44)]]);
+    expect(rows('m_s')[0]!.slice(0, 4)).toEqual(['f_sw1', expect.closeTo(1.32), -1.4, 0.5]);
+    expect((rows('m_s')[0]![4] as { nodeWeight: number }).nodeWeight).toBe(4);
+  });
+
+  it('hangs on the car’s own point however light, on a copy of that car (the Scintilla), and passes over another car’s light node', () => {
+    const parts: Record<string, JbeamObject> = { s: { slotType: 's', nodes: [['id', 'posX', 'posY', 'posZ'], ['h', 0.7, 0, 0.3]], beams: [['id1:', 'id2:'], { beamSpring: 30_000_000 }, ['h', 'f1']] } };
+    const at = (id: string) =>
+      transplantSuspension({ parts, root: 's', anchors: { f1: [0.5, 0, 0.3] }, offset: [0, 0, 0], partPrefix: 'm_', nodePrefix: 'f_', meshNames: {}, tuning: {}, target: [{ id, pos: [0.5, 0, 0.3], weight: 1 }, { id: 'b1', pos: [0.4, 0.3, 0.3], weight: 20 }, { id: 'b2', pos: [0.4, -0.3, 0.3], weight: 20 }, { id: 'b3', pos: [0.4, 0, 0.6], weight: 20 }] });
+    expect(at('f1').attached).toEqual({ f1: 'f1' });
+    expect((at('f1').parts.m_s!.nodes as unknown[]).length).toBe(2);
+    expect((at('x9').parts.m_s!.nodes as unknown[]).length).toBe(3);
+  });
+
+  it('tells a lamp in one of its slots the nodes’ names here and its place, moved with the set (the Percheron’s tail lights)', () => {
+    const out = run({
+      s: { slotType: 's', nodes: [['id', 'posX', 'posY', 'posZ'], ['a', 0.5, 1, 0.5]], slots2: [['name', 'allowTypes', 'denyTypes', 'default', 'description'], ['lamp', ['bulb'], [], 'bulb', 'Lamp', { variables: { $electric: 'brake', $ref: 'a', $posX: 0.5, $rotX: 20 } }]] },
+      bulb: { slotType: 'bulb', props: [['func', 'mesh', 'idRef:'], ['$electric', 'SPOTLIGHT', '$ref', { baseTranslationGlobal: { x: '$posX' } }]] },
+    }, [0.1, 0, 0]);
+    expect(((out.m_s!.slots2 as unknown[][])[1]!.at(-1) as { variables: unknown }).variables).toEqual({ $electric: 'brake', $ref: 'f_a', $posX: 0.6, $rotX: 20 });
+  });
+
+  it('works out a switch on a component it brings along in the game, not here', () => {
+    const wheel = { slotType: 's', pressureWheels: [['name'], { numRays: '$=$components.single==true and 16 or 12' }] };
+    expect(JSON.stringify(run({ s: wheel }).m_s)).toContain('"numRays":12');
+    expect(JSON.stringify(run({ s: { ...wheel, components: { single: true } } }).m_s)).toContain('==true and 16 or 12');
+  });
+
+
   it('finds the body nodes a set attaches to', () => {
     const vehicle = new Map<string, V3>([...BODY, ['unrelated', [0, 0, 0]]]);
     expect(externalNodeRefs(PARTS, vehicle)).toEqual({ fx1r: [-0.6, -1.3, 0.5], fx1l: [0.6, -1.3, 0.5], fx9r: [-0.6, -1.3, 0.9] });
@@ -730,5 +791,82 @@ describe('a node and a powertrain device of the same name (the Bastion’s drive
   it('joins another set of the same car by its nodes, with no stand-in on the body', () => {
     expect((t.beams as unknown[])[2]).toEqual(['g_driveshaft', 'r_rdiff']);
     expect((t.nodes as unknown[]).length).toBe(4);
+  });
+});
+
+describe('a set still on the car it came with', () => {
+  const on = (over: object) =>
+    transplantSuspension({
+      parts: { s: { slotType: 's', nodes: [['id', 'posX', 'posY', 'posZ'], { nodeWeight: 5 }, ['fl2r', -0.5, -2, 0.5], ['fh5r', -0.6, -1.2, 0.3], ['fa1', 0, -1, 0.3]], beams: [['id1:', 'id2:'], { beamSpring: 1000 }, ['fl2r', 'fh5r'], ['fh5r', 'gone1']] } },
+      root: 's',
+      anchors: { gone1: [0, -1.5, 1] },
+      offset: [0, 0, 0],
+      partPrefix: 'm_',
+      nodePrefix: 'f_',
+      target: [{ id: 'ff11r', pos: [-0.5, -2, 0.9] }, { id: 'b2', pos: [0.3, -1, 0.3] }, { id: 'b3', pos: [-0.3, -1, 0.9] }, { id: 'b4', pos: [0, -1.4, 0.3] }],
+      meshNames: {},
+      tuning: {},
+      held: ['fl2r', 'fa1'],
+      home: { joints: [{ node: 'fl2r', to: 'ff11r', options: { beamSpring: 19001000 } }, { node: 'fl2r', to: 'deleted' }], without: ['gone1'] },
+      ...over,
+    });
+
+  it('is held by that car’s own beams, with no bolts, no made-up points and no added weight', () => {
+    const r = on({});
+    expect(r.asInGame).toBe(true);
+    expect(r.parts.m_s!.beams).toEqual([['id1:', 'id2:'], ['f_fl2r', 'ff11r', { beamSpring: 19001000 }], { beamSpring: 1000 }, ['f_fl2r', 'f_fh5r']]);
+    expect((r.parts.m_s!.nodes as unknown[][]).some((n) => n[0] === 'f_gone1')).toBe(false);
+  });
+
+  it('keeps the triangles and torsion bars the body has on it, where all their points are there', () => {
+    const home = { joints: [{ node: 'fl2r', to: 'ff11r' }], without: ['gone1'], tris: [{ ids: ['b2', 'fl2r', 'b3'], options: { dragCoef: 5 } }, { ids: ['b2', 'fl2r', 'deleted'] }], bars: [{ ids: ['b2', 'b3', 'b4', 'fl2r'], options: { spring: 9 } }] };
+    expect(on({ home }).parts.m_s!.triangles).toEqual([['id1:', 'id2:', 'id3:'], ['b2', 'f_fl2r', 'b3', { dragCoef: 5 }]]);
+    expect(on({ home }).parts.m_s!.torsionbars).toEqual([['id1:', 'id2:', 'id3:', 'id4:'], ['b2', 'b3', 'b4', 'f_fl2r', { spring: 9 }]]);
+    expect(on({ home, offset: [0, 0.1, 0] }).parts.m_s!.triangles).toBeUndefined();
+  });
+
+  it('has the model a formula picks, wherever it’s named, and the rows its makers wrote twice', () => {
+    const shaft = "$=$components.bodyType.hatch == true and 'shaft' or 'other'";
+    const parts = {
+      s: {
+        slotType: 'ax',
+        components: { bodyType: { hatch: true }, halfshaft_model: 'rally' },
+        nodes: [['id', 'posX', 'posY', 'posZ'], ['a1', 0, 0, 0], ['a2', 1, 0, 0], ['a3', 0, 1, 0]],
+        beams: [['id1:', 'id2:'], ['a1', 'a2'], ['a1', 'a2']],
+        props: [['func', 'mesh', 'idRef:', 'idX:', 'idY:'], ['driveshaft', shaft, 'a1', 'a2', 'a3'], ['fan', "$='gone'", 'a1', 'a2', 'a3']],
+        flexbodies: [['mesh', '[group]:'], ["$= $components.halfshaft_model ~= nil and $components.halfshaft_model or 'plain'", ['g']]],
+      },
+    } as unknown as Record<string, JbeamObject>;
+    expect([...flexMeshes(parts.s!), ...propMeshes(parts.s!)]).toEqual(['plain', 'rally', 'shaft', 'other', 'gone']);
+    const r = on({ parts, anchors: {}, held: [], meshNames: { shaft: 'm_shaft', plain: 'm_plain', rally: 'm_rally' }, home: { joints: [], without: [] } }).parts.m_s!;
+    expect((r.props as unknown[][]).slice(1).map((p) => p[1])).toEqual(["$=$components.bodyType.hatch == true and 'm_shaft' or 'other'"]);
+    expect((r.flexbodies as unknown[][])[1]![0]).toBe("$= $components.halfshaft_model ~= nil and $components.halfshaft_model or 'm_plain'");
+    expect(r.components).toMatchObject({ halfshaft_model: 'm_rally' });
+    expect((r.beams as unknown[]).length).toBe(3);
+    // Components that name points follow them too (the Percheron's fender mounts).
+    const named = { s: { ...parts.s!, components: { fenders: { mount: 'a1' } } } } as unknown as Record<string, JbeamObject>;
+    expect(on({ parts: named, anchors: {}, held: [], home: { joints: [], without: [] } }).parts.m_s!.components).toEqual({ fenders: { mount: 'f_a1' } });
+    // On a car that says nothing of it, the "or" is what it gets.
+    expect(bakeComponents(shaft)).toBe('other');
+  });
+
+  it('keeps what rests on a hub the game’s wheel brings', () => {
+    const parts = { s: { slotType: 'ax', slots: [['type', 'default', 'description'], ['wheel_F', '', 'Wheels']], nodes: [['id', 'posX', 'posY', 'posZ'], ['a1', 0, 0, 0]], beams: [['id1:', 'id2:'], ['a1', 'fw1r']] } } as unknown as Record<string, JbeamObject>;
+    expect(on({ parts, anchors: {}, held: [], home: { joints: [{ node: 'fw1r', to: 'b2' }], without: [] } }).parts.m_s!.beams).toEqual([['id1:', 'id2:'], ['fw1r', 'b2'], ['f_a1', 'fw1r']]);
+  });
+
+  it('holds its half shafts to the hubs, which come with another set', () => {
+    const parts = { s: { slotType: 'box', nodes: [['id', 'posX', 'posY', 'posZ'], ['rdiff', 0, 1, 0]], beams: [['id1:', 'id2:'], ['rdiff', 'rw1r']] } } as unknown as Record<string, JbeamObject>;
+    const r = on({ parts, anchors: { rw1r: [-0.5, 1, 0] }, held: [], home: { joints: [], without: [] } });
+    expect(r.parts.m_s!.beams).toEqual([['id1:', 'id2:'], ['f_rdiff', 'rw1r']]);
+    expect((r.parts.m_s!.nodes as unknown[]).length).toBe(2);
+  });
+
+  it('is bolted on where it was moved, and where what held it has been taken away', () => {
+    expect(on({ offset: [0, 0.1, 0] }).asInGame).toBeUndefined();
+    expect(JSON.stringify(on({ offset: [0, 0.1, 0] }).parts.m_s!.beams)).not.toContain('19001000');
+    const bare = on({ home: { joints: [{ node: 'fl2r', to: 'deleted' }], without: ['gone1'] } });
+    expect(bare.asInGame).toBeUndefined();
+    expect((bare.parts.m_s!.beams as unknown[]).filter((b) => Array.isArray(b) && b[0] === 'f_fl2r').length).toBeGreaterThan(2);
   });
 });

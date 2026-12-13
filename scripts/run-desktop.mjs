@@ -5056,7 +5056,7 @@ const scenarios = [
       await page.getByTestId('settings-modal').waitFor({ state: 'detached' });
       await page.waitForTimeout(600);
       const tabs = await page.locator('[data-testid^=workspace-]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
-      assert(JSON.stringify(tabs) === JSON.stringify(['workspace-modelling', 'workspace-jbeam', 'workspace-moving', 'workspace-testing']), `JBeam only shows Parts, JBeam, Moving parts and Testing (${tabs.join(', ')}; ${tabsBefore} before)`);
+      assert(JSON.stringify(tabs) === JSON.stringify(['workspace-modelling', 'workspace-jbeam', 'workspace-moving', 'workspace-systems', 'workspace-testing']), `JBeam only shows Parts, JBeam, Moving parts, Systems and Testing (${tabs.join(', ')}; ${tabsBefore} before)`);
       assert((await page.getByTestId('toolbar-ai').count()) === 0 && (await page.getByTestId('open-configs').count()) === 0, 'AI mode and Configurations are off the toolbar');
       assert((await page.getByTestId('toggle-suspension').count()) === 0 && (await page.getByTestId('toggle-materials').count()) === 0, 'the Suspension and Materials tabs are off the Properties strip');
       // A switched-off workspace's shortcut does nothing.

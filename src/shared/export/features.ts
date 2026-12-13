@@ -42,6 +42,8 @@ export interface FeatureContext {
   hasPart(partId: string): boolean;
   /** The body, for anything whose mount part is gone. */
   bodyPartId: string | null;
+  /** The car's own parts say how its horn sounds: the slot stays empty unless another is picked. */
+  hasHorn?: boolean;
   /** An engine is fitted (nitrous needs one). */
   hasEngine: boolean;
   /** The fuel tanks the fitted engines draw from, by name (the game's default, mainTank, when not given). */
@@ -99,7 +101,7 @@ export function buildFeatureParts(features: Features, ctx: FeatureContext): Feat
   const flexRow = (mesh: string, group: string, pos: Vec3, rot: Vec3) => [mesh, [group], [], { pos: xyz(pos), rot: xyz(rot), scale: { x: 1, y: 1, z: 1 } }];
   // The horn: a slot on the body as every stock car has, filled from the game's soundscape parts
   // (without it the mod has no horn at all). The cabin's muffling goes in the body's sounds.
-  slotOn(ctx.bodyPartId, ['soundscape_horn', ['soundscape_horn'], [], features.sound?.horn || DEFAULT_HORN, 'Horn']);
+  slotOn(ctx.bodyPartId, ['soundscape_horn', ['soundscape_horn'], [], features.sound?.horn || (ctx.hasHorn ? '' : DEFAULT_HORN), 'Horn']);
   if (features.sound?.cabinFilterCoef !== null && features.sound?.cabinFilterCoef !== undefined) out.bodySections.sounds = { cabinFilterCoef: r4(features.sound.cabinFilterCoef) };
 
   for (const [end, label, turn] of [['front', 'Front License Plate', 0], ['rear', 'Rear License Plate', 180]] as const) {
@@ -113,6 +115,8 @@ export function buildFeatureParts(features: Features, ctx: FeatureContext): Feat
       information: info(label, 0),
       slotType: name,
       flexbodies: [['mesh', '[group]:', 'nonFlexMaterials'], flexRow(plate.mesh ?? 'licenseplate', group, plate.pos, [plate.tilt, 0, turn])],
+      // Which way the number is drawn: the long European plate's picture is another shape.
+      ...(/^licenseplate-\d+-\d+$/.test(plate.mesh ?? '') ? { licenseplateFormat: plate.mesh!.replace('licenseplate-', '') } : {}),
     };
     slotOn(mount, [name, [name], [], name, label]);
   }
@@ -199,6 +203,18 @@ export function buildFeatureParts(features: Features, ctx: FeatureContext): Feat
   for (const skin of features.skins) {
     const name = `${ctx.slug}_skin_${skinSlug(skin)}`;
     out.parts[name] = { information: info(skin.name, 500), slotType: 'paint_design', globalSkin: skinSlug(skin) };
+  }
+  // The game's own: the same materials by name, so nothing is copied.
+  for (const s of features.gameSkins ?? []) {
+    const named = (part: string) => `${ctx.slug}_${part}`;
+    for (const c of s.choices) {
+      const [a, b, d] = c.colors ?? [];
+      out.parts[named(c.part)] = { information: info(c.name, 500), slotType: s.slot, [s.slot === 'paint_design' ? 'globalSkin' : 'skinName']: c.skin, ...(c.skinType ? { skinType: c.skinType } : {}), ...(a ? { default_color: a } : {}), ...(b ? { default_color_2: b } : {}), ...(d ? { default_color_3: d } : {}) };
+    }
+    const row: WritableValue = [s.slot, [s.slot], [], s.choices.some((c) => c.part === s.fitted) ? named(s.fitted) : '', s.label];
+    const at = out.mainSlots.findIndex((r) => Array.isArray(r) && r[0] === s.slot);
+    if (at >= 0) out.mainSlots[at] = row;
+    else out.mainSlots.push(row);
   }
   return out;
 }

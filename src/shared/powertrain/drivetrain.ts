@@ -89,6 +89,12 @@ export const DEFAULT_FINAL_DRIVE = 3.7;
 /** Every powertrain row of a set of parts. */
 export function powertrainRows(parts: Readonly<Record<string, JbeamObject>>): PtRow[] {
   const out: PtRow[] = [];
+  // An input may be named by one of the set's own components (the Percheron's second rear axle: "$=$components.differentialR2Input").
+  const components: JbeamObject = Object.fromEntries(Object.values(parts).flatMap((p) => (isJbeamObject(p.components) ? Object.entries(p.components) : [])));
+  const named = (v: JbeamValue | undefined) => {
+    const key = typeof v === 'string' ? /^\$=\s*\$components\.(\w+)\s*$/.exec(v)?.[1] : undefined;
+    return key && typeof components[key] === 'string' ? components[key] : v;
+  };
   for (const [part, body] of Object.entries(parts)) {
     const table = body.powertrain;
     if (!Array.isArray(table) || !Array.isArray(table[0])) continue;
@@ -98,7 +104,7 @@ export function powertrainRows(parts: Readonly<Record<string, JbeamObject>>): Pt
     if (t < 0 || n < 0 || i < 0) continue;
     for (const row of table.slice(1)) {
       if (!Array.isArray(row)) continue;
-      const [type, name, input] = [row[t], row[n], row[i]];
+      const [type, name, input] = [row[t], row[n], named(row[i])];
       if (typeof type !== 'string' || typeof name !== 'string' || typeof input !== 'string') continue;
       const index = x >= 0 && typeof row[x] === 'number' ? row[x] : 1;
       const last = row[row.length - 1];
@@ -106,6 +112,11 @@ export function powertrainRows(parts: Readonly<Record<string, JbeamObject>>): Pt
     }
   }
   return out;
+}
+
+/** The devices the car's own systems put in its driveline, for `planDrivetrain`. */
+export function systemDevices(systems: readonly { id: string; off?: boolean | undefined; replaces?: unknown; sections: Readonly<Record<string, JbeamValue>> }[] | undefined): Record<string, JbeamObject> {
+  return Object.fromEntries((systems ?? []).flatMap((s) => (!s.off && !s.replaces && Array.isArray(s.sections.powertrain) ? [[s.id, { powertrain: s.sections.powertrain }]] : [])));
 }
 
 export interface DriveAxle {
@@ -210,9 +221,13 @@ function powerPath(rows: readonly (PtRow & { added?: boolean })[]): PathStep[] {
 }
 
 /** The gearbox's end device: the one nothing else in the gearbox set takes power from. */
+/** Devices that turn power into something other than drive. */
+const TAKE_OFF = /pump|compressor|generator|retarder/i;
+
 function gearboxOutput(rows: readonly PtRow[]): string | null {
-  const inputs = new Set(rows.map((r) => r.input));
-  const ends = rows.filter((r) => !inputs.has(r.name));
+  const driving = rows.filter((r) => !TAKE_OFF.test(r.type));
+  const inputs = new Set(driving.map((r) => r.input));
+  const ends = driving.filter((r) => !inputs.has(r.name));
   const box = ends.find((r) => /gearbox/i.test(r.type)) ?? ends.find((r) => /gearbox/i.test(r.name)) ?? ends[ends.length - 1];
   return box?.name ?? null;
 }
@@ -225,7 +240,7 @@ function diffOptions(type: CentreDiff, split: number): JbeamObject {
 }
 
 /** Work out how the gearbox reaches each axle. */
-export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObject>> | null; gearbox: Readonly<Record<string, JbeamObject>> | null; axles: readonly DriveAxle[] }, settings: DrivetrainSettings = DEFAULT_DRIVETRAIN): DrivetrainPlan {
+export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObject>> | null; gearbox: Readonly<Record<string, JbeamObject>> | null; axles: readonly DriveAxle[]; /** What the car's own parts bring (systemDevices). */ body?: Readonly<Record<string, JbeamObject>> }, settings: DrivetrainSettings = DEFAULT_DRIVETRAIN): DrivetrainPlan {
   const problems: string[] = [];
   const engineRows = input.engine ? powertrainRows(input.engine) : [];
   const axleRows = input.axles.map((a) => powertrainRows(a.parts));
@@ -235,6 +250,17 @@ export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObj
   const axleNames = new Set(axleRows.flat().map((r) => r.name));
   let boxRows = allBoxRows.filter((r) => !axleNames.has(r.name));
   const known = new Set([...engineRows, ...boxRows, ...axleRows.flat()].map((r) => r.name));
+  // A drive shaft that is a part of the car's body (the Van's): used where it is, if something here turns it.
+  const bodyRows: PtRow[] = [];
+  for (let waiting = powertrainRows(input.body ?? {}).filter((r) => !known.has(r.name)); ; ) {
+    const next = waiting.filter((r) => known.has(r.input) && !known.has(r.name));
+    if (!next.length) break;
+    for (const r of next) {
+      known.add(r.name);
+      bodyRows.push(r);
+    }
+    waiting = waiting.filter((r) => !next.includes(r));
+  }
   const ys = input.axles.map((a) => a.y);
   const mid = ys.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
 
@@ -269,7 +295,7 @@ export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObj
   for (const a of axles) a.driven = want(a);
   // An axle with no differential of its own that the gearbox set's differential already turns (a
   // front-drive car's front suspension on its own transaxle) is driven as it is.
-  const boxNames = new Set(boxRows.map((r) => r.name));
+  const boxNames = new Set([...boxRows, ...bodyRows].map((r) => r.name));
   const boxFed = (a: AxlePlan) => !a.driveable && a.entries.length > 0 && a.entries.every((e) => boxNames.has(e.input));
   // The wheels each axle makes, by side: an axle with one each side can be given a differential.
   const pairs = input.axles.map((a) => {
@@ -320,10 +346,12 @@ export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObj
   // car's driveline feeds nothing here (a centre differential turning a shaft to nowhere lets all
   // the power out that way). When the axles take nothing from it, it ends at the gearbox itself.
   const kept = (rows: readonly PtRow[]) => {
-    const taken = new Set(axleRows.flatMap((r, i) => (drop.has(input.axles[i]!.index) ? [] : r.map((x) => x.input))));
+    const taken = new Set([...axleRows.flatMap((r, i) => (drop.has(input.axles[i]!.index) ? [] : r.map((x) => x.input))), ...bodyRows.map((r) => r.input)]);
     let ends = rows.filter((r) => taken.has(r.name));
     if (!ends.length) ends = rows.filter((r) => /gearbox/i.test(r.type));
     if (!ends.length) return [...rows];
+    // What takes power for something other than the wheels: the dump truck's hydraulic pump, which steers it and lifts its bed.
+    ends = [...ends, ...rows.filter((r) => TAKE_OFF.test(r.type))];
     const keep = new Set<string>();
     for (const todo = ends.map((r) => r.name); todo.length; ) {
       const name = todo.pop()!;
@@ -342,7 +370,7 @@ export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObj
   const boxLock = () => {
     const uses = new Map<string, Set<number>>();
     const use = (name: string, index: number) => uses.set(name, (uses.get(name) ?? new Set()).add(index));
-    for (const r of boxRows) use(r.input, r.index);
+    for (const r of [...boxRows, ...bodyRows]) use(r.input, r.index);
     for (const row of out) if (typeof row[2] === 'string' && typeof row[3] === 'number') use(row[2], row[3]);
     axleRows.forEach((rows, i) => {
       const a = input.axles[i]!;
@@ -423,7 +451,7 @@ export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObj
     const open = driven.filter((a) => !settled.includes(a));
     const inUse = new Map<string, Set<number>>();
     const use = (name: string, index: number) => inUse.set(name, (inUse.get(name) ?? new Set<number>()).add(index));
-    for (const r of boxRows) use(r.input, r.index);
+    for (const r of [...boxRows, ...bodyRows]) use(r.input, r.index);
     for (const a of settled) for (const e of a.entries) use(e.input, e.index);
     const free = boxRows.filter((r) => r.type === 'differential').flatMap((r) => [1, 2].filter((i) => !inUse.get(r.name)?.has(i)).map((i) => ({ name: r.name, index: i })));
     if (settled.length && open.length === 1 && free.length) {
@@ -452,7 +480,7 @@ export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObj
     });
   });
   const boxLine = boxRows.map((r) => (locked.has(r.name) ? { ...r, options: { ...r.options, diffType: 'locked' } } : r));
-  const path = powerPath([...engineRows, ...boxLine, ...addedRows, ...axleLine]);
+  const path = powerPath([...engineRows, ...boxLine, ...bodyRows, ...addedRows, ...axleLine]);
   return { source, axles, rows: out.length ? [['type', 'name', 'inputName', 'inputIndex'], ...out] : null, rewire, drop, boxDrop, boxLock: locked, path, givenFinalDrive: given.size ? givenRatio : null, problems };
 }
 

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { addCoupler, changeCoupler, couplerProblem, couplersOf, openTags, removeCoupler } from '@shared/systems/couplers';
-import { carriedSections, openValues, withValues } from '@shared/ingame/carried';
+import { carriedSections, openValues, withValues, withoutLatches } from '@shared/ingame/carried';
 import { movedMeshes, nameInModel, withExportedMeshes } from '@shared/systems/meshes';
 import { isGrid, readValue } from '@shared/systems/readValue';
 import { devicesIn, settingsFor, start, starters, systemProblems } from '@shared/systems/catalogue';
 import { SystemSchema } from '@shared/systems/schema';
-import { mergeSection, nodesOfSystem, overrideParts, withoutUsed, presentSections, renameInSections, rowsOf, tableOf } from '@shared/systems/sections';
+import { basesFirst, mergeSection, nodesOfSystem, overrideParts, withoutUsed, presentSections, renameInSections, rowsOf, tableOf } from '@shared/systems/sections';
 import { deleteNodes, renameNode } from '@shared/structure/edit';
 import type { Project, StructNode } from '@shared/project/schema';
 
@@ -135,5 +135,29 @@ describe('what else a driven car’s parts say', () => {
     expect(movedMeshes(props)).toEqual(['needle', 'gone']);
     expect(withExportedMeshes(props, (m) => (m === 'needle' ? 'mod_needle' : undefined))).toEqual([header, ['rpm', 'mod_needle', 'a', 'b', 'c'], ['lowbeam', 'SPOTLIGHT', 'a', 'b', 'c', { lightRange: 80 }]]);
     expect(nameInModel('src_1:bx_needle/2')).toBe('bx_needle');
+  });
+});
+
+describe('a coupler the car opens its own way', () => {
+  it('comes over as it is, and goes when a hinge has taken its place', () => {
+    const tables = { controller: [['fileName'], ['advancedCouplerControl', { name: 'tiltLocks' }], ['advancedCouplerControl', { name: 'doorL' }]], tiltLocks: { couplerNodes: [['cid1', 'cid2'], ['a', 'b']] }, doorL: { couplerNodes: [['cid1', 'cid2'], ['c', 'd']] } };
+    const all = carriedSections(tables);
+    expect(Object.keys(all).sort()).toEqual(['controller', 'doorL', 'tiltLocks']);
+    const rest = withoutLatches(all, new Set(['doorL']));
+    expect(Object.keys(rest).sort()).toEqual(['controller', 'tiltLocks']);
+    expect(JSON.stringify(rest.controller)).not.toContain('doorL');
+  });
+});
+
+describe('numbers worked into another part’s (the cabin muffling each door and window adds)', () => {
+  it('add up within a part', () => {
+    expect(mergeSection({ cabinFilterCoef: 0.12, windNode: 'f15' }, { '$+cabinFilterCoef': 0.06 })).toEqual({ cabinFilterCoef: 0.18, windNode: 'f15' });
+    expect(mergeSection({ '$+cabinFilterCoef': 0.03 }, { '$+cabinFilterCoef': 0.04 })).toEqual({ '$+cabinFilterCoef': 0.07 });
+    expect(mergeSection({ '$+cabinFilterCoef': 0.2 }, { cabinFilterCoef: 0.28 })).toEqual({ cabinFilterCoef: 0.48 });
+  });
+  it('have their plain value in the main part, above all that add to it', () => {
+    const r = basesFirst([{ sections: { sounds: { '$+cabinFilterCoef': 0.2 } } }, { sections: { sounds: { cabinFilterCoef: 0.28, windNode: 'a' } } }]);
+    expect(r.first).toEqual({ sounds: { cabinFilterCoef: 0.28 } });
+    expect(r.systems[1]!.sections).toEqual({ sounds: { windNode: 'a' } });
   });
 });

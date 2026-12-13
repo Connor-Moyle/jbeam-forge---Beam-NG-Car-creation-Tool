@@ -166,7 +166,8 @@ export const PartSchema = z.object({
 // Tightened from always-empty placeholders (no migration needed, see VERSIONING RULE).
 
 const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
-export const NODE_ID = /^[A-Za-z][A-Za-z0-9_]*$/;
+/** Letters, digits and _, with a letter somewhere: the game's own trucks have points called 2dk4l. (A bare number is one the game made itself.) */
+export const NODE_ID = /^(?=.*[A-Za-z])[A-Za-z0-9_]+$/;
 /** edge/brace: the part's own skin and bracing; attach: to its parent; hinge…strut: a hinged part's hinge, limiter, seals, mounts and gas struts (Phase 9). */
 export const BEAM_KINDS = ['edge', 'brace', 'attach', 'hinge', 'mount', 'limit', 'support', 'popopen', 'strut'] as const;
 export const PROXY_MODE_VALUES = ['surface', 'decimate', 'hull', 'box', 'cylinder', 'lattice'] as const;
@@ -403,6 +404,20 @@ export const SetChoicesSchema = z.record(z.string(), z.object({ default: z.strin
  * An axle (v11, Phase 10): where it is, how wide, whether it steers, and the
  * suspension fitted to it (a complete set from the game, as its own model).
  */
+/**
+ * A set still on the car it came with: the beams that car's other parts hold it with, as the game had
+ * them, and the points its own parts name that this configuration doesn't have. With these the copy is
+ * held as the original is; moved, or on another car, a set is bolted on instead.
+ */
+export const SetHomeSchema = z.object({
+  joints: z.array(z.object({ /** The set's node, by its own name. */ node: z.string(), /** What it's held to: a node of the body, or another set's. */ to: z.string(), options: RowOptionsSchema.optional() })),
+  without: z.array(z.string()),
+  /** The car's triangles and torsion bars with a corner on the set's points, by the names the car has them. */
+  tris: z.array(z.object({ ids: z.array(z.string()).length(3), options: RowOptionsSchema.optional() })).optional(),
+  bars: z.array(z.object({ ids: z.array(z.string()).length(4), options: RowOptionsSchema.optional() })).optional(),
+});
+export type SetHome = z.infer<typeof SetHomeSchema>;
+
 /** A complete suspension from the game on an axle: its own model, its jbeam brought over on export. */
 export const FittedSuspensionSchema = z.object({
   /** Catalogue id (vehicle/part). */
@@ -415,6 +430,7 @@ export const FittedSuspensionSchema = z.object({
   track: z.number().positive().optional(),
   /** The game's other parts for its slots (fork): default per slot and which ship as choices. */
   choices: SetChoicesSchema.optional(),
+  home: SetHomeSchema.optional(),
   /** An alternate's tag in exported part names (v27): F2, R3…, kept when alternates are reordered so configurations stay valid. */
   tag: z.string().regex(/^[FR]\d*$/).optional(),
 });
@@ -454,6 +470,7 @@ export const FittedSetSchema = z.object({
   edits: PowertrainEditsSchema,
   /** The game's other parts for its slots (fork): default per slot and which ship as choices. */
   choices: SetChoicesSchema.optional(),
+  home: SetHomeSchema.optional(),
   /** An engine's tag in exported part names (fork): E, E2, E3…, kept when engines are reordered so configurations stay valid. */
   tag: z.string().regex(/^E\d*$/).optional(),
   /**
@@ -660,11 +677,21 @@ export const emptySound = (): z.infer<typeof SoundSchema> => ({ cabinFilterCoef:
 const Plate = Mount.extend({ tilt: z.number(), mesh: z.string().regex(/^licenseplate[\w-]*$/).optional() });
 
 export const CarFileSchema = z.object({
-  path: z.string().regex(/^(?!.*\.\.)(lua\/[\w./ -]+\.lua|input_actions[\w-]*\.json|inputmaps\/[\w./ -]+\.json)$/),
+  path: z.string().regex(/^(?!.*\.\.)(lua\/[\w./ -]+\.lua|input_actions[\w-]*\.json|inputmaps\/[\w./ -]+\.json|[\w][\w./ -]*\.interaction\.json)$/),
   text: z.string(),
 });
 
 export type CarFile = z.infer<typeof CarFileSchema>;
+
+/** A slot of the game's own liveries or trims (paint design, interior colour, gauges) that a car opened from the game has. */
+export const GameSkinSlotSchema = z.object({
+  slot: z.string().regex(/^(paint_design|[\w-]*skin_[\w-]+)$/),
+  label: z.string().max(100),
+  /** The one it has on (its part's name); '': none. */
+  fitted: z.string(),
+  choices: z.array(z.object({ part: z.string().regex(/^[\w.-]+$/), name: z.string().max(200), skin: z.string().max(200), skinType: z.string().max(100).optional(), colors: z.array(z.string().max(100)).max(3).optional() })),
+});
+export type GameSkinSlot = z.infer<typeof GameSkinSlotSchema>;
 
 export const FeaturesSchema = z.object({
   plates: z.object({
@@ -675,6 +702,8 @@ export const FeaturesSchema = z.object({
   hitch: Mount.nullable(),
   nitrous: Mount.extend({ bottle: z.enum(['10lb', '20lb']), shotKw: z.number().positive() }).nullable(),
   skins: z.array(SkinSchema),
+  /** The game's own, on a car opened from it. They show on what still wears the game's materials. */
+  gameSkins: z.array(GameSkinSlotSchema).optional(),
   /** The car's sounds (v26). */
   sound: SoundSchema.optional(),
 });

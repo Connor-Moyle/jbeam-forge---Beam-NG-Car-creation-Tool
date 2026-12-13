@@ -24,7 +24,7 @@ export function idleMeshes(data: { parts: Record<string, JbeamObject>; root: str
   const stock = reached(data.parts);
   const on = reached(picked);
   // In a slot of the game's own wheel (a hubcap), which no part of the set declares.
-  const declared = new Set([...Object.values(data.parts), ...Object.values(data.options?.parts ?? {})].filter((b) => !isGameWheelPart(b)).flatMap((b) => slotRows(b).map((r) => r.key)));
+  const declared = new Set([...Object.entries(data.parts), ...Object.entries(data.options?.parts ?? {})].filter(([n, b]) => !isGameWheelPart(b, n, data.options?.ownWheels)).flatMap(([, b]) => slotRows(b).map((r) => r.key)));
   for (const [slot, c] of Object.entries(choices ?? {})) if (!declared.has(slot) && c.default) on.add(c.default);
   // A part no slot default leads to is in the set for another reason: it stays as it was.
   const shown = meshes(Object.entries(picked).flatMap(([n, b]) => (on.has(n) || (data.parts[n] && !stock.has(n)) ? [b] : [])));

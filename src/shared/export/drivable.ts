@@ -36,6 +36,19 @@ function walk(v: JbeamValue | undefined, visit: (key: string, value: JbeamValue)
     }
 }
 
+/**
+ * Whether an expression copes with this variable having no value: it's only compared for being
+ * equal to something ("$disable == 1") or asked as yes-or-no ("$on and 1 or 0"). Giving it one
+ * would change the answer: a lamp asking "$disable == 1" went out for good when it was set to 1.
+ */
+function fineUnset(text: string, at: number, length: number): boolean {
+  if (!text.startsWith('$=')) return false;
+  const before = text.slice(2, at);
+  const after = text.slice(at + length);
+  if (/^\s*[=~]=/.test(after) || /[=~]=\s*$/.test(before)) return true;
+  return /(^|[(,]|\band|\bor|\bnot)\s*$/.test(before) && (/\bnot\s*$/.test(before) || /^\s*(and|or)\b/.test(after));
+}
+
 /** The fuel the car carries when the project doesn't say (litres). */
 export const DEFAULT_FUEL_L = 60;
 
@@ -96,7 +109,8 @@ export function mainAdditions(texts: readonly string[], hasEngine: boolean, fuel
       // Slot-level variables ({"variables": {"$posX": …}}) are defined where they're used.
       if (key === 'variables' && isJbeamObject(value)) for (const k of Object.keys(value)) definedVars.add(k);
       if (typeof value !== 'string') return;
-      for (const m of value.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/g)) used.add(`$${m[1]}`);
+      // "$components.x" is the game's own table of components, never a variable to set.
+      for (const m of value.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/g)) if (m[1] !== 'components' && !fineUnset(value, m.index, m[0].length)) used.add(`$${m[1]}`);
       for (const m of value.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)\s*[=~]=\s*nil|nil\s*[=~]=\s*\$([A-Za-z_][A-Za-z0-9_]*)/g)) nilChecked.add(`$${m[1] ?? m[2]}`);
     });
   }

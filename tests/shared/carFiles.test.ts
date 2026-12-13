@@ -18,8 +18,8 @@ describe('a car’s own files in the mod', () => {
 
   it('stay in the car’s folder', () => {
     const ok = (path: string) => CarFileSchema.safeParse({ path, text: '' }).success;
-    expect(['lua/customInputs.lua', 'lua/controller/bus.lua', 'input_actions.json', 'inputmaps/keyboard_upfits.json'].every(ok)).toBe(true);
-    expect(['lua/../../x.lua', '../input_actions.json', 'main.materials.json', '/lua/a.lua', 'lua/a.exe'].some(ok)).toBe(false);
+    expect(['lua/customInputs.lua', 'lua/controller/bus.lua', 'input_actions.json', 'inputmaps/keyboard_upfits.json', 'citybus_default.interaction.json', 'schoolbus/md_series_schoolbus_default.interaction.json'].every(ok)).toBe(true);
+    expect(['lua/../../x.lua', '../input_actions.json', 'main.materials.json', '/lua/a.lua', 'lua/a.exe', '../x.interaction.json', '/x.interaction.json'].some(ok)).toBe(false);
     expect(looseJsonProblem('// c\n{}')).not.toBeNull();
     expect(looseJsonProblem('{ // c\n "a": 1, }')).toBeNull();
   });

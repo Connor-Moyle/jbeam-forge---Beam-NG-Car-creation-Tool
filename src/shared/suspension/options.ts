@@ -2,8 +2,12 @@ import { gameText } from '../beamng/gameText';
 import { isJbeamObject, type JbeamObject, type JbeamValue } from '../jbeam/parse';
 import { slotTypesOf } from '../jbeam/slots';
 
-/** A part the game has for every car (its common wheels and tyres): never copied into a mod. */
-export const isGameWheelPart = (body: JbeamObject | undefined): boolean => /^(wheel|tire)_[FR]_/i.test(slotTypesOf(body)[0] ?? '');
+/**
+ * A part the game has for every car (its common wheels and tyres): never copied into a mod. `own`:
+ * the wheels a car keeps in its own folder (the Percheron's, the US semi's), which a mod can't reach
+ * and has to bring along.
+ */
+export const isGameWheelPart = (body: JbeamObject | undefined, name?: string, own?: readonly string[]): boolean => /^(wheel|tire|hubcap|trimring)_[FR]+_/i.test(slotTypesOf(body)[0] ?? '') && !(name !== undefined && own?.includes(name));
 
 /**
  * The game's alternative parts for a fitted set (suspension, engine or
@@ -33,6 +37,8 @@ export interface SetOptions {
   parts: Record<string, JbeamObject>;
   /** Body nodes the alternatives attach to (original positions). */
   anchors: Record<string, [number, number, number]>;
+  /** Wheels and tyres among the set's and these parts that are the car's own, not the game's common ones. */
+  ownWheels?: string[];
 }
 
 /** Per slot type: the default part, and the parts offered in game (the default always is). */
@@ -96,9 +102,11 @@ function closureOf(start: string, find: (name: string) => JbeamObject | undefine
 /**
  * The alternatives for every slot the set's parts declare. `pool` is every
  * part the game has for the car (its own first, then common ones); at most
- * `maxPerSlot` per slot, the car's own parts first.
+ * `maxPerSlot` per slot, the car's own parts first. `fitted` are the parts in the car being copied:
+ * one inside another choice (the fender tops on the Percheron's black fenders) comes along with it,
+ * and one past the limit (the UTV's own wheels, behind sixteen of the shared ones).
  */
-export function findOptions(set: readonly string[], find: (name: string) => JbeamObject | undefined, pool: Iterable<[string, JbeamObject]>, maxPerSlot = 16): Omit<SetOptions, 'anchors'> {
+export function findOptions(set: readonly string[], find: (name: string) => JbeamObject | undefined, pool: Iterable<[string, JbeamObject]>, maxPerSlot = 16, fitted?: ReadonlySet<string>): Omit<SetOptions, 'anchors' | 'ownWheels'> {
   const bySlot = new Map<string, string[]>();
   for (const [name, body] of pool) for (const st of slotTypesOf(body)) bySlot.set(st, [...(bySlot.get(st) ?? []), name]);
   const slots: SlotOption[] = [];
@@ -117,6 +125,15 @@ export function findOptions(set: readonly string[], find: (name: string) => Jbea
       for (const a of alts) for (const p of closureOf(a, find, 12)) if (!inSet.has(p) && !parts[p]) parts[p] = find(p)!;
     }
   }
+  if (fitted?.size)
+    for (const queue = [...set, ...Object.keys(parts).filter((p) => fitted.has(p))]; queue.length; ) {
+      for (const r of slotRows(find(queue.shift()!) ?? {}))
+        for (const p of r.types.flatMap((t) => bySlot.get(t) ?? [])) {
+          if (!fitted.has(p) || inSet.has(p) || parts[p]) continue;
+          parts[p] = find(p)!;
+          queue.push(p);
+        }
+    }
   return { slots, parts };
 }
 
@@ -133,7 +150,7 @@ export function applyChoices<T extends { parts: Record<string, JbeamObject>; anc
     // The game's wheels and tyres fit every car as they are: the slot stays the game's (so every
     // wheel of that lug count is in the parts menu) and only its default changes. Copied in, the
     // slot was renamed to the mod's and took only the copies.
-    for (const p of [c.default, ...c.offer]) if (p) for (const q of closureOf(p, all, 12)) if (!parts[q] && all(q) && !isGameWheelPart(all(q))) parts[q] = structuredClone(all(q)!);
+    for (const p of [c.default, ...c.offer]) if (p) for (const q of closureOf(p, all, 12)) if (!parts[q] && all(q) && !isGameWheelPart(all(q), q, options?.ownWheels)) parts[q] = structuredClone(all(q)!);
     // Switch the default wherever the slot is declared.
     for (const [name, body] of Object.entries(parts)) {
       const rows = slotRows(body).filter((r) => r.key === slot && r.col >= 0 && r.def !== c.default);

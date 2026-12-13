@@ -24,7 +24,7 @@ export function triKey(ids: readonly string[]): string {
 export function renameProblem(doc: Pick<Project, 'nodes'>, map: ReadonlyMap<string, string>): string | null {
   const final = new Set(doc.nodes.map((n) => map.get(n.id) ?? n.id));
   if (final.size !== doc.nodes.length) return 'Two nodes would end up with the same name.';
-  for (const id of map.values()) if (!NODE_ID.test(id)) return `"${id}" isn't a valid node name (a letter first, then letters, digits and _).`;
+  for (const id of map.values()) if (!NODE_ID.test(id)) return `"${id}" isn't a valid node name (letters, digits and _, with at least one letter).`;
   return null;
 }
 

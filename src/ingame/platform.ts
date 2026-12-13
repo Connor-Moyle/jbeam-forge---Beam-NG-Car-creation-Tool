@@ -55,13 +55,13 @@ export interface GameVehicle {
   config: { file?: string; parts?: Record<string, string>; vars?: Record<string, number>; paints?: unknown };
   jbeamFiles: string[];
   models: string[];
-  nodes: { id: string; pos: [number, number, number] | null; weight?: number; part?: string; collision?: boolean; selfCollision?: boolean; loose?: boolean; more?: Maybe<Record<string, number | boolean | string>> }[];
+  nodes: { id: string; pos: [number, number, number] | null; weight?: number; part?: string; collision?: boolean; selfCollision?: boolean; loose?: boolean; named?: Maybe<boolean>; more?: Maybe<Record<string, number | boolean | string>> }[];
   /** [node1, node2, spring, damp, strength, deform, part, type, precompression, long bound, short bound, limit spring, limit damp, break group, its other settings]; false where the game has no value. */
   beams: GameBeam[];
   /** [node1, node2, node3, part] */
   torsionbars: { ids: string[]; part?: Maybe<string>; spring: number; damp: number; deform?: Maybe<number | 'FLT_MAX'>; strength?: Maybe<number | 'FLT_MAX'>; angle?: Maybe<number> }[];
   triggers: { name: string; part?: Maybe<string>; action: string; /** Its other clicks. */ also?: Maybe<Record<string, string>>; pos: [number, number, number]; size: [number, number, number] }[];
-  rails: { name: string; part?: Maybe<string>; links: string[]; looped: boolean; capped: boolean; slides: { id: string; spring: Maybe<number>; strength?: Maybe<number | 'FLT_MAX'>; tolerance: number; fixed: boolean }[] }[];
+  rails: { name: string; part?: Maybe<string>; links: string[]; looped: boolean; capped: boolean; slides: { id: string; part?: Maybe<string>; spring: Maybe<number>; strength?: Maybe<number | 'FLT_MAX'>; tolerance: number; fixed: boolean }[] }[];
   tris: [string, string, string, Maybe<string>?, Maybe<Record<string, number | boolean | string>>?][];
   latches: GameLatch[];
   /** Part → the slots it sits in, then itself: "/body/door_FL/mirror_L/mirror_L". */

@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Waypoints } from 'lucide-react';
-import { CENTRE_DIFFS, DEFAULT_DRIVETRAIN, DRIVE_LAYOUTS, planDrivetrain, uniqueAxleParts, type DrivetrainSettings } from '@shared/powertrain/drivetrain';
+import { CENTRE_DIFFS, DEFAULT_DRIVETRAIN, DRIVE_LAYOUTS, planDrivetrain, systemDevices, uniqueAxleParts, type DrivetrainSettings } from '@shared/powertrain/drivetrain';
 import { axleTag } from '@shared/export/jbeam';
 import { EMPTY_ARR } from '@shared/empty';
 import { useProjectStore } from '@renderer/app/stores/project';
@@ -28,6 +28,7 @@ export function DrivetrainCard() {
     void useSetData.getState().ensure(ids);
   }, [ids]);
   const settings: DrivetrainSettings = pt?.drivetrain ?? DEFAULT_DRIVETRAIN;
+  const systems = useProjectStore((s) => s.doc?.systems);
   const plan = useMemo(() => {
     // Names made unique across axles as the export does (a truck with the same rear axle twice).
     const fitted = uniqueAxleParts(
@@ -40,8 +41,8 @@ export function DrivetrainCard() {
     if (!fitted.length) return null;
     const engine = pt?.engine ? (data[pt.engine.setId]?.parts ?? null) : null;
     const gearbox = pt?.gearbox ? (data[pt.gearbox.setId]?.parts ?? null) : null;
-    return planDrivetrain({ engine, gearbox, axles: fitted }, settings);
-  }, [axles, data, pt, settings]);
+    return planDrivetrain({ engine, gearbox, axles: fitted, body: systemDevices(systems) }, settings);
+  }, [axles, data, pt, settings, systems]);
 
   if (!pt?.engine && !pt?.gearbox) return null;
   const awd = plan ? plan.axles.filter((a) => a.driven).length > 1 : settings.layout === 'awd';
