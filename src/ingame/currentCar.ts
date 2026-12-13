@@ -1,3 +1,4 @@
+import type { OptionValue } from '@shared/project/schema';
 import { ATTACH, lowCorner } from '@shared/export/occupants';
 import { projectStore } from '@renderer/app/stores/project';
 import { useDialogStore } from '@renderer/app/stores/dialogs';
@@ -96,7 +97,7 @@ export function sideOf(name: string, axis: string | undefined): string | null {
 const NODE_MATERIALS = ['', '', '|NM_METAL', '|NM_PLASTIC', '|NM_RUBBER', '|NM_GLASS', '|NM_WOOD'];
 
 /** What else the game has on a row, as row options. Its node materials are numbers by the time the car is built. */
-function own(more: GameVehicle['nodes'][number]['more'], materials: readonly string[] = []): Record<string, number | string | boolean> {
+function own(more: GameVehicle['nodes'][number]['more'], materials: readonly string[] = []): Record<string, OptionValue> {
   const out = { ...(more || {}) };
   const material = materials[finite(out.nodeMaterial) ?? -1];
   if (material) out.nodeMaterial = material;
@@ -105,7 +106,7 @@ function own(more: GameVehicle['nodes'][number]['more'], materials: readonly str
 }
 
 /** What sets a node apart from the part's others: a mechanism's point, or one kept from touching. */
-export function nodeOptions(n: GameVehicle['nodes'][number]): { options?: Record<string, number | string | boolean> } {
+export function nodeOptions(n: GameVehicle['nodes'][number]): { options?: Record<string, OptionValue> } {
   const options = { ...(n.loose ? { group: '' } : {}), ...(n.collision === false ? { collision: false } : {}), ...(typeof n.selfCollision === 'boolean' ? { selfCollision: n.selfCollision } : {}), ...own(n.more, NODE_MATERIALS) };
   return Object.keys(options).length ? { options } : {};
 }
@@ -116,9 +117,9 @@ const BEAM_TYPES: Record<number, string> = { 1: '|ANISOTROPIC', 2: '|BOUNDED', 7
 const HYDRO = 6;
 
 /** A beam's own values as row options: a one-way support or a door's limiter has to stay one. */
-export function beamOptions([, , spring, damp, strength, deform, , type, precompression, longBound, shortBound, limitSpring, limitDamp, breakGroup, extras]: GameBeam): Record<string, number | string | boolean> {
+export function beamOptions([, , spring, damp, strength, deform, , type, precompression, longBound, shortBound, limitSpring, limitDamp, breakGroup, extras]: GameBeam): Record<string, OptionValue> {
   const kind = typeof type === 'number' ? BEAM_TYPES[type] : undefined;
-  const all: Record<string, number | string | boolean | undefined> = {
+  const all: Record<string, OptionValue | undefined> = {
     beamSpring: finite(spring),
     beamDamp: finite(damp),
     beamStrength: force(strength),
@@ -128,7 +129,7 @@ export function beamOptions([, , spring, damp, strength, deform, , type, precomp
     breakGroup: typeof breakGroup === 'string' && breakGroup && breakGroup.length <= 200 ? breakGroup : undefined,
     ...Object.fromEntries(Object.entries(extras || {}).map(([k, v]) => [k, typeof v === 'number' ? finite(v) : v])),
   };
-  return Object.fromEntries(Object.entries(all).filter((e): e is [string, number | string | boolean] => e[1] !== undefined));
+  return Object.fromEntries(Object.entries(all).filter((e): e is [string, OptionValue] => e[1] !== undefined));
 }
 
 export { isInGame } from '@renderer/diagnostics/inGame';
@@ -153,7 +154,7 @@ export function homeOfSet(asIs: Pick<GameVehicle, 'nodes' | 'beams'> & Partial<P
     return [{ node, to: toOwn.get(to) ?? to, ...(Object.keys(options).length ? { options } : {}) }];
   });
   // A wheel arch's triangles reach the strut's top: without them there's a hole in the car there.
-  const rows = <T>(kind: string, list: readonly T[], at: (x: T) => { ids: readonly string[]; part?: Maybe<string>; options?: Record<string, number | string | boolean> | undefined }) =>
+  const rows = <T>(kind: string, list: readonly T[], at: (x: T) => { ids: readonly string[]; part?: Maybe<string>; options?: Record<string, OptionValue> | undefined }) =>
     list.flatMap((x, i) => {
       const { ids, part, options } = at(x);
       if (taken.has(`${kind}${i}`) || inGear.has(part || '') || new Set(ids).size < 3 || !ids.some(mine)) return [];
@@ -309,12 +310,16 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
   d.nodes = nodes
     .filter((n) => n.pos && NODE_ID.test(n.id) && !seen.has(n.id) && seen.add(n.id))
     .map((n) => ({ id: n.id, partId: partFor.get(n.part ?? '') ?? body.id, pos: n.pos!, weight: finite(n.weight) && n.weight! > 0 ? n.weight! : 25, manual: true, asInGame: true, ...nodeOptions(n) }));
+  // Only the ram's own beam is the ram's: a pop-up lamp's damper and stop are between the same two points.
+  const ramBeams = new WeakSet<object>();
   d.beams = car.beams
     .filter(([a, b, , , , , part]) => seen.has(a) && seen.has(b) && a !== b && !inGear.has(part || ''))
     .map((b) => {
       const [id1, id2, , , , , part] = b;
       const options = beamOptions(b);
-      return { id1, id2, partId: partFor.get(part || '') ?? body.id, kind: 'edge' as const, ...(Object.keys(options).length ? { options } : {}) };
+      const beam = { id1, id2, partId: partFor.get(part || '') ?? body.id, kind: 'edge' as const, ...(Object.keys(options).length ? { options } : {}) };
+      if (b[7] === HYDRO) ramBeams.add(beam);
+      return beam;
     });
   d.tris = car.tris.filter(([a, b, c, part]) => !inGear.has(part || '') && seen.has(a) && seen.has(b) && seen.has(c) && a !== b && b !== c && a !== c).map(([a, b, c, part, more]) => ({ ids: [a, b, c], partId: partFor.get(part || '') ?? body.id, ...(more ? { options: own(more) } : {}) }));
   const system = (partId: string, label: string, sections: System['sections']) => (d.systems ??= []).push({ id: `sys_${d.systems?.length ?? 0}_${partId}`, partId, label, sections });
@@ -343,12 +348,11 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
     });
   }
   // Everything else its parts say. A ram there is a ram here, not the plain beam the game made of it.
-  const ramBeams = new Set(car.beams.flatMap((b) => (b[7] === HYDRO ? [`${b[0]} ${b[1]}`] : [])));
   const toOwn = new Map(asIs.nodes.map((n, i) => [n.id, car.nodes[i]!.id]));
   for (const c of carried) {
     const sections = renameInSections(c.sections, (id) => toOwn.get(id) ?? id);
     const rams = new Set(rowsOf(sections.hydros).rows.map((r) => `${textOf(r.values['id1:'])} ${textOf(r.values['id2:'])}`));
-    if (rams.size) d.beams = d.beams.filter((b) => !rams.has(`${b.id1} ${b.id2}`) || !ramBeams.has(`${b.id1} ${b.id2}`));
+    if (rams.size) d.beams = d.beams.filter((b) => !ramBeams.has(b) || !rams.has(`${b.id1} ${b.id2}`));
     system(partOf(c.part) ?? body.id, c.part.slice(0, 80), sections);
   }
   if (files.length) d.carFiles = files;

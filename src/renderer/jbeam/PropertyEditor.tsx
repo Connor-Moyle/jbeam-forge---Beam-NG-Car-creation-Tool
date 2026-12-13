@@ -56,7 +56,7 @@ export function PropertyEditor({ target, keys, rows, preset }: PropertyEditorPro
 }
 
 function PropertyRow({ prop, target, keys, rows, preset }: { prop: JbeamProperty; target: PropertyTarget; keys: readonly string[]; rows: readonly { options?: RowOptions }[]; preset: number | string | boolean | undefined }) {
-  const values = rows.map((r) => r.options?.[prop.key]);
+  const values = rows.map((r) => { const v = r.options?.[prop.key]; return Array.isArray(v) ? v.join(', ') : v; });
   const set = values.filter((v) => v !== undefined);
   const same = set.length === rows.length && set.every((v) => v === set[0]);
   const value = same ? set[0] : undefined;

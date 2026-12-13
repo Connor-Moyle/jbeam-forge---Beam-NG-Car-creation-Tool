@@ -1,3 +1,4 @@
+import type { OptionValue } from '../project/schema';
 import { namedMeshes } from '../jbeam/meshFormula';
 import { isJbeamObject, type JbeamObject, type JbeamValue } from '../jbeam/parse';
 import { turnedOffset } from '../jbeam/placing';
@@ -184,7 +185,7 @@ export function externalNodeRefs(parts: Record<string, JbeamObject>, vehicleNode
 }
 
 /** The car's own rows with a corner on a set's points. */
-type HomeRows = readonly { ids: readonly string[]; options?: Readonly<Record<string, number | string | boolean>> | undefined }[] | undefined;
+type HomeRows = readonly { ids: readonly string[]; options?: Readonly<Record<string, OptionValue>> | undefined }[] | undefined;
 
 export interface TransplantInput {
   parts: Record<string, JbeamObject>;
@@ -226,7 +227,7 @@ export interface TransplantInput {
   /** The set's own nodes its car's body also held (the Autobello's fx0): bolted to the new body. */
   held?: readonly string[];
   /** The set is where it was on its own car: held by that car's own beams, not by bolts. Not with a track change or an offset. */
-  home?: { joints: readonly { node: string; to: string; options?: Readonly<Record<string, number | string | boolean>> | undefined }[]; without: readonly string[]; tris?: HomeRows; bars?: HomeRows; /** Rails of the body its nodes slide on there. */ rails?: readonly string[] };
+  home?: { joints: readonly { node: string; to: string; options?: Readonly<Record<string, OptionValue>> | undefined }[]; without: readonly string[]; tris?: HomeRows; bars?: HomeRows; /** Rails of the body its nodes slide on there. */ rails?: readonly string[] };
   /** The axle's track against the set's own: hubs slide out, arms stretch from their inner ends, the wheel slots follow (see suspension/track.ts). Unset: as the game made it. */
   track?: TrackChange;
   /**
@@ -530,7 +531,13 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
 
   const nodeIds = new Map<string, string>();
   const things = namedThings(input.parts);
-  const renameNodes = (v: JbeamValue) => mapNodes(v, (t, sure) => (sure || !things.has(t) ? (nodeIds.get(t) ?? t) : t));
+  /** A point by its name here. One named by a formula ("$=$prefix..'rff1ll'" on the Percheron's twin fenders) is worked out with this set's prefix before it. */
+  const nodeHere = (t: string): string => {
+    const named = nodeIds.get(t);
+    const tail = named === undefined ? /^\$=\s*(\$[A-Za-z_]\w*\s*\.\.\s*'(\w+)')\s*$/.exec(t) : null;
+    return named ?? (tail && [...nodeIds].some(([from, to]) => from.length > tail[2]!.length && from.endsWith(tail[2]!) && to === `${input.nodePrefix}${from}`) ? `$='${input.nodePrefix}'..${tail[1]}` : t);
+  };
+  const renameNodes = (v: JbeamValue) => mapNodes(v, (t, sure) => (sure || !things.has(t) ? nodeHere(t) : t));
   /** The strings of a section that can be nodes, into `into`. */
   const collectNodes = (v: JbeamValue | undefined, into: Set<string>) => {
     if (v !== undefined) mapNodes(v, (t, sure) => (sure || !things.has(t) ? (into.add(t), t) : t));
@@ -555,7 +562,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
           const last = Array.isArray(row) ? row[row.length - 1] : undefined;
           if (i === 0 || !Array.isArray(row) || !isJbeamObject(last) || !isJbeamObject(last.variables)) return row;
           const variables = Object.fromEntries(
-            Object.entries(last.variables).map(([k, v]) => [k, typeof v === 'string' ? (nodeIds.get(v) ?? v) : placeVars.has(k) && typeof v === 'number' ? Math.round((v + input.offset[placeVars.get(k)!]!) * 1e6) / 1e6 : v]),
+            Object.entries(last.variables).map(([k, v]) => [k, typeof v === 'string' ? nodeHere(v) : placeVars.has(k) && typeof v === 'number' ? Math.round((v + input.offset[placeVars.get(k)!]!) * 1e6) / 1e6 : v]),
           );
           return [...row.slice(0, -1), { ...last, variables }];
         });

@@ -181,7 +181,10 @@ export const ATTACHMENT_STYLE_VALUES = ['bolted', 'clipped', 'rivets', 'welded']
  * the part's preset gives it. Keys are jbeam property names.
  */
 export const JBEAM_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-export const RowOptionsSchema = z.record(z.string().regex(JBEAM_KEY), z.union([z.number(), z.string().max(200), z.boolean()]));
+/** One setting: a list where a row is in several groups at once ("breakGroup": ["hood", "hood_hinge"]). */
+export const OptionValueSchema = z.union([z.number(), z.string().max(200), z.boolean(), z.array(z.string().max(200)).max(64)]);
+export type OptionValue = z.infer<typeof OptionValueSchema>;
+export const RowOptionsSchema = z.record(z.string().regex(JBEAM_KEY), OptionValueSchema);
 
 export const StructNodeSchema = z.object({
   id: z.string().regex(NODE_ID),
@@ -745,7 +748,7 @@ export const ProjectV18Schema = z.object({
   /** Animated parts (fork): meshes the game turns or slides by an electrics value (steering wheel, needles, pedals). */
   props: z.array(PropSchema).optional(),
   /** By mesh: what else its flexbody row says (the game's cracked glass, its break group). */
-  meshOptions: z.record(z.string(), z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]))).optional(),
+  meshOptions: z.record(z.string(), z.record(z.string(), OptionValueSchema)).optional(),
   /** Interior cameras (fork): the driver's view and others, as camerasInternal. */
   cameras: z.array(CameraSchema).optional(),
   /** Vehicle scripts (fork): Lua controllers that ship with the car. */

@@ -124,7 +124,9 @@ end
 -- swing, without its longBoundRange a hood flew past its stop. These are its own columns, or the export's to say.
 local BEAM_SAID = {}
 for _, k in ipairs({'cid', 'id1', 'id2', 'id3', 'partName', 'partOrigin', 'partPath', 'slotType', 'optional', 'firstGroup', 'beamSpring', 'beamDamp', 'beamStrength', 'beamDeform', 'beamType',
-  'beamPrecompression', 'beamLongBound', 'beamShortBound', 'beamLimitSpring', 'beamLimitDamp', 'breakGroup', 'deformGroup', 'deformationTriggerRatio', 'disable', 'name'}) do BEAM_SAID[k] = true end
+  'beamPrecompression', 'beamLongBound', 'beamShortBound', 'beamLimitSpring', 'beamLimitDamp', 'breakGroup', 'disable',
+  -- The whole car's, which the game leaves on every row after them.
+  'skinName', 'globalSkin', 'licenseplateFormat'}) do BEAM_SAID[k] = true end
 
 -- And a node or a triangle: what touches what, how it burns and grips, and which triangles are only there for the air.
 local NODE_EXTRAS = {'frictionCoef', 'slidingFrictionCoef', 'nodeMaterial', 'staticCollision', 'dragCoef', 'chemEnergy', 'burnRate', 'flashPoint', 'smokePoint', 'specHeat', 'selfIgnitionCoef',
@@ -137,6 +139,18 @@ local NODE_EXTRAS = {'frictionCoef', 'slidingFrictionCoef', 'nodeMaterial', 'sta
   'engineGroup', 'selfIgnition', 'vkTag', 'cargoGroup', 'impactGenericEvent', 'impactMetalEvent', 'impactPlasticEvent', 'breakGenericEvent', 'breakGroupType', 'importElectrics', 'importInputs', 'fixed'}
 local TRI_EXTRAS = {'triangleType', 'groundModel', 'dragCoef', 'liftCoef', 'skinDragCoef', 'stallAngle', 'externalCollisionBias', 'breakGroup'}
 
+-- A setting that's a list of names (a beam in two break groups at once), as a list; nil for any other table.
+local function namesIn(x)
+  if type(x) ~= 'table' then return nil end
+  local out = {}
+  for _, s in pairs(x) do
+    if type(s) ~= 'string' or #s > 200 or #out >= 64 then return nil end
+    if s ~= '' then out[#out + 1] = s end
+  end
+  table.sort(out)
+  return #out > 0 and out or nil
+end
+
 local function extrasOf(row, keys)
   local out = nil
   for _, k in ipairs(keys) do
@@ -147,6 +161,12 @@ local function extrasOf(row, keys)
     elseif k == 'couplerStrength' and type(x) == 'number' and x >= 1e30 then
       out = out or {}
       out[k] = 'FLT_MAX'
+    elseif type(x) == 'table' then
+      local list = namesIn(x)
+      if list then
+        out = out or {}
+        out[k] = list
+      end
     end
   end
   return out or false
@@ -169,6 +189,13 @@ local function beamExtras(b)
     if type(k) == 'string' and not BEAM_SAID[k] and ((type(x) == 'number' and x == x and math.abs(x) < 1e30) or type(x) == 'boolean' or (type(x) == 'string' and x ~= '' and #x <= 200)) then
       out = out or {}
       out[k] = x
+    end
+  end
+  for _, k in ipairs({'breakGroup', 'deformGroup', 'name'}) do
+    local list = namesIn(b[k])
+    if list then
+      out = out or {}
+      out[k] = list
     end
   end
   -- Said even when it's the plain kind: the export writes some groups' beams under a heading of another.

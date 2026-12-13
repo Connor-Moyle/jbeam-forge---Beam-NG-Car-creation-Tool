@@ -1,3 +1,4 @@
+import type { OptionValue } from '@shared/project/schema';
 import type { EventChannel, ExportBundle, ForgeApi, InvokeChannel, IpcResult, LibraryItem, RecentProject, SuspensionSet } from '@shared/ipc-contract';
 import { vehicleLogReport } from '@shared/beamng/logReport';
 import type { LibraryScript } from '@shared/lua/types';
@@ -42,7 +43,7 @@ export interface GameBridge {
 
 /** The car being driven, as the game built it (jbeamForge.lua → currentVehicle). */
 export type Maybe<T> = T | false | null | undefined;
-export type GameBeam = [string, string, Maybe<number>?, Maybe<number>?, Maybe<number | 'FLT_MAX'>?, Maybe<number | 'FLT_MAX'>?, Maybe<string>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<string>?, Maybe<Record<string, number | boolean | string>>?];
+export type GameBeam = [string, string, Maybe<number>?, Maybe<number>?, Maybe<number | 'FLT_MAX'>?, Maybe<number | 'FLT_MAX'>?, Maybe<string>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<number>?, Maybe<string>?, Maybe<Record<string, OptionValue>>?];
 
 export interface GameVehicle {
   id: number;
@@ -55,19 +56,19 @@ export interface GameVehicle {
   config: { file?: string; parts?: Record<string, string>; vars?: Record<string, number>; paints?: unknown };
   jbeamFiles: string[];
   models: string[];
-  nodes: { id: string; pos: [number, number, number] | null; weight?: number; part?: string; collision?: boolean; selfCollision?: boolean; loose?: boolean; named?: Maybe<boolean>; more?: Maybe<Record<string, number | boolean | string>> }[];
+  nodes: { id: string; pos: [number, number, number] | null; weight?: number; part?: string; collision?: boolean; selfCollision?: boolean; loose?: boolean; named?: Maybe<boolean>; more?: Maybe<Record<string, OptionValue>> }[];
   /** [node1, node2, spring, damp, strength, deform, part, type, precompression, long bound, short bound, limit spring, limit damp, break group, its other settings]; false where the game has no value. */
   beams: GameBeam[];
   /** [node1, node2, node3, part] */
   torsionbars: { ids: string[]; part?: Maybe<string>; spring: number; damp: number; deform?: Maybe<number | 'FLT_MAX'>; strength?: Maybe<number | 'FLT_MAX'>; angle?: Maybe<number> }[];
   triggers: { name: string; part?: Maybe<string>; action: string; /** Its other clicks. */ also?: Maybe<Record<string, string>>; pos: [number, number, number]; size: [number, number, number] }[];
   rails: { name: string; part?: Maybe<string>; links: string[]; looped: boolean; capped: boolean; slides: { id: string; part?: Maybe<string>; spring: Maybe<number>; strength?: Maybe<number | 'FLT_MAX'>; tolerance: number; fixed: boolean }[] }[];
-  tris: [string, string, string, Maybe<string>?, Maybe<Record<string, number | boolean | string>>?][];
+  tris: [string, string, string, Maybe<string>?, Maybe<Record<string, OptionValue>>?][];
   latches: GameLatch[];
   /** Part → the slots it sits in, then itself: "/body/door_FL/mirror_L/mirror_L". */
   paths: Record<string, string>;
   /** `more`: what it does when what holds it bends or breaks (glass cracks). */
-  flexbodies: { mesh: string; /** Its name in the models, when it's drawn more than once. */ of?: Maybe<string>; /** Where its row puts it: metres, degrees, times. */ pos?: Maybe<[number, number, number]>; rot?: Maybe<[number, number, number]>; scale?: Maybe<[number, number, number]>; nodes?: string[]; part?: string; more?: Maybe<Record<string, number | boolean | string>> }[];
+  flexbodies: { mesh: string; /** Its name in the models, when it's drawn more than once. */ of?: Maybe<string>; /** Where its row puts it: metres, degrees, times. */ pos?: Maybe<[number, number, number]>; rot?: Maybe<[number, number, number]>; scale?: Maybe<[number, number, number]>; nodes?: string[]; part?: string; more?: Maybe<Record<string, OptionValue>> }[];
   /** Every slot of the car and the part in it. */
   tree: GameSlot[];
   refNodes?: Record<'ref' | 'back' | 'left' | 'up' | 'leftCorner' | 'rightCorner', string | undefined>;

@@ -176,7 +176,7 @@ exports[`jbeam export > writes the body part deterministically (snapshot) 1`] = 
         ["h6l",  "b23l"],
         ["h6r",  "b23r"],
         ["hs1r", "b16r"],
-        {"breakGroup":""}
+        {"breakGroup":"", "deformLimitExpansion":""}
     ],
     "triangles": [
         ["id1:", "id2:", "id3:"],

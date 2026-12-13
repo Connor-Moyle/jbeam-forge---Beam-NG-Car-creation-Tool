@@ -7,6 +7,7 @@ import { createEmptyProject } from '../../src/shared/project/io';
 import { ProjectSchema } from '../../src/shared/project/schema';
 import { buildJbeamFiles } from '../../src/shared/export/jbeam';
 import { buildFeatureParts } from '../../src/shared/export/features';
+import { readTable } from '../../src/shared/jbeam/tables';
 import { parseJbeam, type JbeamObject } from '../../src/shared/jbeam/parse';
 import { seated, type Seated } from '@shared/ingame/carried';
 
@@ -108,11 +109,12 @@ describe('a car copied from the game', () => {
   });
 
   it('brings what else its parts say, with a ram as a ram, and drops what hangs on nodes that stayed behind', () => {
-    const car = gameVehicle({ ...raw, beams: [...raw.beams, ['h1l', 'h7', 5000, 10, false, false, 'covet_hood', 6]] } as unknown as GameVehicle)!;
+    const car = gameVehicle({ ...raw, beams: [...raw.beams, ['h1l', 'h7', 5000, 10, false, false, 'covet_hood', 6], ['h1l', 'h7', 0, 150, false, false, 'covet_hood', 0]] } as unknown as GameVehicle)!;
     const doc = createEmptyProject({ name: 'Covet', slug: 'covet_edit' }, '0.21.0');
     const props = [['func', 'mesh', 'idRef:', 'idX:', 'idY:'], ['lowbeam', 'SPOTLIGHT', 'h1l', 'h1r', 'h7'], ['rpm', 'SPOTLIGHT', 'h1l', 'h1r', 'gone']];
     bringOver(doc, tax, car, new Set(), new Map(), new Map(), [{ part: 'covet_hood', sections: { props, hydros: [['id1:', 'id2:'], ['h1l', 'h7', { inputSource: 'popup' }]], glowMap: { lamp: { on: 'lamp_on' } } } }]);
-    expect(doc.beams.some((b) => b.id1 === 'h1l' && b.id2 === 'h7')).toBe(false);
+    // The damper between the same two points stays.
+    expect(doc.beams.filter((b) => b.id1 === 'h1l' && b.id2 === 'h7').map((b) => b.options?.beamDamp)).toEqual([150]);
     const files = new Map(buildJbeamFiles(doc, tax.classifier, { meshNames: new Map(), author: 'me' }).map((f) => [f.part, (parseJbeam(f.text).value as unknown as Record<string, Record<string, unknown>>)[f.part]!]));
     const lid = files.get(doc.parts.find((p) => p.displayName === 'covet_hood')!.name)!;
     expect(lid.props).toEqual(props.slice(0, 2));
@@ -226,5 +228,25 @@ describe('the game’s liveries and trims', () => {
     expect(fx.mainSlots.filter((r) => Array.isArray(r) && r[0] === 'paint_design')).toEqual([['paint_design', ['paint_design'], [], 'x_semi_breaker', 'Paint Design']]);
     expect(fx.parts.x_semi_breaker).toMatchObject({ slotType: 'paint_design', globalSkin: 'breaker', default_color: 'White' });
     expect(fx.parts.x_semi_tan).toMatchObject({ slotType: 'skin_interior', skinName: 'tan' });
+  });
+});
+
+describe('a game car’s beams in the mod', () => {
+  const tax = buildTaxonomy([], []);
+  it('say what the game said of each, with no group running on from the row before', () => {
+    const doc = createEmptyProject({ name: 'C', slug: 'c' }, '0.21.0');
+    const pos = (x: number) => [x, 0, 1] as [number, number, number];
+    const nodes = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, part: 'c_body', pos: pos(i) }));
+    const beams = [['a', 'b', 5, 1, 1, 1, 'c_body', 0, 1, 1, 1, 0, 0, 'hood', { deformGroup: ['glass', 'lamp'], deformationTriggerRatio: 0.01 }], ['b', 'c', 6, 1, 'FLT_MAX', 1, 'c_body', 0], ['c', 'd', 6, 1, 1, 1, 'c_body', 7, 1, 8, 1, 3, 4, false, { breakGroup: ['x', 'y'] }]];
+    const car = gameVehicle({ id: 1, model: 'c', main: 'c_body', dir: '/vehicles/c/', config: {}, jbeamFiles: {}, models: [], flexbodies: {}, nodes, beams } as unknown as GameVehicle)!;
+    bringOver(doc, tax, car, new Set(), new Map(), new Map(), []);
+    doc.beams[1]!.kind = 'hinge';
+    expect(ProjectSchema.parse(doc).beams[0]!.options?.deformGroup).toEqual(['glass', 'lamp']);
+    const body = Object.values(Object.assign({}, ...buildJbeamFiles(doc, tax.classifier, { meshNames: new Map(), author: 'me' }).map((f) => parseJbeam(f.text).value)) as Record<string, JbeamObject>).find((p) => Array.isArray(p.beams))!;
+    const rows = readTable(body.beams as never).records;
+    const of = (a: string) => rows.find((r) => r.values['id1:'] === a)!.options;
+    expect(of('a')).toMatchObject({ breakGroup: 'hood', deformGroup: ['glass', 'lamp'], deformationTriggerRatio: 0.01, beamSpring: 5 });
+    expect(of('b')).toMatchObject({ breakGroup: '', deformGroup: '', deformLimitExpansion: '', beamSpring: 6, beamStrength: 'FLT_MAX' });
+    expect(of('c')).toMatchObject({ breakGroup: ['x', 'y'], beamType: '|SUPPORT', beamLongBound: 8, beamLimitSpring: 3 });
   });
 });

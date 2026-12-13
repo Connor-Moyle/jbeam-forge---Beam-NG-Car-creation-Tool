@@ -388,7 +388,11 @@ function nodesSection(nodes: readonly StructNode[], group: string, preset: BeamP
 export const glassBreakGroup = (part: Pick<Part, 'name'>) => `${part.name}_break`;
 export const damagedMaterialName = (name: string) => `${name}_dmg`;
 
-function beamsSection(part: Part, beams: readonly StructBeam[], preset: BeamPresetId, attachStyle: keyof typeof ATTACHMENT_VALUES, hinge: Hinge | undefined, pos: (id: string) => [number, number, number] | undefined, vars: PartVars = {}, glass = false, soft?: Softening, shell = false, lifted: readonly StructNode[] = []): WritableValue[] {
+/** What a game car's beam says under a heading, and what it is when it says nothing: none of it may run on from the row before. */
+const SAID_ABOVE: Readonly<Record<string, JbeamValue>> = { beamType: '|NORMAL', beamPrecompression: 1, breakGroup: '', breakGroupType: 0, deformGroup: '', deformationTriggerRatio: '', deformLimitExpansion: '' };
+const FORCES = ['beamSpring', 'beamDamp', 'beamDeform', 'beamStrength'] as const;
+
+function beamsSection(part: Part, beams: readonly StructBeam[], preset: BeamPresetId, attachStyle: keyof typeof ATTACHMENT_VALUES, hinge: Hinge | undefined, pos: (id: string) => [number, number, number] | undefined, vars: PartVars = {}, glass = false, soft?: Softening, shell = false, lifted: readonly StructNode[] = [], asInGame?: (id: string) => boolean): WritableValue[] {
   const a = ATTACHMENT_VALUES[attachStyle];
   const common = { beamType: '|NORMAL', beamPrecompression: 1, deformLimitExpansion: DEFORM_LIMIT_EXPANSION };
   const order = { edge: 0, brace: 1, attach: 2, mount: 3, hinge: 4, limit: 5, support: 6, popopen: 7, strut: 8 } as const;
@@ -405,6 +409,15 @@ function beamsSection(part: Part, beams: readonly StructBeam[], preset: BeamPres
   const sorted = beams.filter((b) => !zero(b)).sort((x, y) => order[x.kind] - order[y.kind] || ease(y) - ease(x));
   const records: WritableRecord[] = sorted.map((b) => {
     const values = { 'id1:': b.id1, 'id2:': b.id2 };
+    // A game car's beam, by what the game said it is. Under this program's own headings a door's beams all
+    // took one break group, and the first to break let both doors go.
+    const said = b.options;
+    if (said && asInGame?.(b.id1) && asInGame(b.id2) && FORCES.every((k) => said[k] !== undefined)) {
+      const own = rowOptions(said, 'beam') ?? {};
+      const above = (k: string) => k in SAID_ABOVE || (FORCES as readonly string[]).includes(k);
+      const rest = Object.fromEntries(Object.entries(own).filter(([k]) => !above(k)));
+      return { values, options: { ...SAID_ABOVE, ...own }, ...(Object.keys(rest).length ? { inlineOptions: rest } : {}) };
+    }
     // The limiter's bound comes from the opening angle and where its two ends are.
     const p1 = pos(b.id1);
     const p2 = pos(b.id2);
@@ -468,8 +481,8 @@ function beamsSection(part: Part, beams: readonly StructBeam[], preset: BeamPres
   if (firstSeal >= 0) comments.set(firstSeal, 'seal supports');
   if (firstPop >= 0) comments.set(firstPop, 'pops open when unlatched');
   if (firstStrut >= 0) comments.set(firstStrut, 'gas struts');
-  const table = writeTable(['id1:', 'id2:'], records, { resetValues: { breakGroup: '', deformGroup: '', deformationTriggerRatio: '' }, comments });
-  return closeTable(table, { beamType: '|NORMAL', beamPrecompression: 1, beamLongBound: 1, beamShortBound: 1, breakGroup: '', breakGroupType: 0, deformGroup: '', deformationTriggerRatio: '' });
+  const table = writeTable(['id1:', 'id2:'], records, { resetValues: { breakGroup: '', breakGroupType: 0, deformGroup: '', deformationTriggerRatio: '', deformLimitExpansion: '' }, comments });
+  return closeTable(table, { beamType: '|NORMAL', beamPrecompression: 1, beamLongBound: 1, beamShortBound: 1, breakGroup: '', breakGroupType: 0, deformGroup: '', deformationTriggerRatio: '', deformLimitExpansion: '' });
 }
 
 function trianglesSection(tris: readonly StructTri[], group: string, preset: BeamPresetId, aero?: { lift: number; stall: number; drag: number; pos: (id: string) => [number, number, number] | undefined; downforce?: string }): WritableValue[] {
@@ -922,6 +935,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   }
   for (const s of systems) for (const mesh of movedMeshes(s.sections.props)) if (keyInModel.has(mesh)) propKeys.add(keyInModel.get(mesh)!);
   const meshInMod = (mesh: string) => (keyInModel.has(mesh) ? opts.meshNames.get(keyInModel.get(mesh)!) : inMod.has(mesh) ? mesh : undefined);
+  const gameOwn = new Set(doc.nodes.filter((n) => n.asInGame).map((n) => n.id));
   const saidOf = new Map(Object.entries(fullDoc.meshOptions ?? {}).flatMap(([k, o]) => (opts.meshNames.has(k) ? [[opts.meshNames.get(k)!, o] as const] : [])));
   const meshesOf = (partId: string) =>
     Object.keys(doc.assignments)
@@ -1063,7 +1077,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     if (nodes.length) content.nodes = nodesSection(nodes, slotType, preset, partVars, softening, touching);
     const hinge = own ? doc.hinges.find((h) => h.partId === part.id) : undefined;
     const posOf = (id: string) => nodePos.get(id);
-    if (beams.length) content.beams = beamsSection(part, beams, preset, settings.attachment, hinge, posOf, partVars, glass, softening, shell, hinge ? ridingNodes(doc, part.id) : []);
+    if (beams.length) content.beams = beamsSection(part, beams, preset, settings.attachment, hinge, posOf, partVars, glass, softening, shell, hinge ? ridingNodes(doc, part.id) : [], (id) => gameOwn.has(id));
     const aero = partAero(part.taxonomyId, settings) ?? undefined;
     // A seat's triangles wrap its mesh's hull, where the occupant sits: they would push the body out.
     // A game car's own are as its makers drew them.

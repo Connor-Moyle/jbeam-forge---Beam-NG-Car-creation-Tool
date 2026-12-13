@@ -1,3 +1,5 @@
+import type { OptionValue } from '../project/schema';
+
 /**
  * The jbeam properties the JBeam workspace can set on one node, beam or
  * triangle (fork), with what each does. Easy mode shows the common ones;
@@ -74,7 +76,7 @@ export const BEAM_PROPERTIES: readonly JbeamProperty[] = [
   { key: 'beamStrength', label: 'Breaks at', type: 'number', unit: 'N', min: 0, max: 1e10, step: 1000, precision: 0, doc: 'Force at which it snaps. Leave empty for never.' },
   { key: 'beamType', label: 'Type', type: 'enum', options: BEAM_TYPES, doc: 'How the beam behaves.' },
   { key: 'beamPrecompression', label: 'Precompression', type: 'number', min: 0, max: 5, step: 0.01, precision: 3, doc: 'Length it wants to be, as a share of its built length (above 1 pushes apart).', fallback: 1 },
-  { key: 'breakGroup', label: 'Break group', type: 'string', doc: 'When one beam of a group breaks, they all do (a part coming off).' },
+  { key: 'breakGroup', label: 'Break group', type: 'string', doc: 'When one beam of a group breaks, they all do (a part coming off). Several groups: names with commas between them.' },
   { key: 'deformLimitExpansion', label: 'Stretch limit', type: 'number', min: 0, max: 10, step: 0.05, precision: 2, doc: 'How far it can stretch before it no longer deforms (stops rubbery stretching).', advanced: true },
   { key: 'deformLimit', label: 'Squash limit', type: 'number', min: 0, max: 10, step: 0.05, precision: 2, doc: 'How far it can be squashed before it stops deforming.', advanced: true },
   { key: 'beamShortBound', label: 'Short bound', type: 'number', min: 0, max: 5, step: 0.01, precision: 3, doc: 'Bounded and support beams: how far it squashes freely.', advanced: true },
@@ -122,7 +124,12 @@ export function propertyOf(target: PropertyTarget, key: string): JbeamProperty |
 }
 
 /** A value typed for a property, checked (null when it can't be used). */
-export function coerceProperty(prop: JbeamProperty | undefined, raw: string | number | boolean): number | string | boolean | null {
+export function coerceProperty(prop: JbeamProperty | undefined, raw: string | number | boolean): OptionValue | null {
+  // A row in several groups: "hood, hood_hinge".
+  if (typeof raw === 'string' && raw.includes(',') && (!prop || prop.type === 'string')) {
+    const list = raw.split(',').map((s) => s.trim().slice(0, 200)).filter(Boolean);
+    return list.length > 1 ? list : (list[0] ?? null);
+  }
   if (!prop) {
     if (typeof raw !== 'string') return raw;
     const t = raw.trim();

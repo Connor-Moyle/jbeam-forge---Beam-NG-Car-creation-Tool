@@ -1,3 +1,4 @@
+import type { OptionValue } from '@shared/project/schema';
 import { projectStore } from '@renderer/app/stores/project';
 import { useSettingsStore } from '@renderer/app/stores/settings';
 import { useUiStore } from '@renderer/app/stores/ui';
@@ -67,7 +68,7 @@ export function renameLogically(partIds: readonly string[], prefixes?: Record<st
 
 // ---------------------------------------------------------------- properties
 
-export function setOption(target: wb.RowTarget, keys: readonly string[], key: string, value: number | string | boolean | null): void {
+export function setOption(target: wb.RowTarget, keys: readonly string[], key: string, value: OptionValue | null): void {
   if (!keys.length) return;
   let n = 0;
   run(value === null ? `Reset ${key}` : `Set ${key}`, (d) => void (n = wb.setRowOption(d, target, keys, key, value)));

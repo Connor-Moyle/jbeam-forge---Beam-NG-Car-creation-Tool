@@ -862,6 +862,13 @@ describe('a set still on the car it came with', () => {
     expect((r.parts.m_s!.nodes as unknown[]).length).toBe(2);
   });
 
+  it('keeps a lamp on points its slot names by a formula', () => {
+    const lamp = { variables: { $nodeRef: "$=$prefix..'rff1'", $nodeX: "$=$prefix..'none'", $place: "$=$offsetY" } };
+    const parts = { s: { slotType: 'ax', slots2: [['name', 'allowTypes', 'denyTypes', 'default', 'description'], ['bulb', ['bulb'], [], '', 'Bulb', lamp]], nodes: [['id', 'posX', 'posY', 'posZ'], ['1rff1', 0, 1, 0]] } } as unknown as Record<string, JbeamObject>;
+    const row = (on({ parts, anchors: {}, held: [], home: { joints: [], without: [] } }).parts.m_s!.slots2 as unknown[][])[1]!;
+    expect(row[5]).toEqual({ variables: { $nodeRef: "$='f_'..$prefix..'rff1'", $nodeX: "$=$prefix..'none'", $place: '$=$offsetY' } });
+  });
+
   it('is bolted on where it was moved, and where what held it has been taken away', () => {
     expect(on({ offset: [0, 0.1, 0] }).asInGame).toBeUndefined();
     expect(JSON.stringify(on({ offset: [0, 0.1, 0] }).parts.m_s!.beams)).not.toContain('19001000');

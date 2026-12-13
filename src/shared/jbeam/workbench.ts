@@ -1,3 +1,4 @@
+import type { OptionValue } from '../project/schema';
 import { NODE_ID, type Part, type Project, type RowOptions, type StructNode, type StructTri } from '../project/schema';
 import { beamKey, mirrorPartners } from '../structure/edit';
 import { followNodes } from '../structure/references';
@@ -167,7 +168,7 @@ function rowsOf(doc: Doc, target: RowTarget, keys: readonly string[]): { options
 }
 
 /** Set (or with null, clear) one jbeam property on every picked row. Returns how many changed. */
-export function setRowOption(doc: Doc, target: RowTarget, keys: readonly string[], key: string, value: number | string | boolean | null): number {
+export function setRowOption(doc: Doc, target: RowTarget, keys: readonly string[], key: string, value: OptionValue | null): number {
   let changed = 0;
   for (const row of rowsOf(doc, target, keys)) {
     if (value === null) {
