@@ -76,6 +76,7 @@ export const BEAM_PROPERTIES: readonly JbeamProperty[] = [
   { key: 'beamStrength', label: 'Breaks at', type: 'number', unit: 'N', min: 0, max: 1e10, step: 1000, precision: 0, doc: 'Force at which it snaps. Leave empty for never.' },
   { key: 'beamType', label: 'Type', type: 'enum', options: BEAM_TYPES, doc: 'How the beam behaves.' },
   { key: 'beamPrecompression', label: 'Precompression', type: 'number', min: 0, max: 5, step: 0.01, precision: 3, doc: 'Length it wants to be, as a share of its built length (above 1 pushes apart).', fallback: 1 },
+  { key: 'id3', label: 'Corner point', type: 'string', doc: 'For an L-beam: the node at its corner. The beam holds the angle there.', advanced: true },
   { key: 'breakGroup', label: 'Break group', type: 'string', doc: 'When one beam of a group breaks, they all do (a part coming off). Several groups: names with commas between them.' },
   { key: 'deformLimitExpansion', label: 'Stretch limit', type: 'number', min: 0, max: 10, step: 0.05, precision: 2, doc: 'How far it can stretch before it no longer deforms (stops rubbery stretching).', advanced: true },
   { key: 'deformLimit', label: 'Squash limit', type: 'number', min: 0, max: 10, step: 0.05, precision: 2, doc: 'How far it can be squashed before it stops deforming.', advanced: true },

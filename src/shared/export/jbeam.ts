@@ -324,7 +324,12 @@ function nodeOrder(a: StructNode, b: StructNode): number {
 function rowOptions(options: RowOptions | undefined, target: keyof typeof RESERVED): JbeamObject | undefined {
   if (!options) return undefined;
   const out: JbeamObject = {};
-  for (const [k, v] of Object.entries(options)) if (!RESERVED[target].includes(k)) out[k] = v;
+  for (const [k, v] of Object.entries(options)) {
+    if (RESERVED[target].includes(k)) continue;
+    // An L-beam bends about a third point: without one the game can't make it, so it's a plain beam.
+    if (target === 'beam' && k === 'id3') out['id3:'] = v;
+    else if (target !== 'beam' || v !== '|LBEAM' || options.id3) out[k] = v;
+  }
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -518,7 +523,9 @@ function trianglesSection(tris: readonly StructTri[], group: string, preset: Bea
     const rowOnly = lift || own ? { ...lift, ...own } : undefined;
     return { values: { 'id1:': t.ids[0], 'id2:': t.ids[1], 'id3:': t.ids[2] }, options: { ...(aero ? { dragCoef: aero.drag } : {}), groundModel: gm, group, ...rowOnly }, ...(rowOnly ? { inlineOptions: rowOnly } : {}) };
   });
-  return [...writeTable(['id1:', 'id2:', 'id3:'], records, { resetValues: { group: '' }, inlineKeys: ['liftCoef', 'stallAngle'] }), ...(aero ? [{ group: '', dragCoef: 100 }] : [{ group: '' }])];
+  const [head, ...rows] = writeTable(['id1:', 'id2:', 'id3:'], records, { resetValues: { group: '' }, inlineKeys: ['liftCoef', 'stallAngle'] });
+  // The game carries the last values of one part's table on into the next one's: a fitted lip's lift isn't this panel's.
+  return [head!, { liftCoef: '', stallAngle: '' }, ...rows, ...(aero ? [{ group: '', dragCoef: 100 }] : [{ group: '' }])];
 }
 
 function slotsFor(doc: Doc, children: readonly Part[], coreSlotType: string | null): WritableValue[] {

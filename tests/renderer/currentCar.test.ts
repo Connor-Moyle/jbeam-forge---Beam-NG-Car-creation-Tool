@@ -1,3 +1,4 @@
+import { dropNodes, followNodes } from '../../src/shared/structure/references';
 import { describe, expect, it } from 'vitest';
 import { gameSkins, isOccupant, slotsInSets, withoutLeftOver } from '../../src/ingame/ownSets';
 import { beamOptions, bringOver, clearOfHubs, homeOfSet, nodeOptions } from '../../src/ingame/currentCar';
@@ -120,6 +121,20 @@ describe('a car copied from the game', () => {
     expect(lid.props).toEqual(props.slice(0, 2));
     expect(lid.hydros).toEqual([['id1:', 'id2:'], ['h7', 'h1l', { inputSource: 'popup' }]]);
     expect(lid.glowMap).toEqual({ lamp: { on: 'lamp_on' } });
+  });
+
+  it('an L-beam keeps its corner, and a lamp without points of its own has its beams on the part it sits on', () => {
+    const car = gameVehicle({ ...raw, beams: [...raw.beams, ['h1l', 'h7', 5000, 10, false, false, 'covet_hood', 4, 1, 1, 1, 0, 0, false, { id3: 'h4' }], ['h1l', 'h4', 700, 10, false, false, 'covet_lamp', 0]] } as unknown as GameVehicle)!;
+    const doc = createEmptyProject({ name: 'Covet', slug: 'covet_edit' }, '0.21.0');
+    bringOver(doc, tax, car, new Set(), new Map(), new Map(), []);
+    const hood = doc.parts.find((p) => p.displayName === 'covet_hood')!;
+    expect(doc.beams.find((b) => b.options?.beamSpring === 700)!.partId).toBe(hood.id);
+    const text = () => buildJbeamFiles(doc, tax.classifier, { meshNames: new Map(), author: 'me' }).find((f) => f.part === hood.name)!.text;
+    expect(text()).toMatch(/LBEAM[^\n]*"id3:":"h4"|"id3:":"h4"[^\n]*LBEAM/);
+    followNodes(doc, (id) => (id === 'h4' ? 'corner' : id));
+    expect(doc.beams.find((b) => b.options?.id3)!.options!.id3).toBe('corner');
+    dropNodes(doc, new Set(['corner']));
+    expect(text()).not.toContain('LBEAM');
   });
 
   it('seats who the game seats, where it does: the driver on the right, two on a bench', () => {

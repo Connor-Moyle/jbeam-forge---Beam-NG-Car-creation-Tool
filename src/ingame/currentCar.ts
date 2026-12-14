@@ -115,7 +115,7 @@ export function nodeOptions(n: GameVehicle['nodes'][number]): { options?: Record
 }
 
 /** The game's numbers for the beam types a row can ask for. Others (hydros, tyres) come over as plain beams. */
-const BEAM_TYPES: Record<number, string> = { 1: '|ANISOTROPIC', 2: '|BOUNDED', 3: '|PRESSURED', 7: '|SUPPORT' };
+const BEAM_TYPES: Record<number, string> = { 1: '|ANISOTROPIC', 2: '|BOUNDED', 3: '|PRESSURED', 4: '|LBEAM', 7: '|SUPPORT' };
 
 const HYDRO = 6;
 
@@ -251,7 +251,11 @@ export function clearOfHubs(car: GameVehicle, inGear: ReadonlySet<string>): Game
   return {
     ...car,
     nodes: car.nodes.map((n) => ({ ...n, id: to(n.id) })),
-    beams: car.beams.map(([a, b, ...rest]) => [to(a), to(b), ...rest] as typeof car.beams[number]),
+    beams: car.beams.map(([a, b, ...rest]) => {
+      const more = rest[12];
+      if (more && typeof more.id3 === 'string') rest[12] = { ...more, id3: to(more.id3) };
+      return [to(a), to(b), ...rest] as typeof car.beams[number];
+    }),
     tris: car.tris.map(([a, b, c, ...rest]) => [to(a), to(b), to(c), ...rest] as typeof car.tris[number]),
     torsionbars: car.torsionbars.map((t) => ({ ...t, ids: t.ids.map(to) })),
     rails: car.rails.map((r) => ({ ...r, links: r.links.map(to), slides: r.slides.map((s) => ({ ...s, id: to(s.id) })) })),
@@ -317,6 +321,10 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
   d.nodes = nodes
     .filter((n) => n.pos && NODE_ID.test(n.id) && !seen.has(n.id) && seen.add(n.id))
     .map((n) => ({ id: n.id, partId: partFor.get(n.part ?? '') ?? body.id, pos: n.pos!, weight: finite(n.weight) && n.weight! > 0 ? n.weight! : 25, manual: true, asInGame: true, ...nodeOptions(n) }));
+  // A lamp with no points of its own strengthens its fender's (the pickup's indicators): those go with the fender, or they'd be left out.
+  const withPoints = new Set(d.nodes.map((n) => n.partId));
+  const pointPart = new Map(d.nodes.map((n) => [n.id, n.partId]));
+  const beamPart = (id: string | undefined, at: string) => (id && withPoints.has(id) ? id : (pointPart.get(at) ?? body.id));
   // Only the ram's own beam is the ram's: a pop-up lamp's damper and stop are between the same two points.
   const ramBeams = new WeakSet<object>();
   d.beams = car.beams
@@ -324,7 +332,7 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
     .map((b) => {
       const [id1, id2, , , , , part] = b;
       const options = beamOptions(b);
-      const beam = { id1, id2, partId: partFor.get(part || '') ?? body.id, kind: 'edge' as const, ...(Object.keys(options).length ? { options } : {}) };
+      const beam = { id1, id2, partId: beamPart(partFor.get(part || ''), id1), kind: 'edge' as const, ...(Object.keys(options).length ? { options } : {}) };
       if (b[7] === HYDRO) ramBeams.add(beam);
       return beam;
     });

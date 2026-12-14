@@ -185,7 +185,7 @@ end
 -- What a mesh does when what holds it bends or breaks: glass cracks, a lamp goes dark.
 local FLEX_EXTRAS = {'deformGroup', 'deformMaterialBase', 'deformMaterialDamaged', 'deformSound', 'deformVolume', 'breakGroup'}
 
-local function beamExtras(b)
+local function beamExtras(b, names)
   local out = nil
   for k, x in pairs(b) do
     if type(k) == 'string' and not BEAM_SAID[k] and ((type(x) == 'number' and x == x and math.abs(x) < 1e30) or type(x) == 'boolean' or (type(x) == 'string' and x ~= '' and #x <= 200)) then
@@ -199,6 +199,11 @@ local function beamExtras(b)
       out = out or {}
       out[k] = list
     end
+  end
+  -- An L-beam's corner: the point it holds the angle at.
+  if b.beamType == 4 and names[b.id3] then
+    out = out or {}
+    out.id3 = names[b.id3]
   end
   -- Said even when it's the plain kind: the export writes some groups' beams under a heading of another.
   if type(b.breakGroup) == 'string' and b.breakGroup ~= '' then
@@ -291,7 +296,7 @@ local function currentVehicle()
           out.beams[#out.beams + 1] = {
             names[b.id1], names[b.id2], b.beamSpring or false, b.beamDamp or false, forceOf(b.beamStrength), forceOf(b.beamDeform), b.partOrigin or false, b.beamType or 0,
             b.beamPrecompression or false, b.beamLongBound or false, b.beamShortBound or false, b.beamLimitSpring or false, b.beamLimitDamp or false,
-            type(b.breakGroup) == 'string' and b.breakGroup or false, beamExtras(b),
+            type(b.breakGroup) == 'string' and b.breakGroup or false, beamExtras(b, names),
           }
         end
       end

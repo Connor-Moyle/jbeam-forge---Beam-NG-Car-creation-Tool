@@ -180,6 +180,7 @@ exports[`jbeam export > writes the body part deterministically (snapshot) 1`] = 
     ],
     "triangles": [
         ["id1:", "id2:", "id3:"],
+        {"liftCoef":"", "stallAngle":""},
         {"groundModel":"metal", "group":"test_hood"},
         ["h6l",  "h7",   "h4l"],
         ["h4l",  "h5",   "h2"],
