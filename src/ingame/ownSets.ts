@@ -3,7 +3,7 @@ import { declaredSlotTypes, flexMeshes, indexDae, meshSources, planSets, safe, s
 import { GAME_SETS, setFolder, setFromFile } from '@shared/content/sets';
 import { drivenChoices, gearParts, gearRoots, type GearKind } from '@shared/ingame/runningGear';
 import type { SuspensionSet } from '@shared/ipc-contract';
-import { carriedSections, carSlots, engineGroups, openValues, seated, slotOptions, slotVariables, withValues, type Seated } from '@shared/ingame/carried';
+import { carriedSections, carSlots, engineGroups, openValues, seated, slotOptions, slotVariables, swappedMeshes, withValues, type Seated } from '@shared/ingame/carried';
 import { movedMeshes } from '@shared/systems/meshes';
 import type { System } from '@shared/systems/schema';
 import { isJbeamObject, parseJbeam, type JbeamObject, type JbeamValue } from '@shared/jbeam/parse';
@@ -100,6 +100,32 @@ export interface DrivenCar {
   files?: CarFile[];
   /** Its liveries and trims, slot by slot. */
   skins?: GameSkinSlot[];
+  /** Meshes its parts draw only with something else fitted (the car's list has them too, with their rules). */
+  spare?: string[];
+}
+
+/** Put a part's meshes that come and go with what else is fitted among the car's, each with its rule. Returns those not drawn as it is. */
+export function spareMeshes(car: Pick<GameVehicle, 'tree' | 'flexbodies' | 'main'>, ours: (part: string) => boolean, find: (part: string) => JbeamObject | undefined): string[] {
+  const out: string[] = [];
+  const drawn = new Map(car.flexbodies.map((f) => [f.mesh, f]));
+  for (const part of new Set([car.main ?? '', ...car.tree.map((r) => r.part)])) {
+    if (!part || !ours(part)) continue;
+    const rows = swappedMeshes(find(part));
+    for (const { mesh, disable, more, on } of rows) {
+      const f = drawn.get(mesh);
+      if (f) {
+        if (f.part === part) f.more = { ...(f.more || {}), disable };
+        continue;
+      }
+      // It hangs where the one it stands in for does.
+      const twin = rows.filter((r) => r.on === on).map((r) => drawn.get(r.mesh)).find((x) => x?.part === part) ?? car.flexbodies.find((x) => x.part === part);
+      const added = { mesh, part, nodes: twin?.nodes, more: { ...more, disable } } as GameVehicle['flexbodies'][number];
+      car.flexbodies.push(added);
+      drawn.set(mesh, added);
+      out.push(mesh);
+    }
+  }
+  return out;
 }
 
 /** The game's liveries and trims for each slot of them this car has, and which is on. Shared ones are in every car's menu as it is. */
@@ -142,6 +168,7 @@ export async function cutDrivenCar(lua: Lua, car: GameVehicle, stamp = Date.now(
   const files = await ownFiles(lua, car.dir);
   const { carried, seats } = await carriedBy(lua, car, gear, (n) => own.parts.get(n) ?? common.parts.get(n));
   const groups = Object.fromEntries([car.main ?? '', ...car.tree.map((r) => r.part)].flatMap((p) => (p && !gear?.parts.has(p) ? [...engineGroups(own.parts.get(p) ?? common.parts.get(p))] : [])));
+  const spare = spareMeshes(car, (p) => !gear?.parts.has(p) && !isOccupant(car.paths[p]), (n) => own.parts.get(n) ?? common.parts.get(n));
   // Its needles, pedals and steering wheel too: moved by its props, no flexbodies.
   const meshes = [...new Set([...car.flexbodies.filter((f) => !gear?.parts.has(f.part ?? '') && !isOccupant(car.paths[f.part ?? ''])).map((f) => f.mesh), ...carried.flatMap((c) => movedMeshes(c.sections.props))])];
   const copies = meshCopies(car);
@@ -152,10 +179,10 @@ export async function cutDrivenCar(lua: Lua, car: GameVehicle, stamp = Date.now(
   if (lost.length) console.warn(`${car.model}: no model found for ${lost.join(', ')}`);
   const dae = subsetDae(meshSources(meshes, locate), '0.62 0.63 0.66', undefined, copies);
   const skins = gameSkins(car.tree, own.parts, (n) => own.parts.get(n) ?? common.parts.get(n), common.parts);
-  if (!dae) return { gear, model: null, carried, seats, files, skins, engineGroups: groups };
+  if (!dae) return { gear, model: null, carried, seats, files, skins, engineGroups: groups, spare };
   const model = `/settings/jbeamForge/cars/${safe(car.model)}_${stamp}/${safe(car.model)}.dae`;
   await lua('fs:writeMany', { files: [{ path: model, text: dae }] });
-  return { gear, model, carried, seats, files, skins, engineGroups: groups };
+  return { gear, model, carried, seats, files, skins, engineGroups: groups, spare };
 }
 
 /** Meshes the game puts somewhere, or draws more than once: each a mesh of its own here, in its place. */

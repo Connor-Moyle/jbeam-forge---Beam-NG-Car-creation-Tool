@@ -509,7 +509,7 @@ async function openDrivenCar(): Promise<void> {
   step('questions');
   // ---- its suspensions, engine and gearbox, as complete sets: those drive, plain structure doesn't
   ui.pushStatus(`Reading ${car.model}'s suspension, engine and gearbox…`, 'info', 30000);
-  const { gear, model, carried, seats, files, skins, engineGroups } = await forge.game.cutCar(car).catch((err: unknown): DrivenCar => {
+  const { gear, model, carried, seats, files, skins, engineGroups, spare } = await forge.game.cutCar(car).catch((err: unknown): DrivenCar => {
     console.warn('running gear:', err);
     return { gear: null, model: null, carried: [] };
   });
@@ -547,6 +547,8 @@ async function openDrivenCar(): Promise<void> {
   const paints = paintsFromGame(Array.isArray(car.paints) ? {} : (car.paints ?? {}), Array.isArray(car.worn) ? car.worn : []);
   if (paints.list.length) projectStore.getState().execute({ label: `${car.model}'s paints`, apply: (d: Project) => void (d.paints = paints) });
   if (skins?.length) projectStore.getState().execute({ label: `${car.model}'s paint designs`, apply: (d: Project) => void (d.features.gameSkins = skins) });
+  const spares = (spare ?? []).flatMap((m) => keysByMesh.get(m) ?? []);
+  if (spares.length) projectStore.getState().execute({ label: `${car.model}'s spare pieces`, apply: (d: Project) => void (d.spareMeshes = spares) });
   step('structure');
   const fitted = gear ? await fitDrivenGear(gear, car, inGear) : new Set<string>();
   const missing = (['suspension', 'engine', 'gearbox'] as const).filter((k) => !fitted.has(k));

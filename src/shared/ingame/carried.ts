@@ -30,6 +30,22 @@ export function engineGroups(body: JbeamObject | undefined): Map<string, string 
   return out;
 }
 
+const FLEX_SAID = ['deformGroup', 'deformMaterialBase', 'deformMaterialDamaged', 'deformSound', 'deformVolume', 'breakGroup'];
+
+/**
+ * The meshes a part shows or not by what else is fitted: the 200BX's battery and washer bottle move out of the
+ * way when an engine says "relocateBattery". Each with its rule and the groups it hangs on.
+ */
+export function swappedMeshes(body: JbeamObject | undefined): { mesh: string; on: string; disable: string; more: Record<string, string | number> }[] {
+  return rowsOf(body?.flexbodies).rows.flatMap(({ values, options }) => {
+    const { mesh } = values;
+    const rule = options.disable;
+    if (typeof mesh !== 'string' || mesh.startsWith('$') || typeof rule !== 'string' || !rule.includes('$components') || rule.length > 200) return [];
+    const more = Object.fromEntries(FLEX_SAID.flatMap((k) => (typeof options[k] === 'string' && options[k] !== '' || typeof options[k] === 'number' ? [[k, options[k]]] : [])));
+    return [{ mesh, on: JSON.stringify(Object.entries(values).find(([c]) => c !== 'mesh' && !/nonFlex/i.test(c))?.[1] ?? null), disable: rule, more }];
+  });
+}
+
 /** Values worked out by the game from its tuning variables ("$fuel", "$=$a*2"). */
 export const isVariable = (v: JbeamValue | undefined): v is string => typeof v === 'string' && /^\$(=|[A-Za-z_])/.test(v) && !v.startsWith('$components');
 

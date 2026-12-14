@@ -514,7 +514,13 @@ export function startOptionSync(): void {
     const doc = projectStore.getState().doc;
     const { sources, setHidden } = useSceneStore.getState();
     // Gone (another project, the panel starting over): its models load again, to be hidden again.
-    for (const id of [...done]) if (!sources[id]?.meshes.length) done.delete(id);
+    for (const id of [...done]) if (!sources[id.replace('spare ', '')]?.meshes.length) done.delete(id);
+    for (const key of doc?.spareMeshes ?? []) {
+      const id = key.split(':')[0]!;
+      if (done.has(`spare ${id}`) || !sources[id]?.meshes.length) continue;
+      done.add(`spare ${id}`);
+      setHidden(doc!.spareMeshes!.filter((k) => k.startsWith(`${id}:`)), true);
+    }
     for (const { place, main, others } of doc ? choicesOf(doc) : []) {
       for (const id of others) {
         const meshes = sources[id]?.meshes;

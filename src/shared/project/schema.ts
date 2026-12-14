@@ -755,6 +755,8 @@ export const ProjectV18Schema = z.object({
   props: z.array(PropSchema).optional(),
   /** By mesh: what else its flexbody row says (the game's cracked glass, its break group). */
   meshOptions: z.record(z.string(), z.record(z.string(), OptionValueSchema)).optional(),
+  /** Meshes the car shows only with something else fitted (the rule is in meshOptions): hidden to start with. */
+  spareMeshes: z.array(z.string()).optional(),
   /** Interior cameras (fork): the driver's view and others, as camerasInternal. */
   cameras: z.array(CameraSchema).optional(),
   /** Vehicle scripts (fork): Lua controllers that ship with the car. */

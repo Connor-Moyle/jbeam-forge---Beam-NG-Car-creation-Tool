@@ -744,6 +744,9 @@ local function stayOpen(dt)
   -- Asked, not yet there: the game's UI is still busy with the new car. Asking on every frame would
   -- queue a screen change for each and hold it up for many seconds.
   if asked and (asked.n >= 3 or asked.t < 1.5) then return end
+  -- Another map is loading: the game's screens are all gone for a moment, ours with them.
+  local rm = extensions.ui_router_routeManager
+  if rm and rm.getRoute and not rm.getRoute(ROUTE) then return end
   asked = {t = 0, n = (asked and asked.n or 0) + 1}
   M.open()
 end
@@ -1422,6 +1425,10 @@ end
 
 -- Mod scripts run after the mod manager says it's ready, so check on loading too.
 M.onModManagerReady = startSelftest
+
+function M.onClientStartMission()
+  comeBack = nil -- the car it was waiting on stayed on the last map
+end
 
 function M.onClientPostStartMission()
   if selftest and selftest.stage == 'level' then
