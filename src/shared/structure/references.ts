@@ -14,6 +14,7 @@ export function followNodes(doc: Doc, to: (id: string) => string): void {
     if (h.latchNodes) h.latchNodes = [to(h.latchNodes[0]), to(h.latchNodes[1])];
     for (const m of h.moreLatches ?? []) m.nodes = [to(m.nodes[0]), to(m.nodes[1])];
     for (const said of [h.said, ...(h.moreLatches ?? []).map((m) => m.said)]) {
+      if (said?.first) said.first = to(said.first);
       for (const p of said?.pairs ?? []) p.nodes = [to(p.nodes[0]), to(p.nodes[1])];
       for (const f of [said, ...(said?.pairs ?? [])]) if (f?.force) f.force = [to(f.force[0]), to(f.force[1])];
     }

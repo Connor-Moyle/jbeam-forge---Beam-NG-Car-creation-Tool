@@ -49,6 +49,7 @@ export function latchSaid(section: JbeamValue | undefined, nodes: readonly strin
     const ends = [typeof a === 'string' ? a : r!.values.cid1, typeof b === 'string' ? b : r!.values.cid2];
     return ends.every((x): x is string => typeof x === 'string') ? { force: ends as [string, string] } : {};
   };
+  if (typeof row?.values.cid1 === 'string' && nodes.includes(row.values.cid1)) out.first = row.values.cid1;
   Object.assign(out, forceOf(row));
   const openWhen = rowsOf(said.openForceConditions).rows.flatMap((r) => {
     const { advancedCouplerControlName: latch, requiredStates: states } = r.values;

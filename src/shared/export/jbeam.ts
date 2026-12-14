@@ -1424,7 +1424,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
   const latch = latchEvents(kind, doc.features?.sound?.latch[kind]);
   // A game car's latch keeps its own sounds, unless others were picked.
   const ownSounds = (said: LatchSaid | undefined) => {
-    const { reach: _, pairs: __, force: ___, openWhen: ____, ...sounds } = said ?? {};
+    const { reach: _, pairs: __, force: ___, openWhen: ____, first: _____, ...sounds } = said ?? {};
     return doc.features?.sound?.latch[kind] ? {} : sounds;
   };
   const has = new Set(doc.nodes.map((n) => n.id));
@@ -1432,6 +1432,8 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
   const pairsOf = (said: LatchSaid | undefined) => (said?.pairs ?? []).filter((p) => p.nodes.every((id) => has.has(id)));
   /** The two nodes the game pushes between, where it said and they're still there. */
   const forceAt = (said: { force?: [string, string] } | undefined, otherwise: readonly string[]) => (said?.force?.every((id) => has.has(id)) ? said.force : otherwise);
+  /** As the game lists the two: it looks for the catch from the first. */
+  const inOrder = (said: LatchSaid | undefined, [a, b]: readonly [string, string]): [string, string] => (said?.first === b ? [b, a] : [a, b]);
   const openWhen = (said: LatchSaid | undefined): Record<string, WritableValue> => (said?.openWhen?.length ? { openForceConditions: [['advancedCouplerControlName', 'requiredStates'], ...said.openWhen.map((w) => [w.latch, w.states])] } : {});
   if (ids.latchPart && ids.latchBody) {
     // Between which nodes the game pushes it open and shut: the latch's own two are in one place.
@@ -1458,7 +1460,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
     out[coupler] = {
       couplerNodes: [
         ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup', 'forceCid1', 'forceCid2'],
-        [ids.latchBody, ids.latchPart, hinge.latchStrength, hinge.autoLatch ? (hinge.said?.reach?.[0] ?? 0.01) : 0, ...(hinge.said?.reach?.slice(1) ?? [0.005, 0.2, 0.1]), `${part.name}_latch`, force[0]!, force[1]!],
+        [...inOrder(hinge.said, [ids.latchBody, ids.latchPart]), hinge.latchStrength, hinge.autoLatch ? (hinge.said?.reach?.[0] ?? 0.01) : 0, ...(hinge.said?.reach?.slice(1) ?? [0.005, 0.2, 0.1]), `${part.name}_latch`, force[0]!, force[1]!],
         ...pairsOf(hinge.said).map((p) => [...p.nodes, p.strength, hinge.autoLatch ? (hinge.said?.reach?.[0] ?? 0.01) : 0, ...(hinge.said?.reach?.slice(1) ?? [0.005, 0.2, 0.1]), `${part.name}_latch`, ...(hinge.push ? forceAt(p, p.nodes) : p.nodes)]),
       ],
       groupType: 'autoCoupling',
@@ -1498,7 +1500,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
     out[m.name] = {
       couplerNodes: [
         ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup', 'forceCid1', 'forceCid2'],
-        [m.nodes[0], m.nodes[1], m.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`, ...forceAt(m.said, m.nodes)],
+        [...inOrder(m.said, m.nodes), m.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`, ...forceAt(m.said, m.nodes)],
         ...pairsOf(m.said).map((p) => [...p.nodes, p.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`, ...forceAt(p, p.nodes)]),
       ],
       groupType: 'autoCoupling',

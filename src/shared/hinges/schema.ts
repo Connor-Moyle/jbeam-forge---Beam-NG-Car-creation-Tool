@@ -27,6 +27,8 @@ export const LatchSaidSchema = z.object({
   reach: z.tuple([z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()]).optional(),
   /** Where else it holds at the same time: a sunroof's other side (the car's node, then the part's). */
   pairs: z.array(z.object({ nodes: z.tuple([z.string(), z.string()]), strength: z.number().nonnegative(), force: z.tuple([z.string(), z.string()]).optional() })).max(64).optional(),
+  /** The node the game lists first: the catch is tried from that one (the Percheron's steering column never locked again from the other). */
+  first: z.string().optional(),
   /** Between which two nodes the game pushes it open and pulls it shut (absent = the latch's own). */
   force: z.tuple([z.string(), z.string()]).optional(),
   /** It's only pushed open when these other latches are let go ("detached", "broken"): a hood in two halves waits for its other side. */
