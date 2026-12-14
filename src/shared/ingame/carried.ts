@@ -78,6 +78,20 @@ export function carriedSections(body: JbeamObject, latches: ReadonlySet<string> 
   return out;
 }
 
+/** The same sections with the configuration's own tuning as what they start at (the Racetruck's fuel load). */
+export function tunedSections(sections: System['sections'], vars: Readonly<Record<string, number>>): System['sections'] {
+  const { header, rows } = rowsOf(sections.variables);
+  if (!rows.some((r) => typeof r.values.name === 'string' && vars[r.values.name] !== undefined)) return sections;
+  return { ...sections, variables: tableOf(header, rows.map((r) => ({ ...r, values: { ...r.values, default: vars[r.values.name as string] ?? r.values.default ?? 0 } }))) };
+}
+
+/** Of a configuration's tuning, what these parts' own variables take. */
+export function tuningOf(parts: Iterable<JbeamObject>, vars: Readonly<Record<string, number>>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const body of parts) for (const r of rowsOf(body.variables).rows) if (typeof r.values.name === 'string' && typeof vars[r.values.name] === 'number') out[r.values.name] = vars[r.values.name]!;
+  return out;
+}
+
 /** The variables and formulas in those sections that nothing in them defines: the game works them out. */
 export function openValues(sections: System['sections']): string[] {
   const own = new Set(rowsOf(sections.variables).rows.map((r) => r.values.name));

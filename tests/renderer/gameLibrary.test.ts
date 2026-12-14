@@ -65,6 +65,7 @@ function gameWith(files: Record<string, string>) {
       let value: unknown = null;
       if (channel === 'fs:list') value = Object.keys(files).filter((p) => p.startsWith(q.dir) && (q.pattern === '*' || p.endsWith(`/${q.pattern}`)));
       else if (channel === 'fs:readMany') value = q.paths.map((p) => files[p] ?? false);
+      else if (channel === 'fs:exists') value = q.paths.map((p) => p in files);
       else if (channel === 'store:read') value = files[at(q.key)] ?? null;
       else if (channel === 'store:write') files[at(q.key)] = q.text;
       else if (channel === 'fs:writeMany') {
@@ -116,5 +117,16 @@ describe('what is saved in the game', () => {
     await expect(ask('scripts:delete', { path: '/settings/jbeamForge/library/scripts/theirs.jbscript' })).rejects.toThrow(/Downloads/);
     await ask('scripts:delete', { path });
     expect(files).toEqual({});
+  });
+});
+
+describe('a saved project opened inside the game', () => {
+  it('finds its models where they were read from, and nowhere outside the game', async () => {
+    const { ask } = gameWith({ '/vehicles/bx/bx.dae': 'x' });
+    const at = (path: string, absolutePath = path) => ask('import:locateSource', { projectPath: null, path, absolutePath });
+    expect(await at('bx.dae', '/vehicles/bx/bx.dae')).toBe('/vehicles/bx/bx.dae');
+    expect(await at('/vehicles/bx/gone.dae')).toBeNull();
+    expect(await at('C:\\cars\\my.dae')).toBeNull();
+    expect(await at('/vehicles/../bx.dae')).toBeNull();
   });
 });

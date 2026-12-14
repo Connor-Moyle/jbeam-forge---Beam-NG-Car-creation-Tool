@@ -1,7 +1,7 @@
 import type { JbeamObject } from '@shared/jbeam/parse';
 import { describe, expect, it } from 'vitest';
 import { addCoupler, changeCoupler, couplerProblem, couplersOf, openTags, removeCoupler } from '@shared/systems/couplers';
-import { carriedSections, carSlots, seated, slotVariables, engineGroups, openValues, withValues, withoutLatches } from '@shared/ingame/carried';
+import { carriedSections, carSlots, seated, slotVariables, tunedSections, tuningOf, engineGroups, openValues, withValues, withoutLatches } from '@shared/ingame/carried';
 import { movedMeshes, nameInModel, withExportedMeshes } from '@shared/systems/meshes';
 import { isGrid, readValue } from '@shared/systems/readValue';
 import { devicesIn, settingsFor, start, starters, systemProblems } from '@shared/systems/catalogue';
@@ -182,5 +182,13 @@ describe('what a part’s points hold', () => {
     expect(seated('seat_offroad_yellow', 'seat_occupant', { nodeMove: { x: 0.3, y: 0, z: 1 }, variables: { $seatID: 'FL' } })).toMatchObject({ id: 'FL', move: [0.3, 0, 1] });
     expect(seated('seat_offroad_yellow', 'seat_occupant', { nodeMove: { x: 0.3, y: 0, z: 1 } })).toBeNull();
     expect(seated('etki_seat', 'seat_occupant_RR', { nodeMove: {}, variables: { $seatID: 'x' } })?.id).toBe('RR');
+  });
+
+  it('a car comes with its configuration’s own tuning', () => {
+    const table = [['name', 'type', 'unit', 'category', 'default', 'min', 'max', 'title', 'description'], ['$fuel', 'range', 'L', 'Fuel', 25, 0, 50, 'Fuel', 'x']];
+    expect(tuningOf([{ variables: table }], { $fuel: 50, $spring_F: 1 })).toEqual({ $fuel: 50 });
+    const tuned = tunedSections({ energyStorage: [['type', 'name']], variables: table }, { $fuel: 50 });
+    expect((tuned.variables as unknown[][])[1]![4]).toBe(50);
+    expect(tunedSections({ variables: table }, { $other: 1 }).variables).toBe(table);
   });
 });

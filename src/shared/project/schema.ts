@@ -769,6 +769,10 @@ export const ProjectV18Schema = z.object({
   configs: z.array(VehicleConfigSchema),
   /** The configuration the game spawns by default (fork); absent or null = the base one. */
   defaultConfigId: z.string().nullable().optional(),
+  /** Tuning values every configuration starts from (a car from the game: what its own was saved with, for the shared parts). */
+  baseVars: z.record(z.string(), z.number()).optional(),
+  /** And the game's own parts in slots this car leaves to the game: its number plate's design. */
+  baseParts: z.record(z.string(), z.string()).optional(),
   /** Settings adjustable in the game's tuning menu (v13, Phase 12). */
   variables: z.array(TuningVarSchema),
   /** Plates, tow hitch, nitrous, paint designs (v15). */

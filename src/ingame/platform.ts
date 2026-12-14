@@ -303,6 +303,12 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
       return out;
     },
     'tutorial:demoModel': () => ({ path: `${bridge.base}demo-car/demo_car.obj` }),
+    // A saved project's models: by the path they were read from, in the game's own folders or the player's.
+    'import:locateSource': async (req: { path: string; absolutePath: string }) => {
+      const tries = [...new Set([req.absolutePath, req.path].map((p) => p.replace(/\\/g, '/')))].filter((p) => p.startsWith('/') && !p.includes('..'));
+      const there = tries.length ? await lua<boolean[]>('fs:exists', { paths: tries }) : [];
+      return tries.find((_, i) => there[i]) ?? null;
+    },
     'import:readFile': async (req: { path: string }) => (await gameFile(req.path)) ?? bytesOf(await lua<string>('fs:read', { path: req.path, binary: true })),
     'import:resolveTextures': async (req: { sourcePath: string; refs: string[]; textureDirs: string[] }) => {
       const dirs = [dirOf(req.sourcePath), ...req.textureDirs.map((d) => (d.endsWith('/') ? d : `${d}/`))];

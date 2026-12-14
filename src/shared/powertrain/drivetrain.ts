@@ -351,7 +351,9 @@ export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObj
     if (!ends.length) ends = rows.filter((r) => /gearbox/i.test(r.type));
     if (!ends.length) return [...rows];
     // What takes power for something other than the wheels: the dump truck's hydraulic pump, which steers it and lifts its bed.
-    ends = [...ends, ...rows.filter((r) => TAKE_OFF.test(r.type))];
+    // And what turns a wheel of its own: the ATV's brake discs sit on its gearbox's shafts, one a side, and steer it.
+    const ownWheels = new Set(input.gearbox ? wheelNames(input.gearbox) : []);
+    ends = [...ends, ...rows.filter((r) => TAKE_OFF.test(r.type) || (typeof r.options?.connectedWheel === 'string' && ownWheels.has(r.options.connectedWheel)))];
     const keep = new Set<string>();
     for (const todo = ends.map((r) => r.name); todo.length; ) {
       const name = todo.pop()!;
@@ -382,7 +384,17 @@ export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObj
     });
     return new Set(boxRows.filter((r) => r.type === 'differential' && (uses.get(r.name)?.size ?? 0) < 2).map((r) => r.name));
   };
-  const resolved =(a: AxlePlan) => a.entries.every((e) => known.has(e.input) && !axleRows.some((rows, i) => input.axles[i]!.index !== a.index && rows.some((r) => r.name === e.input)));
+  // One axle can be driven by another's hub (the ATV's chains, a side each): that's as good as joined when the line leads back to the gearbox.
+  const feeder = new Map(axleRows.flatMap((rows, i) => (drop.has(input.axles[i]!.index) ? [] : rows.map((r) => [r.name, r.input] as const))));
+  const leadsBack = (device: string) => {
+    const seen = new Set<string>();
+    for (let at: string | undefined = device; at !== undefined && !seen.has(at); at = feeder.get(at)) {
+      if (boxNames.has(at)) return true;
+      seen.add(at);
+    }
+    return false;
+  };
+  const resolved = (a: AxlePlan) => a.entries.every((e) => known.has(e.input) && (settings.layout === 'auto' ? leadsBack(e.input) || !feeder.has(e.input) : !axleRows.some((rows, i) => input.axles[i]!.index !== a.index && rows.some((r) => r.name === e.input))));
 
   if (!source) {
     if (driven.length) problems.push('Fit a gearbox so the engine can reach the wheels.');

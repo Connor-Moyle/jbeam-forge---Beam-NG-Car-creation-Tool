@@ -126,7 +126,7 @@ local BEAM_SAID = {}
 for _, k in ipairs({'cid', 'id1', 'id2', 'id3', 'partName', 'partOrigin', 'partPath', 'slotType', 'optional', 'firstGroup', 'beamSpring', 'beamDamp', 'beamStrength', 'beamDeform', 'beamType',
   'beamPrecompression', 'beamLongBound', 'beamShortBound', 'beamLimitSpring', 'beamLimitDamp', 'breakGroup', 'disable',
   -- The whole car's, which the game leaves on every row after them.
-  'skinName', 'globalSkin', 'licenseplateFormat'}) do BEAM_SAID[k] = true end
+  'skinName', 'globalSkin', 'licenseplateFormat', 'licenseplate_path'}) do BEAM_SAID[k] = true end
 
 -- And a node or a triangle: what touches what, how it burns and grips, and which triangles are only there for the air.
 local NODE_EXTRAS = {'frictionCoef', 'slidingFrictionCoef', 'nodeMaterial', 'staticCollision', 'dragCoef', 'chemEnergy', 'burnRate', 'flashPoint', 'smokePoint', 'specHeat', 'selfIgnitionCoef',

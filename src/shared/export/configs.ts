@@ -12,7 +12,7 @@ import { axleTag, axleTags, bodyPart, engineSlotType, engineTags, isEmptyPart, S
  * parts end up on the car. Written out as the game's .pc files.
  */
 
-type Doc = Pick<Project, 'meta' | 'parts' | 'variables'> & Partial<Pick<Project, 'axles' | 'assignments' | 'paints' | 'powertrain'>>;
+type Doc = Pick<Project, 'meta' | 'parts' | 'variables'> & Partial<Pick<Project, 'axles' | 'assignments' | 'paints' | 'powertrain' | 'baseVars' | 'baseParts'>>;
 /** Fitted suspensions' jbeam by set id: each fitted axle becomes a slot a configuration can leave empty. */
 type Sets = Readonly<Record<string, Pick<SuspensionSetData, 'parts' | 'root' | 'options'>>>;
 
@@ -143,11 +143,11 @@ export function wheelPicks(doc: Partial<Pick<Project, 'meta' | 'axles'>>, sets: 
 
 /** A configuration as a .pc: every slot's part (defaults where the config says nothing), and its values. */
 export function resolveConfig(doc: Doc, tax: TaxonomyLookup, config: VehicleConfig | null, sets?: Sets): PcFile {
-  const parts: Record<string, string> = {};
+  const parts: Record<string, string> = { ...doc.baseParts };
   for (const slot of slotChoices(doc, tax, sets)) parts[slot.slotType] = slot.defaultPart;
   if (config) for (const [slot, name] of Object.entries(config.parts)) if (slot in parts) parts[slot] = name;
   Object.assign(parts, wheelPicks(doc, sets, parts));
-  return { format: 2, model: doc.meta.slug, parts, vars: { ...(config?.vars ?? {}) }, ...(doc.paints ? pcPaints({ paints: doc.paints }, config) : {}) };
+  return { format: 2, model: doc.meta.slug, parts, vars: { ...doc.baseVars, ...(config?.vars ?? {}) }, ...(doc.paints ? pcPaints({ paints: doc.paints }, config) : {}) };
 }
 
 /** The parts a configuration puts on the car (a part counts only when every slot above it is filled). */

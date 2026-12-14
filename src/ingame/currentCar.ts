@@ -12,7 +12,7 @@ import { newProject } from '@renderer/project/actions';
 import { createPart } from '@shared/parts/ops';
 import type { Tune, TuneFound } from '@shared/ingame/tune';
 import { fittedTo, latchSaid, recoverHinge } from '@shared/ingame/latches';
-import { withoutLatches } from '@shared/ingame/carried';
+import { tunedSections, tuningOf, withoutLatches } from '@shared/ingame/carried';
 import type { Project, SetHome } from '@shared/project/schema';
 import type { System } from '@shared/systems/schema';
 import { call } from '@renderer/diagnostics/ipc';
@@ -200,17 +200,21 @@ async function fitDrivenGear(gear: DrivenGear, car: GameVehicle, inGear: Readonl
     );
     const got = data[set.id];
     const home = homeOfSet(car, inGear, { parts: { ...Object.fromEntries(Object.values(choices).map((c) => [c.default, true])), ...got?.parts }, anchors: { ...got?.options?.anchors, ...got?.anchors } }, taken);
+    // Set up as it was: its springs, ride height and gears are the configuration's, not the part's usual ones.
+    const tuning = tuningOf([...Object.values(got?.parts ?? {}), ...Object.values(got?.options?.parts ?? {})], car.config.vars ?? {});
     const same = { setId: set.id, name: set.name, vehicle: set.vehicleName, type: set.type, sourceId, home, ...(Object.keys(choices).length ? { choices } : {}) };
     projectStore.getState().execute({
       label: `Fit ${set.name}`,
       apply: (d: Project) => {
+        // Two sets can have the same setting: the first keeps it with it, and so does the second.
+        for (const k of Object.keys(tuning)) delete d.baseVars?.[k];
         if (kind !== 'suspension') {
-          d.powertrain[kind] = { ...same, tuning: {}, edits: emptyEdits() };
+          d.powertrain[kind] = { ...same, tuning, edits: emptyEdits() };
           return;
         }
         const track = setTrack(data[set.id]?.parts ?? {});
         const n = d.axles.length;
-        d.axles.push({ id: `axle_${sourceId}`, name: front ? (n ? 'Second front axle' : 'Front axle') : n > 1 ? `Axle ${n + 1}` : 'Rear axle', y: y!, track: track ?? 1.5, steered: front, tuning: {}, ownMeshes: [], fitted: { ...same, ...(track ? { track } : {}) } });
+        d.axles.push({ id: `axle_${sourceId}`, name: front ? (n ? 'Second front axle' : 'Front axle') : n > 1 ? `Axle ${n + 1}` : 'Rear axle', y: y!, track: track ?? 1.5, steered: front, tuning, ownMeshes: [], fitted: { ...same, ...(track ? { track } : {}) } });
       },
     });
     done.add(kind);
@@ -352,8 +356,15 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
   }
   // Everything else its parts say. A ram there is a ram here, not the plain beam the game made of it.
   const toOwn = new Map(asIs.nodes.map((n, i) => [n.id, car.nodes[i]!.id]));
+  // Its configuration's own tuning: each value with the part that has it, the rest (a shared tyre's pressure) in the configuration.
+  const saved = Object.fromEntries(Object.entries(asIs.config?.vars ?? {}).filter(([k, v]) => /^\$\w+$/.test(k) && typeof v === 'number' && Number.isFinite(v)));
+  const placed = new Set(Object.keys(tuningOf(carried.map((c) => c.sections), saved)));
+  const rest = Object.entries(saved).filter(([k]) => !placed.has(k));
+  if (rest.length) d.baseVars = Object.fromEntries(rest);
+  const plates = (asIs.tree ?? []).filter((r) => r.part && /^licenseplate_design/.test(r.slot));
+  if (plates.length) d.baseParts = Object.fromEntries(plates.map((r) => [r.slot, r.part]));
   for (const c of carried) {
-    const sections = renameInSections(c.sections, (id) => toOwn.get(id) ?? id);
+    const sections = tunedSections(renameInSections(c.sections, (id) => toOwn.get(id) ?? id), saved);
     const rams = new Set(rowsOf(sections.hydros).rows.map((r) => `${textOf(r.values['id1:'])} ${textOf(r.values['id2:'])}`));
     if (rams.size) d.beams = d.beams.filter((b) => !ramBeams.has(b) || !rams.has(`${b.id1} ${b.id2}`));
     system(partOf(c.part) ?? body.id, c.part.slice(0, 80), sections);

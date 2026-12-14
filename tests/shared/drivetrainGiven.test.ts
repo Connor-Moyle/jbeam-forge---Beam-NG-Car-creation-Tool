@@ -79,3 +79,30 @@ describe('an axle that has to drive but has no differential', () => {
     expect((plan.rows!.find((r) => r[0] === 'differential')![4] as JbeamObject).gearRatio).toBe(4.31);
   });
 });
+
+describe('a car driven a side at a time (the ATV)', () => {
+  const box: Record<string, JbeamObject> = {
+    box: {
+      pressureWheels: [W, ['brake_L', 'brake_L', 'brake_L', 'a', 'b'], ['brake_R', 'brake_R', 'brake_R', 'c', 'd']],
+      powertrain: [H, ['cvtGearbox', 'gearbox', 'mainEngine', 1], ['differential', 'differential_F', 'gearbox', 1], ['differential', 'differential_right', 'differential_F', 1], ['differential', 'differential_left', 'differential_F', 2],
+        ['shaft', 'driveshaft_right', 'differential_right', 1], ['shaft', 'driveshaft_left', 'differential_left', 1],
+        ['shaft', 'brake_R', 'differential_right', 2, { connectedWheel: 'brake_R' }], ['shaft', 'brake_L', 'differential_left', 2, { connectedWheel: 'brake_L' }]],
+    },
+  };
+  const hubs = (end: string, from: (side: string) => [string, number]): Record<string, JbeamObject> => ({
+    [`susp_${end}`]: {
+      pressureWheels: [W, [`${end}R`, 'x', 'y', 'a', 'b'], [`${end}L`, 'x', 'y', 'c', 'd']],
+      powertrain: [H, ...['R', 'L'].flatMap((s) => [['differential', `axlehub_${end}${s}`, ...from(s)], ['shaft', `wheelaxle${end}${s}`, `axlehub_${end}${s}`, 1, { connectedWheel: `${end}${s}` }]])],
+    },
+  });
+  const front = hubs('F', (s) => [s === 'R' ? 'driveshaft_right' : 'driveshaft_left', 1]);
+  const rear = hubs('R', (s) => [`axlehub_F${s}`, 2]);
+
+  it('keeps each side on its own brake, the rear on the front’s chains', () => {
+    const plan = planDrivetrain({ engine: ENGINE, gearbox: box, axles: axles(front, rear) });
+    expect(plan.problems).toEqual([]);
+    expect(plan.rows).toBeNull();
+    expect([...plan.boxDrop]).toEqual([]);
+    expect(plan.rewire.size).toBe(0);
+  });
+});
