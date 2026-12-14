@@ -63,4 +63,10 @@ describe('a suspension on the game’s own wheels', () => {
     expect(axles.map((a) => [a.track, a.fitted.track].map((x) => Math.round(x * 100) / 100))).toEqual([[1.4, 1.4], [1.52, 1.4]]);
     expect(correctOldTracks(axles, real)).toBe(0);
   });
+
+  it('a three-wheeler’s one front wheel is on the centre line, where its slot moves it', () => {
+    const parts = { f: { slots2: [['name', 'allowTypes', 'denyTypes', 'default', 'description'], ['wheel_F_3_3w', ['wheel_F_3_3w'], [], 'w', 'Front Wheel', { nodeMove: { x: 0, y: -1.096, z: 0.2407 } }]], pressureWheels: [['name', 'hubGroup', 'group', 'node1:', 'node2:', 'nodeS', 'nodeArm:', 'wheelDir'], ['F', 'wheel_F', 'tire_F', 'fw1l', 'fw1r', 9999, 'fh3', -1]] } } as never;
+    expect(setWheels(parts)).toMatchObject([{ centre: [0, -1.096, 0.2407], axis: [1, 0, 0], exact: false, hubGroup: 'wheel_F' }]);
+    expect(setTrack(parts)).toBeNull();
+  });
 });

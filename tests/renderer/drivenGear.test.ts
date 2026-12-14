@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cutDrivenCar } from '../../src/ingame/ownSets';
+import { cutDrivenCar, withoutPoints } from '../../src/ingame/ownSets';
+import type { JbeamObject } from '../../src/shared/jbeam/parse';
 import { gameVehicle, type GameVehicle } from '../../src/ingame/platform';
 
 /** A truck whose axles and brakes are shared: defined in common's folder, not its own (as the pickup's are). */
@@ -68,5 +69,11 @@ describe('the driven car’s running gear', () => {
     const { gear, model } = await cutDrivenCar(lua, car([tree[1]!]), 'now');
     expect(gear).toBeNull();
     expect(model).toMatch(/truck\.dae$/);
+  });
+
+  it('leaves out of a set the points the body says last', () => {
+    const parts: Record<string, JbeamObject> = { arm: { nodes: [['id', 'posX', 'posY', 'posZ'], { nodeWeight: 4.6 }, ['f9l', 0.4, 1.1, 0.5], ['rx1l', 0, 1.5, 0.3]] }, other: { beams: [] } };
+    expect(withoutPoints(parts, new Set(['f9l', 'f1']))).toEqual(['f9l']);
+    expect(parts.arm!.nodes).toEqual([['id', 'posX', 'posY', 'posZ'], { nodeWeight: 4.6 }, ['rx1l', 0, 1.5, 0.3]]);
   });
 });

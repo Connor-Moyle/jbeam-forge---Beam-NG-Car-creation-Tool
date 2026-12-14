@@ -40,6 +40,8 @@ export interface SetWheel {
  */
 export const HUB_INNER = 0.33;
 export const HUB_OUTER = 0.6;
+/** The same for a wheel on the centre line: the Pigeon's hub nodes are 95 mm either side of it. */
+const SINGLE_HUB = 0.095;
 /** What a track measured with the old guess is short by. */
 export const OLD_TRACK_SHORT = HUB_INNER + HUB_OUTER - 0.3;
 
@@ -57,7 +59,8 @@ function wheelSlotOffsets(parts: Record<string, JbeamObject>): Map<string, V3> {
         if (!Array.isArray(row) || typeof row[col] !== 'string') continue;
         const m = /^wheel_([FR])(?:_|$)/i.exec(row[col]);
         const last = row[row.length - 1];
-        const o = m && isJbeamObject(last) && isJbeamObject(last.nodeOffset) ? last.nodeOffset : null;
+        // A single wheel in the middle is moved there instead (a three-wheeler's front one).
+        const o = m && isJbeamObject(last) ? (isJbeamObject(last.nodeOffset) ? last.nodeOffset : isJbeamObject(last.nodeMove) ? last.nodeMove : null) : null;
         if (!m || !o) continue;
         const [x, y, z] = [coordinate(o.x ?? 0, vars), coordinate(o.y ?? 0, vars), coordinate(o.z ?? 0, vars)];
         if (!Number.isFinite(y) || !Number.isFinite(z)) continue;
@@ -143,8 +146,9 @@ export function setWheels(parts: Record<string, JbeamObject>, offset: V3 = [0, 0
       // The hub nodes come with the game's wheel part: the wheel slot's offset is where they go.
       const slot = !own1 || !own2 ? (slotOffsets.get(name.charAt(0).toUpperCase()) ?? (slotOffsets.size === 1 ? [...slotOffsets.values()][0] : undefined)) : undefined;
       const out = /L\d*$/i.test(name) ? 1 : -1;
-      const a: V3 | undefined = own1 && own2 ? own1 : slot ? [out * (slot[0] + HUB_INNER), slot[1], slot[2]] : undefined;
-      const b: V3 | undefined = own1 && own2 ? own2 : slot ? [out * (slot[0] + HUB_OUTER), slot[1], slot[2]] : undefined;
+      const single = !/[LR]\d*$/i.test(name);
+      const a: V3 | undefined = own1 && own2 ? own1 : slot && single ? [-SINGLE_HUB, slot[1], slot[2]] : slot ? [out * (slot[0] + HUB_INNER), slot[1], slot[2]] : undefined;
+      const b: V3 | undefined = own1 && own2 ? own2 : slot && single ? [SINGLE_HUB, slot[1], slot[2]] : slot ? [out * (slot[0] + HUB_OUTER), slot[1], slot[2]] : undefined;
       if (!a || !b) continue;
       const mid: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
       const side: Side = /L\d*$/i.test(name) ? 'L' : /R\d*$/i.test(name) ? 'R' : mid[0] >= 0 ? 'L' : 'R';

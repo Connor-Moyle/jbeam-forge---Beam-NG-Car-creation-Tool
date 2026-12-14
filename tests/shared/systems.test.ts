@@ -1,7 +1,7 @@
 import type { JbeamObject } from '@shared/jbeam/parse';
 import { describe, expect, it } from 'vitest';
 import { addCoupler, changeCoupler, couplerProblem, couplersOf, openTags, removeCoupler } from '@shared/systems/couplers';
-import { carriedSections, carSlots, slotVariables, engineGroups, openValues, withValues, withoutLatches } from '@shared/ingame/carried';
+import { carriedSections, carSlots, seated, slotVariables, engineGroups, openValues, withValues, withoutLatches } from '@shared/ingame/carried';
 import { movedMeshes, nameInModel, withExportedMeshes } from '@shared/systems/meshes';
 import { isGrid, readValue } from '@shared/systems/readValue';
 import { devicesIn, settingsFor, start, starters, systemProblems } from '@shared/systems/catalogue';
@@ -176,5 +176,11 @@ describe('what a part’s points hold', () => {
     const slots = carSlots('car', [{ part: 'bulb_5w', path: '/bulb/', slot: 'bulb' }], find);
     expect(slots.map((s) => [s.path, s.nth])).toEqual([['/', 0], ['/bulb/', 0], ['/bulb#2/', 1]]);
     expect(slots.slice(1).map((s) => slotVariables(body, s.slot, s.nth).$x)).toEqual([-0.1, 0.1]);
+  });
+
+  it('a shared seat is whose the slot above says', () => {
+    expect(seated('seat_offroad_yellow', 'seat_occupant', { nodeMove: { x: 0.3, y: 0, z: 1 }, variables: { $seatID: 'FL' } })).toMatchObject({ id: 'FL', move: [0.3, 0, 1] });
+    expect(seated('seat_offroad_yellow', 'seat_occupant', { nodeMove: { x: 0.3, y: 0, z: 1 } })).toBeNull();
+    expect(seated('etki_seat', 'seat_occupant_RR', { nodeMove: {}, variables: { $seatID: 'x' } })?.id).toBe('RR');
   });
 });

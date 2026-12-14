@@ -146,9 +146,10 @@ export interface Seated {
 export function seated(part: string, slot: string, options: JbeamObject): Seated | null {
   const xyz = (v: JbeamValue | undefined) => (isJbeamObject(v ?? null) ? Object.fromEntries(Object.entries(v as JbeamObject).filter((e): e is [string, number] => typeof e[1] === 'number')) : null);
   const move = xyz(options.nodeMove);
-  const id = slot.replace(/^seat_occupant_?/, '');
-  if (!move || !/^[A-Z0-9][A-Za-z0-9]{0,5}$/.test(id)) return null;
   const vars = isJbeamObject(options.variables ?? null) ? (options.variables as JbeamObject) : {};
+  // A shared seat (off-road, race, vintage) doesn't know whose it is: the slot it sits in does.
+  const id = slot.replace(/^seat_occupant_?/, '') || (typeof vars.$seatID === 'string' ? vars.$seatID : '');
+  if (!move || !/^[A-Z0-9][A-Za-z0-9]{0,5}$/.test(id)) return null;
   return {
     part,
     id,

@@ -234,7 +234,7 @@ async function carriedBy(lua: Lua, car: GameVehicle, gear: DrivenGear | null, fi
     const parent = i ? above(path) : 0;
     // A seat's place for someone: the parts above may say who drives.
     const seat = i && part && /^seat_occupant/.test(slot) ? { ...slotOptions(find(slots[parent]!.part), slot, nth) } : null;
-    if (seat) seat.variables = { $isDriver: '$isDriver', ...(isJbeamObject(seat.variables ?? null) ? (seat.variables as JbeamObject) : {}) };
+    if (seat) seat.variables = { $isDriver: '$isDriver', $seatID: '$seatID', ...(isJbeamObject(seat.variables ?? null) ? (seat.variables as JbeamObject) : {}) };
     return { part, slot, seat, on: slots[parent]!.part, sections, exprs: openValues(seat ? { seat } : sections), scope: { parent: i ? parent + 1 : 0, vars: i ? slotVariables(find(slots[parent]!.part), slot, nth) : {} } };
   });
   const answers = found.some((f) => f.exprs.length) ? list<unknown>(await lua('vehicle:values', { scopes: found.map((f) => ({ ...f.scope, exprs: f.exprs })) }).catch(() => [])) : [];
@@ -351,6 +351,24 @@ export function withoutLeftOver(tree: readonly { part: string; path: string }[],
   return new Set([...parts].filter((p) => !out.has(p)));
 }
 
+/** Takes these points out of the parts' own node tables; returns the ones that were there. */
+export function withoutPoints(parts: Record<string, JbeamObject>, points: ReadonlySet<string>): string[] {
+  const out = new Set<string>();
+  for (const [name, body] of Object.entries(parts)) {
+    const table = body.nodes;
+    if (!Array.isArray(table)) continue;
+    const id = Array.isArray(table[0]) ? table[0].indexOf('id') : -1;
+    const kept = table.filter((r, i) => {
+      const point = i > 0 && id >= 0 && Array.isArray(r) ? r[id] : undefined;
+      if (typeof point !== 'string' || !points.has(point)) return true;
+      out.add(point);
+      return false;
+    });
+    if (kept.length < table.length) parts[name] = { ...body, nodes: kept };
+  }
+  return [...out];
+}
+
 /** Cut them and write them to the game's set folder. Null when the car has no suspension of its own to cut. */
 async function cutDrivenGear(lua: Lua, car: GameVehicle, carDaes: readonly DaeDoc[], own: Parts, common: Parts): Promise<DrivenGear | null> {
   if (!car.tree.length) return null;
@@ -384,8 +402,12 @@ async function cutDrivenGear(lua: Lua, car: GameVehicle, carDaes: readonly DaeDo
   });
   const livePos = new Map(car.nodes.flatMap((n) => (n.pos ? [[n.id, n.pos] as const] : [])));
   const real = (anchors: Record<string, unknown>) => Object.fromEntries(Object.entries(anchors).map(([id, pos]) => [id, livePos.get(id) ?? pos]));
+  // A suspension can list points of the body another part says last (the midsize's weight reduction): those are the body's.
+  const inSets = new Set(bodies.flatMap((b) => [...Object.keys(b.parts), ...Object.keys(b.options?.parts ?? {})]));
+  const bodys = new Set(car.nodes.flatMap((n) => (n.pos && n.part && !inSets.has(n.part) ? [n.id] : [])));
   plans.forEach((p, i) => {
     const { parts: set, options } = bodies[i]!;
+    const lost = [...withoutPoints(set, bodys), ...(options?.parts ? withoutPoints(options.parts, bodys) : [])];
     const root = set[p.part];
     const from = placed[i];
     if (root && from) {
@@ -393,7 +415,7 @@ async function cutDrivenGear(lua: Lua, car: GameVehicle, carDaes: readonly DaeDo
       if (Object.keys(from.components).length) root.components = { ...from.components, ...(isJbeamObject(root.components ?? null) ? (root.components as JbeamObject) : {}) };
     }
     p.files['jbeam.json'] = JSON.stringify(set, null, 1);
-    p.files['anchors.json'] = JSON.stringify(real(JSON.parse(p.files['anchors.json']) as Record<string, unknown>));
+    p.files['anchors.json'] = JSON.stringify(real({ ...(JSON.parse(p.files['anchors.json']) as Record<string, unknown>), ...Object.fromEntries(lost.map((id) => [id, livePos.get(id)])) }));
     if (options) p.files['options.json'] = JSON.stringify({ ...options, anchors: real(options.anchors ?? {}) });
   });
 
