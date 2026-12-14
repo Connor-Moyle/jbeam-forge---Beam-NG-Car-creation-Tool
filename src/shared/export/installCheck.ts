@@ -56,13 +56,15 @@ export function powerStopsAt(files: readonly { part: string; text: string }[], m
   return powertrainChain([...installed].map((n) => parts.get(n)).filter((p): p is JbeamObject => !!p)).endsAt;
 }
 
-export function installProblems(files: readonly { part: string; text: string }[], mainPart: string, choices: Readonly<Record<string, string>>, ownPrefix: string): string[] {
+export function installProblems(files: readonly { part: string; text: string; source?: { asInGame?: true } }[], mainPart: string, choices: Readonly<Record<string, string>>, ownPrefix: string): string[] {
   const { parts, installed, problems } = assemble(files, mainPart, choices, ownPrefix);
   // The same node in two parts at the same place is the game's own habit (a shock part restating
   // its mount): it merges them. Two places under one name is what pulls a car apart.
   // A part of a borrowed set restating its set's node somewhere else is the game's design too (a
   // gravel coilover raising the suspension, a drift kit's steering): the later one wins. So a clash
   // is between parts of different origins: ours and a borrowed set's, or two borrowed sets.
+  // So is one of the car's own sets moving a point of its body (the 200BX's drift suspension sets the shock tops 6 cm out).
+  const atHome = new Set(files.filter((f) => f.source?.asInGame).map((f) => f.part));
   const owner = new Map<string, { part: string; at: string }>();
   const clashes = new Map<string, string[]>();
   const origin = (part: string) => new RegExp(`^${ownPrefix}([A-Z]\\d?)_`).exec(part)?.[1] ?? 'own';
@@ -76,7 +78,7 @@ export function installProblems(files: readonly { part: string; text: string }[]
       const was = owner.get(id);
       if (was && was.part !== name) {
         const sameSet = origin(was.part) === origin(name) && origin(name) !== 'own';
-        if (was.at !== at && !sameSet) clashes.set(`${was.part} and ${name}`, [...(clashes.get(`${was.part} and ${name}`) ?? []), id]);
+        if (was.at !== at && !sameSet && !atHome.has(name) && !atHome.has(was.part)) clashes.set(`${was.part} and ${name}`, [...(clashes.get(`${was.part} and ${name}`) ?? []), id]);
       } else owner.set(id, { part: name, at });
     }
   }

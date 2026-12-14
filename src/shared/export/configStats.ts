@@ -1,9 +1,11 @@
 import type { Project, VehicleConfig } from '../project/schema';
-import { curvePeaks, effectiveRatios, effectiveTorque, setMass } from '../powertrain/edits';
+import { effectiveRatios, setMass } from '../powertrain/edits';
+import { engineOutput } from '../powertrain/output';
+import { setWheels } from '../suspension/wheels';
 import { engineSpecs, gearboxSpecs } from '../powertrain/specs';
 import { DEFAULT_DRIVETRAIN, planDrivetrain, systemDevices } from '../powertrain/drivetrain';
 import { includedParts, partsValue, slotChoices, type PcFile } from './configs';
-import { engineSlotType, engineTags, gearboxSlotType, gearboxTags, type SuspensionSetData, type TaxonomyLookup } from './jbeam';
+import { axleTag, axleTags, engineSlotType, engineTags, gearboxSlotType, gearboxTags, type SuspensionSetData, type TaxonomyLookup } from './jbeam';
 
 /**
  * What a configuration adds up to (fork), for the configurations manager and
@@ -28,6 +30,12 @@ export interface ConfigStats {
   induction: string | null;
   value: number;
 }
+
+/** The game's horsepower is the metric one. */
+const PS_PER_KW = 1.35962;
+
+/** A road car's wheel with its tyre, as the game builds it (the 200BX's weigh 27 kg each). */
+const WHEEL_KG = 27;
 
 const FUEL: Record<string, string> = { petrol: 'Gasoline', diesel: 'Diesel', electric: 'Electric' };
 
@@ -54,10 +62,9 @@ export function configStats(doc: Doc, tax: TaxonomyLookup, pc: PcFile, sets: Set
     const root = engineSet.parts[engineSet.root];
     if (root) {
       const specs = engineSpecs(root, Object.values(engineSet.parts), `${engine.vehicle} ${engine.name}`);
-      const limitKey = Object.keys(engine.edits.fields).find((k) => k.endsWith('/mainEngine/maxRPM'));
-      const peaks = curvePeaks(effectiveTorque(engineSet.parts, engineSet.root, engine.edits), limitKey ? engine.edits.fields[limitKey]! : specs.maxRPM);
-      powerKw = peaks.power ? Math.round(peaks.power.kw) : null;
-      torqueNm = peaks.torque ? Math.round(peaks.torque.nm) : null;
+      const out = engineOutput(engineSet.parts, engineSet.root, engine.edits);
+      powerKw = out ? Math.round(out.power.kw) : null;
+      torqueNm = out ? Math.round(out.torque.nm) : null;
       fuelType = FUEL[specs.fuel] ?? null;
       induction = specs.fuel === 'electric' ? null : specs.forcedInduction === 'turbo' ? 'Turbocharged' : specs.forcedInduction === 'supercharger' ? 'Supercharged' : 'Naturally aspirated';
       engineName = `${specs.layout}${specs.displacementL ? ` ${specs.displacementL.toFixed(1)} L` : ''}`;
@@ -80,15 +87,20 @@ export function configStats(doc: Doc, tax: TaxonomyLookup, pc: PcFile, sets: Set
   // Axles this configuration fits (an axle slot left empty takes its suspension off).
   const axleSlots = slotChoices(doc, tax, sets).filter((s) => s.setPartIds);
   const fitted = (doc.axles ?? []).flatMap((a, index) => {
-    const set = a.fitted ? sets[a.fitted.setId] : undefined;
+    // The suspension this configuration picks for the axle, where there are several.
+    const tags = axleTags(a, index);
+    const picked = [a.fitted, ...(a.alternates ?? [])].find((f) => f && sets[f.setId] && Object.values(pc.parts).includes(`${doc.meta.slug}_${tags.get(f.sourceId) ?? axleTag(index)}_${sets[f.setId]!.root}`)) ?? a.fitted;
+    const set = picked ? sets[picked.setId] : undefined;
     const slot = axleSlots.find((s) => s.label === `${a.name} suspension`);
     if (!set || (slot && !pc.parts[slot.slotType])) return [];
-    return [{ index, name: a.name, y: a.y, parts: set.parts }];
+    return [{ index, name: a.name, y: a.y, parts: set.parts, usual: (a.fitted && sets[a.fitted.setId]?.parts) || set.parts }];
   });
-  for (const a of fitted) weight += setMass(a.parts);
+  // The game builds the wheels and tyres itself, so no part here lists their weight.
+  for (const a of fitted) weight += setMass(a.parts) + setWheels(a.parts).length * WHEEL_KG;
   let drivetrain: string | null = null;
   if (fitted.length && (engineSet || boxSet)) {
-    const plan = planDrivetrain({ engine: engineSet?.parts ?? null, gearbox: (pt?.gearbox ? sets[pt.gearbox.setId]?.parts : undefined) ?? null, axles: fitted, body: systemDevices(doc.systems) }, pt?.drivetrain ?? DEFAULT_DRIVETRAIN);
+    // As the car is driven with its usual parts: the mod is written that way, whatever an option could drive.
+    const plan = planDrivetrain({ engine: engineSet?.parts ?? null, gearbox: (pt?.gearbox ? sets[pt.gearbox.setId]?.parts : undefined) ?? null, axles: fitted.map((a) => ({ ...a, parts: a.usual })), body: systemDevices(doc.systems) }, pt?.drivetrain ?? DEFAULT_DRIVETRAIN);
     const driven = plan.axles.filter((a) => a.driven);
     drivetrain = !driven.length ? null : driven.length > 1 && driven.some((a) => a.front) && driven.some((a) => !a.front) ? 'AWD' : driven.every((a) => a.front) && fitted.length > 1 ? 'FWD' : 'RWD';
   }
@@ -117,6 +129,10 @@ export function configLabels(stats: ConfigStats, info: VehicleConfig['info']): R
   put('Transmission', info?.transmission ?? stats.transmission);
   put('Fuel Type', info?.fuelType ?? stats.fuelType);
   put('Induction Type', info?.induction ?? stats.induction);
+  put('Power', stats.powerKw && Math.round(stats.powerKw * PS_PER_KW));
+  put('Torque', stats.torqueNm);
+  put('Weight', stats.weightKg);
+  put('Weight/Power', stats.powerKw && stats.weightKg ? Math.round((stats.weightKg / (stats.powerKw * PS_PER_KW)) * 100) / 100 : null);
   if (info?.years) out.Years = info.years;
   put('Population', info?.population);
   return out;

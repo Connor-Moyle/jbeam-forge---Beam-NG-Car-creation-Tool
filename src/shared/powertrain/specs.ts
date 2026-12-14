@@ -114,5 +114,8 @@ export function gearboxSpecs(root: JbeamObject): GearboxSpecs {
   const device = powertrainDevices(root).find((d) => /gearbox$/i.test(d)) ?? '';
   const box = isJbeamObject(root.gearbox) ? root.gearbox : {};
   const ratios = Array.isArray(box.gearRatios) ? box.gearRatios.filter((r): r is number => typeof r === 'number') : [];
-  return { kind: GEARBOX_KINDS[device] ?? 'Other', gears: ratios.filter((r) => r > 0).length, ratios };
+  // A race box's ratios are settings ("$gear_1"): counted by where they stand, past neutral.
+  const all = Array.isArray(box.gearRatios) ? box.gearRatios : [];
+  const neutral = all.indexOf(0);
+  return { kind: GEARBOX_KINDS[device] ?? 'Other', gears: neutral >= 0 ? all.length - neutral - 1 : ratios.filter((r) => r > 0).length, ratios };
 }

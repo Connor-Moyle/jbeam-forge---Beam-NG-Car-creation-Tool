@@ -213,3 +213,11 @@ describe('more than one engine', () => {
     expect(engineTags(undefined).size).toBe(0);
   });
 });
+
+describe('how many gears a gearbox has', () => {
+  it('counts those whose ratio is a setting (the race boxes)', async () => {
+    const { gearboxSpecs } = await import('../../src/shared/powertrain/specs');
+    expect(gearboxSpecs({ gearbox: { gearRatios: ['$=-$gear_R', 0, '$gear_1', '$gear_2', '$gear_3'] } } as never).gears).toBe(3);
+    expect(gearboxSpecs({ gearbox: { gearRatios: [-3.2, 0, 3.1, 2] } } as never).gears).toBe(2);
+  });
+});

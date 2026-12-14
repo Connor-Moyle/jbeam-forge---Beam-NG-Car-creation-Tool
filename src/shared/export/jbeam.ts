@@ -222,7 +222,7 @@ export interface JbeamFile {
   part: string;
   text: string;
   /** For a fitted set's parts: the model they came in with, and whether this is the set's root part. */
-  source?: { id: string; root: boolean };
+  source?: { id: string; root: boolean; /** Of the car itself, where the game has it: what it says twice, the game says twice. */ asInGame?: true };
 }
 
 export const GROUND_MODEL: Record<string, string> = { '|NM_METAL': 'metal', '|NM_PLASTIC': 'plastic', '|NM_GLASS': 'glass', '|NM_RUBBER': 'rubber' };
@@ -675,7 +675,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     // Every engine shares the e_ node names (only one is fitted at a time), so the gearbox fits whichever is chosen.
     const moved = transplantSuspension({ parts: data.parts, root: data.root, anchors: data.anchors, offset, allNodes: bodyNodes, partPrefix: `${slug}_${tag}_`, nodePrefix: `${tag.startsWith('E') ? 'e' : tag.startsWith('G') ? 'g' : (axle?.tag ?? tag).toLowerCase()}_`, target, meshNames, tuning, slotRewrites, linkedNodes, fallbackGroup: bodyGroup, held: found.held, home: homeOf(sourceId), track: trackChange(fullDoc, sourceId) ?? undefined, meshTransforms, ownWheels: !!ownWheels });
     const t = { ...moved, parts: overrideParts(moved.parts, fullDoc.systems ?? [], usedBySets) };
-    for (const [name, content] of Object.entries(t.parts)) files.push({ file: `${fileNameOf(name)}.jbeam`, part: name, text: serializeJbeam({ [name]: content }), source: { id: sourceId, root: name === t.rootPart } });
+    for (const [name, content] of Object.entries(t.parts)) files.push({ file: `${fileNameOf(name)}.jbeam`, part: name, text: serializeJbeam({ [name]: content }), source: { id: sourceId, root: name === t.rootPart, ...(t.asInGame ? { asInGame: true as const } : {}) } });
     foreign.push({ slot: foreignSlot, parts: Object.values(t.parts), all: t.parts, root: t.rootPart, ...(t.asInGame ? { asInGame: true } : {}) });
     return t;
   };

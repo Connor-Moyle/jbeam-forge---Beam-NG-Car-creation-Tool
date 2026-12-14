@@ -622,7 +622,7 @@ describe('configurations manager', () => {
     const racePc = resolveConfig(doc, tax, { id: 'r', name: 'Race', description: '', type: 'Race', parts: { test_bumper_F: 'test_bumper_F_race' }, vars: {}, paints: [null, null, null] });
     const race = configStats(doc, tax, racePc);
     expect(race.weightKg).toBe(weightOf(includedParts(doc, tax, racePc)));
-    expect(configLabels(race, { drivetrain: 'AWD', years: { min: 1998, max: 2004 }, population: 500 })).toEqual({ Drivetrain: 'AWD', Years: { min: 1998, max: 2004 }, Population: 500 });
+    expect(configLabels(race, { drivetrain: 'AWD', years: { min: 1998, max: 2004 }, population: 500 })).toEqual({ Drivetrain: 'AWD', Weight: race.weightKg, Years: { min: 1998, max: 2004 }, Population: 500 });
     const cfg = { id: 'r', name: 'Race', description: '', type: 'Race', parts: {}, vars: {}, paints: [null, null, null] as [null, null, null], info: { value: 42000 } };
     expect(configInfoJson(doc, tax, resolveConfig(doc, tax, cfg), cfg, { Drivetrain: 'RWD' })).toMatchObject({ Value: 42000, Drivetrain: 'RWD' });
   });

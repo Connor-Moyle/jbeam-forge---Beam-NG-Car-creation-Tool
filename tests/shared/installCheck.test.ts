@@ -18,6 +18,11 @@ describe('the jbeam as the game assembles it', () => {
     expect(p).toMatch(/car_body and car_E_engine both define nodes b7r, b21/);
   });
 
+  it('lets the car’s own suspension move a point of its body, as it does in the game', () => {
+    const drift = { ...file('car_E_engine', { slotType: 'car_engine', nodes: [['id', 'posX', 'posY', 'posZ'], ['b7r', 0.06, 0, 0]] }), source: { asInGame: true as const } };
+    expect(installProblems([main, body, drift], 'car', {}, 'car_')).toEqual([]);
+  });
+
   it('ignores parts that are not installed together (alternatives in one slot)', () => {
     const a = file('car_E_engine', { slotType: 'car_engine', nodes: [['id', 'posX', 'posY', 'posZ'], ['e1', 0, 0, 0]] });
     const b = file('car_E2_engine', { slotType: 'car_engine', nodes: [['id', 'posX', 'posY', 'posZ'], ['e1', 0, 0, 0]] });

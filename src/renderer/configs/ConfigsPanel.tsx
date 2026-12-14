@@ -7,7 +7,7 @@ import { variableName } from '@shared/export/jbeam';
 import { EMPTY_ARR } from '@shared/empty';
 import { useProjectStore } from '@renderer/app/stores/project';
 import { useTaxonomy } from '@renderer/parts/taxonomy';
-import { useSetData } from '@renderer/suspension/commands';
+import { fittedSetIds, loadFittedSets, useSetData } from '@renderer/suspension/commands';
 import { Swatch } from '@renderer/paint/PaintsPanel';
 import { Button } from '@renderer/ui/components/Button';
 import { EmptyState } from '@renderer/ui/components/EmptyState';
@@ -39,6 +39,11 @@ export function ConfigsPanel() {
   const preview = useConfigUi((s) => s.preview);
   const config = configs.find((c) => c.id === selected) ?? null;
   const sets = useSetData((s) => s.data);
+  // Every suspension, engine and gearbox fitted, or the slots choosing between them are missing until something else loads them.
+  const fitted = fittedSetIds(doc).join('|');
+  useEffect(() => {
+    void loadFittedSets().catch(() => undefined);
+  }, [fitted]);
   const slots = useMemo(() => (doc ? slotChoices(doc, tax, sets) : []), [doc, tax, sets]);
   const pc = useMemo(() => (doc ? resolveConfig(doc, tax, config, sets) : null), [doc, tax, config, sets]);
 
