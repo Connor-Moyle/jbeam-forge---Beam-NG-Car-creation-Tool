@@ -10,9 +10,10 @@
 //   4. asks which of the car's configurations to open (its .pc files), reads the
 //      jbeam, picks the parts of that one, and adds their nodes, beams and collision triangles with their values (spring,
 //      damping, weight, collision…), tied to the mod's parts by the meshes
-//      each jbeam part draws (its flexbodies);
+//      each jbeam part draws (its flexbodies), and its lamps, moving parts, steering, mirrors and cameras
+//      as systems (the Systems workspace);
 //   5. keeps every .jbeam, .pc and info file with the project (Reference car
-//      panel) so nothing is lost: hydros, slidenodes, powertrain, controllers
+//      panel) so nothing is lost: slidenodes, powertrain, controllers
 //      and the like are there to copy from.
 // Nodes come in as hand-placed, so Generate keeps them.
 //
@@ -117,7 +118,7 @@ async function importVehicle() {
   await forge.project.setReference({ game: 'BeamNG.drive', carId, folder, files: texts, specs, config: pcName });
 
   const extra = [];
-  for (const name of included) for (const section of ['hydros', 'slidenodes', 'rails', 'pressureWheels', 'powertrain', 'controller']) if (parts[name][section]) extra.push(section);
+  for (const name of included) for (const section of ['slidenodes', 'rails', 'pressureWheels', 'powertrain', 'controller']) if (parts[name][section]) extra.push(section);
   forge.ui.notify(
     `${niceName}: ${meshes.length - ignore.length} meshes, ${nodes.length} nodes, ${beams.length} beams, ${tris.length} triangles.` +
       (extra.length ? ` Also in its jbeam (see Reference car → Files): ${[...new Set(extra)].join(', ')}.` : '') +
@@ -359,6 +360,17 @@ async function bringStructure({ label, parts, included, parentOf, variables, mes
     up = up || (kept.has(body.id) && hasNodes(body.id) ? body.id : most);
     if (up && up !== p.id) p.parentPartId = up;
   }
+  // Its lamps, needles, steering, mirrors, cameras: systems, each on the part that says it. Yours stay, and so does what you changed.
+  const had = new Map((doc.systems || []).map((s) => [s.id, s]));
+  const known = new Set(nodes.map((n) => n.id));
+  const brought = included.flatMap((name) => {
+    const id = `imported_${name}`;
+    const partId = kept.has(partFor[name]) ? partFor[name] : body.id;
+    if (before && before.has(name)) return had.has(id) ? [{ ...had.get(id), partId }] : [];
+    const sections = systemSections(parts[name], variables, known);
+    return Object.keys(sections).length ? [{ id, partId, label: name.slice(0, 80), sections }] : [];
+  });
+  const systems = [...(doc.systems || []).filter((s) => !s.id.startsWith('imported_') && (!s.partId || kept.has(s.partId))), ...brought];
   const proxyParts = { ...doc.proxy.parts };
   const settings = (role) => ({ mode: 'hull', detail: 0.5, symmetry: true, maxEdge: 0, minEdge: 0, inset: 0, bracing: 'none', attachment: 'bolted', massKg: null, role });
   for (const p of keep) {
@@ -372,6 +384,7 @@ async function bringStructure({ label, parts, included, parentOf, variables, mes
     { op: 'replace', path: '/tris', value: tris },
     { op: 'replace', path: '/assignments', value: assignments },
     { op: 'replace', path: '/ignoredMeshes', value: ignored },
+    { op: doc.systems ? 'replace' : 'add', path: '/systems', value: systems },
     { op: 'replace', path: '/proxy/parts', value: proxyParts },
     { op: 'replace', path: '/proxy/refNodes', value: refNodesOf(included.map((n) => parts[n]), nodes) },
     { op: 'replace', path: '/hinges', value: doc.hinges.filter((h) => kept.has(h.partId)) },
@@ -449,6 +462,41 @@ function tableRows(table, variables) {
     out.push(obj);
   }
   return out;
+}
+
+/** What works on a car whose engine and wheels aren't here yet; the rest of its jbeam is in the Reference car panel. */
+const SYSTEMS = ['glowMap', 'props', 'mirrors', 'hydros', 'torsionbars', 'thrusters', 'ropes', 'soundscape', 'sounds', 'cameraExternal', 'cameraChase', 'camerasInternal'];
+
+/** Those sections of a part, with its tuning values worked in, and without rows on points that aren't here. */
+function systemSections(part, variables, known) {
+  const out = {};
+  for (const name of SYSTEMS) {
+    const v = settled(part[name], variables);
+    if (!v || typeof v !== 'object') continue;
+    if (!Array.isArray(v)) {
+      if (Object.keys(v).length) out[name] = v;
+      continue;
+    }
+    if (!Array.isArray(v[0])) continue;
+    const points = v[0].flatMap((h, i) => (/:$/.test(String(h)) && !/\[/.test(String(h)) ? [i] : []));
+    const rows = v.slice(1).filter((r) => !Array.isArray(r) || points.every((i) => typeof r[i] !== 'string' || r[i] === '' || known.has(r[i])));
+    if (rows.some(Array.isArray)) out[name] = [v[0], ...rows];
+  }
+  return out;
+}
+
+/** "$x" as its value, "$=$x*2" with the value in it for the game to work out; undefined when it isn't known. */
+function settled(v, variables) {
+  if (typeof v === 'string') {
+    if (v[0] !== '$') return v;
+    if (/^\$\w+$/.test(v)) return variables[v.slice(1)];
+    let all = true;
+    const said = v.replace(/\$([A-Za-z_]\w*)/g, (_, k) => (k in variables ? `(${variables[k]})` : ((all = false), '')));
+    return all ? said : undefined;
+  }
+  if (Array.isArray(v)) return v.map((x) => settled(x, variables) ?? '');
+  if (!v || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, settled(x, variables)]).filter(([, x]) => x !== undefined));
 }
 
 /** The values the app can keep on a row: plain numbers, words and switches. */

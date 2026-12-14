@@ -3550,10 +3550,13 @@ const scenarios = [
       await page.getByRole('button', { name: 'Extensions' }).first().click();
       const ext = page.getByTestId('extension-example-beamng-importer');
       if ((await ext.count()) && (await ext.isEnabled())) await ext.click(); // already added by an earlier scenario
-      await page.getByTestId('extension-list').getByText(/Running: 1 command/).first().waitFor({ timeout: 15_000 });
+      await page.getByTestId('extension-list').getByText(/Running: 2 commands/).first().waitFor({ timeout: 15_000 });
       await page.keyboard.press('Escape');
       await hook(page, 'queueDialog', [join(realInstall, 'content', 'vehicles', 'pigeon.zip')]);
       await page.getByTestId('home-ext-beamng-importer-import-vehicle').click();
+      // Which of its configurations: the car's usual one.
+      await page.getByTestId('pick-dialog').waitFor({ timeout: 120_000 });
+      await page.getByTestId('pick-ok').click();
       await page.getByTestId('confirm-yes').waitFor({ timeout: 120_000 });
       await page.getByTestId('confirm-yes').click();
       let doc = null;
