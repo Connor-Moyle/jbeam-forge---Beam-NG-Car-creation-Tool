@@ -11,7 +11,7 @@ import { currentTaxonomy, type Taxonomy } from '@renderer/parts/taxonomy';
 import { newProject } from '@renderer/project/actions';
 import { createPart } from '@shared/parts/ops';
 import type { Tune, TuneFound } from '@shared/ingame/tune';
-import { fittedTo, recoverHinge } from '@shared/ingame/latches';
+import { fittedTo, latchSaid, recoverHinge } from '@shared/ingame/latches';
 import { withoutLatches } from '@shared/ingame/carried';
 import type { Project, SetHome } from '@shared/project/schema';
 import type { System } from '@shared/systems/schema';
@@ -24,7 +24,7 @@ import { assignToNewPart } from '@renderer/parts/commands';
 import { setPlacement } from '@renderer/import/PlacementDialog';
 import { emptyEdits, NODE_ID } from '@shared/project/schema';
 import { setTrack, setWheels } from '@shared/suspension/wheels';
-import { uniqueTriggerId, type Trigger } from '@shared/triggers/schema';
+import { linkedAction, TRIGGER_ACTION, uniqueTriggerId, type Trigger } from '@shared/triggers/schema';
 import { isOccupant, type DrivenCar, type DrivenGear } from './ownSets';
 import { movedMeshes } from '@shared/systems/meshes';
 import { renameInSections, rowsOf, textOf } from '@shared/systems/sections';
@@ -42,7 +42,9 @@ import type { GameBeam, GameLibraryItem, GameVehicle, Maybe, WorldLook } from '.
  */
 
 /** An input action's name, as a trigger can run it. */
-const ACTION = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/;
+const ACTION = TRIGGER_ACTION;
+/** By the name the Triggers workspace shows: the export puts the "common:" back. */
+const plainAction = (a: string) => (linkedAction(a.replace(/^common:/, '')) === a ? a.replace(/^common:/, '') : a);
 
 type GameForge = typeof window.forge & { ingame?: boolean; game?: { vehicle: () => Promise<GameVehicle | null>; cutCar: (car: GameVehicle) => Promise<DrivenCar> } };
 
@@ -53,13 +55,14 @@ const finite = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && M
 /**
  * The part a mesh goes to: the one owning most of the nodes it's bound to in the game. A mesh is
  * often drawn by one part and held by another's nodes (a door's skin on the door panel's nodes),
- * and here a part's meshes ride on its own nodes.
+ * and here a part's meshes ride on its own nodes. Never one of `inGear`: the suspension's own part isn't
+ * copied (a set stands in for it), and the SBR's subframes, held by its arms' mounts, went with it.
  */
-export function meshOwner(car: GameVehicle, flexbody: GameVehicle['flexbodies'][number]): string {
+export function meshOwner(car: GameVehicle, flexbody: GameVehicle['flexbodies'][number], inGear: ReadonlySet<string> = new Set()): string {
   const bound = new Set(flexbody.nodes ?? []);
   if (!bound.size) return flexbody.part ?? '';
   const count = new Map<string, number>();
-  for (const n of car.nodes) if (n.part && n.pos && NODE_ID.test(n.id) && bound.has(n.id)) count.set(n.part, (count.get(n.part) ?? 0) + 1);
+  for (const n of car.nodes) if (n.part && !inGear.has(n.part) && n.pos && NODE_ID.test(n.id) && bound.has(n.id)) count.set(n.part, (count.get(n.part) ?? 0) + 1);
   const own = count.get(flexbody.part ?? '') ?? 0;
   const [best, most] = [...count.entries()].sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
   // Its own part keeps it unless another holds more of those nodes.
@@ -107,12 +110,12 @@ function own(more: GameVehicle['nodes'][number]['more'], materials: readonly str
 
 /** What sets a node apart from the part's others: a mechanism's point, or one kept from touching. */
 export function nodeOptions(n: GameVehicle['nodes'][number]): { options?: Record<string, OptionValue> } {
-  const options = { ...(n.loose ? { group: '' } : {}), ...(n.collision === false ? { collision: false } : {}), ...(typeof n.selfCollision === 'boolean' ? { selfCollision: n.selfCollision } : {}), ...own(n.more, NODE_MATERIALS) };
+  const options = { ...(n.loose ? { group: '' } : typeof n.group === 'string' && n.group && n.group.length <= 200 ? { group: n.group } : {}), ...(n.collision === false ? { collision: false } : {}), ...(typeof n.selfCollision === 'boolean' ? { selfCollision: n.selfCollision } : {}), ...own(n.more, NODE_MATERIALS) };
   return Object.keys(options).length ? { options } : {};
 }
 
 /** The game's numbers for the beam types a row can ask for. Others (hydros, tyres) come over as plain beams. */
-const BEAM_TYPES: Record<number, string> = { 1: '|ANISOTROPIC', 2: '|BOUNDED', 7: '|SUPPORT' };
+const BEAM_TYPES: Record<number, string> = { 1: '|ANISOTROPIC', 2: '|BOUNDED', 3: '|PRESSURED', 7: '|SUPPORT' };
 
 const HYDRO = 6;
 
@@ -286,7 +289,7 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
     const seen = new Set<string>();
     for (let at = jp || ''; at && !seen.has(at); at = car.tree.find((r) => r.part === at)?.parent ?? '') {
       seen.add(at);
-      const here = partFor.get(at) ?? car.flexbodies.filter((f) => f.part === at).map((f) => partFor.get(meshOwner(car, f))).find(Boolean);
+      const here = partFor.get(at) ?? car.flexbodies.filter((f) => f.part === at).map((f) => partFor.get(meshOwner(car, f, inGear))).find(Boolean);
       if (here) return here;
     }
     return undefined;
@@ -305,7 +308,7 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
     }
   }
   for (const f of car.flexbodies) if (f.more && !inGear.has(f.part ?? '')) for (const k of keysByMesh.get(f.mesh) ?? []) if (d.assignments[k]) (d.meshOptions ??= {})[k] = f.more;
-  d.features.plates = platesOf(car, (f) => (inGear.has(f.part ?? '') ? null : (partFor.get(meshOwner(car, f)) ?? body.id)));
+  d.features.plates = platesOf(car, (f) => (inGear.has(f.part ?? '') ? null : (partFor.get(meshOwner(car, f, inGear)) ?? body.id)));
   const seen = new Set<string>();
   d.nodes = nodes
     .filter((n) => n.pos && NODE_ID.test(n.id) && !seen.has(n.id) && seen.add(n.id))
@@ -373,13 +376,17 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
   // What opens, as hinges again.
   // A hood has two: the lock its release lets go, and the catch that still holds it.
   const hinged = new Set<string>();
+  const said = (l: (typeof car.latches)[number]) => {
+    const own = latchSaid(d.systems?.map((s) => s.sections[l.name]).find(Boolean), [l.id1, l.id2]);
+    return own ? { said: own } : {};
+  };
   const second = (l: (typeof car.latches)[number]) => (/catch/i.test(l.name) ? 1 : 0);
   for (const latch of [...car.latches].sort((a, b) => second(a) - second(b))) {
     const part = d.parts.find((p) => p.id === partFor.get(latch.part));
     if (!part || part.id === body.id) continue;
     const has = d.hinges.find((h) => h.partId === part.id);
     if (has) {
-      if (seen.has(latch.id1) && seen.has(latch.id2) && NODE_ID.test(latch.name) && hinged.add(latch.name)) (has.moreLatches ??= []).push({ name: latch.name, nodes: [latch.id1, latch.id2], strength: typeof latch.strength === 'number' ? latch.strength : has.latchStrength, push: latch.push ?? [0, 0, 0, 0] });
+      if (seen.has(latch.id1) && seen.has(latch.id2) && NODE_ID.test(latch.name) && hinged.add(latch.name)) (has.moreLatches ??= []).push({ name: latch.name, nodes: [latch.id1, latch.id2], strength: typeof latch.strength === 'number' ? latch.strength : has.latchStrength, push: latch.push ?? [0, 0, 0, 0], ...said(latch) });
       continue;
     }
     const moving = new Set([part.id]);
@@ -390,7 +397,7 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
     const found = recoverHinge(part, latch, d.nodes, d.beams, moving);
     if (found.hinge) {
       found.kinds.forEach((kind, i) => (d.beams[i]!.kind = kind));
-      d.hinges.push({ id: `h_${part.id}`, ...found.hinge });
+      d.hinges.push({ id: `h_${part.id}`, ...found.hinge, ...said(latch) });
       hinged.add(latch.name);
     } else if (seen.has(latch.id1) && seen.has(latch.id2)) {
       // It opens another way (a truck's bonnet tips forward, a fifth wheel's jaws): the car's own coupler does it, as it is.
@@ -412,10 +419,11 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
     if (!part || !ACTION.test(t.action) || !t.pos.every(Number.isFinite) || !t.size.every(Number.isFinite)) continue;
     const hinge = d.hinges.find((h) => h.partId === part.id);
     // A two-door's "door_L" is its front left here.
-    const action = hinge && /^door_[LR]$/.test(t.action) ? hinge.action : t.action;
-    clicks.push({ id: uniqueTriggerId(clicks, t.name), partId: part.id, pos: t.pos, size: t.size.map((x) => Math.max(0.01, Math.abs(x))) as [number, number, number], rotation: [0, 0, 0], action, ...(t.also && Object.entries(t.also).every(([k, v]) => /^action[1-9]$/.test(k) && ACTION.test(v)) ? { also: t.also } : {}) });
+    const action = hinge && /^door_[LR]$/.test(t.action) ? hinge.action : plainAction(t.action);
+    clicks.push({ id: uniqueTriggerId(clicks, t.name), partId: part.id, pos: t.pos, size: t.size.map((x) => Math.max(0.01, Math.abs(x))) as [number, number, number], rotation: [0, 0, 0], action, ...(t.also && Object.entries(t.also).every(([k, v]) => /^action[1-9]$/.test(k) && ACTION.test(v)) ? { also: Object.fromEntries(Object.entries(t.also).map(([k, v]) => [k, plainAction(v)])) } : {}) });
   }
   if (clicks.length) d.triggers = clicks;
+  if (typeof car.dragScale === 'number' && car.dragScale >= 0.05 && car.dragScale <= 10 && car.dragScale !== 1) d.proxy.dragScale = Math.round(car.dragScale * 1e4) / 1e4;
   const r = car.refNodes;
   if (r?.ref && r.back && r.left && r.up && seen.has(r.ref)) d.proxy.refNodes = { ref: r.ref, back: r.back, left: r.left, up: r.up, leftCorner: r.leftCorner ?? r.left, rightCorner: r.rightCorner ?? r.ref };
   return shut;
@@ -481,11 +489,12 @@ async function openDrivenCar(): Promise<void> {
   step('questions');
   // ---- its suspensions, engine and gearbox, as complete sets: those drive, plain structure doesn't
   ui.pushStatus(`Reading ${car.model}'s suspension, engine and gearbox…`, 'info', 30000);
-  const { gear, model, carried, seats, files, skins } = await forge.game.cutCar(car).catch((err: unknown): DrivenCar => {
+  const { gear, model, carried, seats, files, skins, engineGroups } = await forge.game.cutCar(car).catch((err: unknown): DrivenCar => {
     console.warn('running gear:', err);
     return { gear: null, model: null, carried: [] };
   });
   step('cutting');
+  for (const n of car.nodes) if (engineGroups?.[n.id]) n.more = { ...(n.more || {}), engineGroup: engineGroups[n.id]! };
   // Parts whose own structure isn't copied: the running gear comes as sets, and the export seats the dummies.
   const inGear = new Set(gear?.parts ?? []);
   for (const [part, path] of Object.entries(car.paths)) if (isOccupant(path)) inGear.add(part);
@@ -495,7 +504,7 @@ async function openDrivenCar(): Promise<void> {
   // The first plate at each end becomes one of ours; a third stays a mesh.
   const ends = new Set<string>();
   const asPlate = new Set(car.flexbodies.filter((f) => !inGear.has(f.part ?? '') && plateEnd(f) && !ends.has(plateEnd(f)!) && ends.add(plateEnd(f)!)));
-  const drawn = new Map(car.flexbodies.filter((f) => !inGear.has(f.part ?? '') && !asPlate.has(f)).map((f) => [f.mesh, meshOwner(car, f)]));
+  const drawn = new Map(car.flexbodies.filter((f) => !inGear.has(f.part ?? '') && !asPlate.has(f)).map((f) => [f.mesh, meshOwner(car, f, inGear)]));
   for (const c of carried) for (const mesh of movedMeshes(c.sections.props)) if (!drawn.has(mesh)) drawn.set(mesh, c.part);
   const keysByMesh = new Map<string, string[]>();
   for (const path of model ? [model] : car.models) {

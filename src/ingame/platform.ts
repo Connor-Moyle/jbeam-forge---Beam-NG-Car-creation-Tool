@@ -56,7 +56,7 @@ export interface GameVehicle {
   config: { file?: string; parts?: Record<string, string>; vars?: Record<string, number>; paints?: unknown };
   jbeamFiles: string[];
   models: string[];
-  nodes: { id: string; pos: [number, number, number] | null; weight?: number; part?: string; collision?: boolean; selfCollision?: boolean; loose?: boolean; named?: Maybe<boolean>; more?: Maybe<Record<string, OptionValue>> }[];
+  nodes: { id: string; pos: [number, number, number] | null; weight?: number; part?: string; collision?: boolean; selfCollision?: boolean; loose?: boolean; /** Its first group, which decides what it can touch. */ group?: Maybe<string>; named?: Maybe<boolean>; more?: Maybe<Record<string, OptionValue>> }[];
   /** [node1, node2, spring, damp, strength, deform, part, type, precompression, long bound, short bound, limit spring, limit damp, break group, its other settings]; false where the game has no value. */
   beams: GameBeam[];
   /** [node1, node2, node3, part] */
@@ -71,6 +71,8 @@ export interface GameVehicle {
   flexbodies: { mesh: string; /** Its name in the models, when it's drawn more than once. */ of?: Maybe<string>; /** Where its row puts it: metres, degrees, times. */ pos?: Maybe<[number, number, number]>; rot?: Maybe<[number, number, number]>; scale?: Maybe<[number, number, number]>; nodes?: string[]; part?: string; more?: Maybe<Record<string, OptionValue>> }[];
   /** Every slot of the car and the part in it. */
   tree: GameSlot[];
+  /** Times every panel's and wheel's drag (the game's scaledragCoef). */
+  dragScale?: Maybe<number>;
   refNodes?: Record<'ref' | 'back' | 'left' | 'up' | 'leftCorner' | 'rightCorner', string | undefined>;
 }
 

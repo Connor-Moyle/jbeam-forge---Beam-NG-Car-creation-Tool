@@ -1,6 +1,7 @@
+import type { JbeamObject } from '@shared/jbeam/parse';
 import { describe, expect, it } from 'vitest';
 import { addCoupler, changeCoupler, couplerProblem, couplersOf, openTags, removeCoupler } from '@shared/systems/couplers';
-import { carriedSections, openValues, withValues, withoutLatches } from '@shared/ingame/carried';
+import { carriedSections, carSlots, slotVariables, engineGroups, openValues, withValues, withoutLatches } from '@shared/ingame/carried';
 import { movedMeshes, nameInModel, withExportedMeshes } from '@shared/systems/meshes';
 import { isGrid, readValue } from '@shared/systems/readValue';
 import { devicesIn, settingsFor, start, starters, systemProblems } from '@shared/systems/catalogue';
@@ -159,5 +160,21 @@ describe('numbers worked into another part’s (the cabin muffling each door and
     const r = basesFirst([{ sections: { sounds: { '$+cabinFilterCoef': 0.2 } } }, { sections: { sounds: { cabinFilterCoef: 0.28, windNode: 'a' } } }]);
     expect(r.first).toEqual({ sounds: { cabinFilterCoef: 0.28 } });
     expect(r.systems[1]!.sections).toEqual({ sounds: { windNode: 'a' } });
+  });
+});
+
+describe('what a part’s points hold', () => {
+  it('reads the fuel and coolant groups, and where they stop', () => {
+    const body = { nodes: [['id', 'posX', 'posY', 'posZ'], { engineGroup: ['fuel'] }, ['ft1', 0, 0, 0], { engineGroup: '' }, ['b1', 0, 0, 0], ['r1', 0, 0, 0, { engineGroup: 'radiator' }], ['b2', 0, 0, 0], { engineGroup: ['engine_block', 'engine_intake'] }, ['e1', 0, 0, 0]] };
+    expect([...engineGroups(body)]).toEqual([['ft1', 'fuel'], ['r1', 'radiator'], ['e1', ['engine_block', 'engine_intake']]]);
+    expect(engineGroups(undefined).size).toBe(0);
+  });
+
+  it('a slot the car has twice is walked twice, each with its own settings', () => {
+    const body = { slots2: [['name', 'allowTypes', 'denyTypes', 'default', 'description'], ['bulb', ['bulb'], [], 'bulb_5w', 'R', { variables: { $x: -0.1 } }], ['bulb', ['bulb'], [], 'bulb_5w', 'L', { variables: { $x: 0.1 } }]] } as unknown as JbeamObject;
+    const find = (p: string) => (p === 'car' ? body : {});
+    const slots = carSlots('car', [{ part: 'bulb_5w', path: '/bulb/', slot: 'bulb' }], find);
+    expect(slots.map((s) => [s.path, s.nth])).toEqual([['/', 0], ['/bulb/', 0], ['/bulb#2/', 1]]);
+    expect(slots.slice(1).map((s) => slotVariables(body, s.slot, s.nth).$x)).toEqual([-0.1, 0.1]);
   });
 });

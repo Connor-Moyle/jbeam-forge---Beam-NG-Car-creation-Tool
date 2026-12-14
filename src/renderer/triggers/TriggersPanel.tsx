@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Copy, Crosshair, DoorOpen, FlipHorizontal2, GraduationCap, MousePointerClick, Plus, Trash2 } from 'lucide-react';
 import { useProjectStore } from '@renderer/app/stores/project';
 import { useSettingsStore } from '@renderer/app/stores/settings';
-import { TRIGGER_PRESETS } from '@shared/triggers/schema';
+import { TRIGGER_ACTION, TRIGGER_PRESETS } from '@shared/triggers/schema';
 import { Button } from '@renderer/ui/components/Button';
 import { EmptyState } from '@renderer/ui/components/EmptyState';
 import { Field } from '@renderer/ui/components/Field';
@@ -122,7 +122,7 @@ export function TriggerPanel() {
         </Field>
         {advanced && (
           <Field label="Input action (by name)" hint="Any of the game’s input actions, for ones not in the list.">
-            <Input key={t.action} defaultValue={t.action} onBlur={(e) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(e.target.value) && e.target.value !== t.action && set({ action: e.target.value }, 'Change trigger action')} mono aria-label="Input action" />
+            <Input key={t.action} defaultValue={t.action} onBlur={(e) => TRIGGER_ACTION.test(e.target.value) && e.target.value !== t.action && set({ action: e.target.value }, 'Change trigger action')} mono aria-label="Input action" />
           </Field>
         )}
 
@@ -132,7 +132,7 @@ export function TriggerPanel() {
             defaultValue={t.also?.action2 ?? ''}
             onBlur={(e) => {
               const v = e.target.value.trim();
-              if (v === (t.also?.action2 ?? '') || (v && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(v))) return;
+              if (v === (t.also?.action2 ?? '') || (v && !TRIGGER_ACTION.test(v))) return;
               const { action2: _gone, ...rest } = t.also ?? {};
               set({ also: v ? { ...rest, action2: v } : Object.keys(rest).length ? rest : undefined }, 'Change right click');
             }}

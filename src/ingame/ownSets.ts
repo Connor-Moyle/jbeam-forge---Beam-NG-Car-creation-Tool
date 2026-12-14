@@ -3,7 +3,7 @@ import { declaredSlotTypes, flexMeshes, indexDae, meshSources, planSets, safe, s
 import { GAME_SETS, setFolder, setFromFile } from '@shared/content/sets';
 import { drivenChoices, gearParts, gearRoots, type GearKind } from '@shared/ingame/runningGear';
 import type { SuspensionSet } from '@shared/ipc-contract';
-import { carriedSections, openValues, seated, slotOptions, slotVariables, withValues, type Seated } from '@shared/ingame/carried';
+import { carriedSections, carSlots, engineGroups, openValues, seated, slotOptions, slotVariables, withValues, type Seated } from '@shared/ingame/carried';
 import { movedMeshes } from '@shared/systems/meshes';
 import type { System } from '@shared/systems/schema';
 import { isJbeamObject, parseJbeam, type JbeamObject, type JbeamValue } from '@shared/jbeam/parse';
@@ -90,6 +90,8 @@ export interface DrivenCar {
   model: string | null;
   /** What else its parts say (lights, gauges, horn, tanks…), by part. */
   carried: { part: string; sections: System['sections'] }[];
+  /** Which points hold fuel, coolant or nitrous (the game forgets once it has loaded the car). */
+  engineGroups?: Record<string, string | string[]>;
   /** Who sits where. */
   seats?: Seated[];
   /** Its own Lua, input actions and key maps. */
@@ -137,6 +139,7 @@ export async function cutDrivenCar(lua: Lua, car: GameVehicle, stamp = Date.now(
   });
   const files = await ownFiles(lua, car.dir);
   const { carried, seats } = await carriedBy(lua, car, gear, (n) => own.parts.get(n) ?? common.parts.get(n));
+  const groups = Object.fromEntries([car.main ?? '', ...car.tree.map((r) => r.part)].flatMap((p) => (p && !gear?.parts.has(p) ? [...engineGroups(own.parts.get(p) ?? common.parts.get(p))] : [])));
   // Its needles, pedals and steering wheel too: moved by its props, no flexbodies.
   const meshes = [...new Set([...car.flexbodies.filter((f) => !gear?.parts.has(f.part ?? '') && !isOccupant(car.paths[f.part ?? ''])).map((f) => f.mesh), ...carried.flatMap((c) => movedMeshes(c.sections.props))])];
   const copies = meshCopies(car);
@@ -147,10 +150,10 @@ export async function cutDrivenCar(lua: Lua, car: GameVehicle, stamp = Date.now(
   if (lost.length) console.warn(`${car.model}: no model found for ${lost.join(', ')}`);
   const dae = subsetDae(meshSources(meshes, locate), '0.62 0.63 0.66', undefined, copies);
   const skins = gameSkins(car.tree, own.parts, (n) => own.parts.get(n) ?? common.parts.get(n), common.parts);
-  if (!dae) return { gear, model: null, carried, seats, files, skins };
+  if (!dae) return { gear, model: null, carried, seats, files, skins, engineGroups: groups };
   const model = `/settings/jbeamForge/cars/${safe(car.model)}_${stamp}/${safe(car.model)}.dae`;
   await lua('fs:writeMany', { files: [{ path: model, text: dae }] });
-  return { gear, model, carried, seats, files, skins };
+  return { gear, model, carried, seats, files, skins, engineGroups: groups };
 }
 
 /** Meshes the game puts somewhere, or draws more than once: each a mesh of its own here, in its place. */
@@ -177,10 +180,10 @@ export async function ownFiles(lua: Lua, dir: string): Promise<CarFile[]> {
  * but other parts of the car set (how far apart its twin wheels are).
  */
 export async function fromAbove(lua: Lua, car: Pick<GameVehicle, 'tree' | 'main'>, wanted: readonly { path: string; parts: readonly JbeamObject[] }[], find: (part: string) => JbeamObject | undefined): Promise<{ place: JbeamObject; components: JbeamObject }[]> {
-  const slots = [{ part: car.main ?? '', path: '/', slot: '' }, ...car.tree.map((r) => ({ part: r.part, path: r.path ?? '', slot: r.slot }))];
+  const slots = carSlots(car.main ?? undefined, car.tree, find);
   const at = new Map(slots.map((s, i) => [s.path, i]));
   const above = slots.map(({ path }, i) => (i ? (at.get(path.replace(/[^/]+\/$/, '')) ?? 0) : 0));
-  const said = slots.map(({ slot }, i) => (i ? Object.entries(slotOptions(find(slots[above[i]!]!.part), slot)).filter(([k]) => /^node(Offset|Move|Rotate)\d{0,2}$/.test(k)) : []));
+  const said = slots.map(({ slot, nth }, i) => (i ? Object.entries(slotOptions(find(slots[above[i]!]!.part), slot, nth)).filter(([k]) => /^node(Offset|Move|Rotate)\d{0,2}$/.test(k)) : []));
   const formula = (v: JbeamValue | undefined): v is string => typeof v === 'string' && v.startsWith('$');
   // Every component path the sets name that they don't set themselves.
   const paths = wanted.map(({ parts }) => {
@@ -189,7 +192,7 @@ export async function fromAbove(lua: Lua, car: Pick<GameVehicle, 'tree' | 'main'
   });
   const exprs = said.map((list) => [...new Set(list.flatMap(([, v]) => (isJbeamObject(v) ? Object.values(v).filter(formula) : formula(v) ? [v] : [])))]);
   const all = [...new Set(paths.flat())];
-  const scopes = [...slots.map(({ slot }, i) => ({ parent: i ? above[i]! + 1 : 0, vars: i ? slotVariables(find(slots[above[i]!]!.part), slot) : {}, exprs: exprs[i]! })), { parent: 0, vars: {}, exprs: all.map((p) => `$=$components.${p}`) }];
+  const scopes = [...slots.map(({ slot, nth }, i) => ({ parent: i ? above[i]! + 1 : 0, vars: i ? slotVariables(find(slots[above[i]!]!.part), slot, nth) : {}, exprs: exprs[i]! })), { parent: 0, vars: {}, exprs: all.map((p) => `$=$components.${p}`) }];
   const answers = list<unknown>(await lua('vehicle:values', { scopes }));
   const got = (i: number, k: number) => list<JbeamValue>(list<unknown>(answers[i])[k])[0];
   const components = new Map(all.map((p, k) => [p, got(slots.length, k)]));
@@ -221,18 +224,18 @@ export async function fromAbove(lua: Lua, car: Pick<GameVehicle, 'tree' | 'main'
 /** The sections of the parts in the car that don't come with a set, with the game's own values for their variables. */
 async function carriedBy(lua: Lua, car: GameVehicle, gear: DrivenGear | null, find: (part: string) => JbeamObject | undefined): Promise<{ carried: DrivenCar['carried']; seats: Seated[] }> {
   // Slot by slot, not part by part: the same bulb sits in every lamp, each slot telling it where.
-  const slots = [{ part: car.main ?? '', path: '/', slot: '' }, ...car.tree.map((r) => ({ part: r.part, path: r.path ?? '', slot: r.slot }))];
+  const slots = carSlots(car.main ?? undefined, car.tree, find);
   const at = new Map(slots.map((s, i) => [s.path, i]));
   const above = (path: string) => at.get(path.replace(/[^/]+\/$/, '')) ?? 0;
   const leftOut = (p: string, path: string) => !p || !!gear?.parts.has(p) || !!gear?.paths.has(path) || isOccupant(car.paths[p]) || /^seat_occupant/.test(p);
-  const found = slots.map(({ part, path, slot }, i) => {
+  const found = slots.map(({ part, path, slot, nth }, i) => {
     const body = leftOut(part, path) ? undefined : find(part);
     const sections = body ? carriedSections(body) : {};
     const parent = i ? above(path) : 0;
     // A seat's place for someone: the parts above may say who drives.
-    const seat = i && part && /^seat_occupant/.test(slot) ? { ...slotOptions(find(slots[parent]!.part), slot) } : null;
+    const seat = i && part && /^seat_occupant/.test(slot) ? { ...slotOptions(find(slots[parent]!.part), slot, nth) } : null;
     if (seat) seat.variables = { $isDriver: '$isDriver', ...(isJbeamObject(seat.variables ?? null) ? (seat.variables as JbeamObject) : {}) };
-    return { part, slot, seat, on: slots[parent]!.part, sections, exprs: openValues(seat ? { seat } : sections), scope: { parent: i ? parent + 1 : 0, vars: i ? slotVariables(find(slots[parent]!.part), slot) : {} } };
+    return { part, slot, seat, on: slots[parent]!.part, sections, exprs: openValues(seat ? { seat } : sections), scope: { parent: i ? parent + 1 : 0, vars: i ? slotVariables(find(slots[parent]!.part), slot, nth) : {} } };
   });
   const answers = found.some((f) => f.exprs.length) ? list<unknown>(await lua('vehicle:values', { scopes: found.map((f) => ({ ...f.scope, exprs: f.exprs })) }).catch(() => [])) : [];
   // Where the slots above put each part: its lamps and cameras are there.

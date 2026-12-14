@@ -3,7 +3,7 @@ import { buildHinge } from '../../src/shared/hinges/build';
 import { HINGE_DEFAULTS, type Hinge } from '../../src/shared/hinges/schema';
 import { openingMove } from '../../src/shared/hinges/struts';
 import { limiterBound } from '../../src/shared/hinges/geometry';
-import { fittedTo, recoverHinge } from '../../src/shared/ingame/latches';
+import { fittedTo, latchSaid, recoverHinge } from '../../src/shared/ingame/latches';
 import { beamPhysics } from '../../src/shared/proxy/beamValues';
 import type { StructBeam, StructNode } from '../../src/shared/project/schema';
 
@@ -86,5 +86,11 @@ describe('two doors whose side nobody said', () => {
     const { built, nodes, beams } = asTheGameHasIt(hinge, flip(door), flip(body));
     const r = recoverHinge({ id: 'door', taxonomyId: 'door', position: null }, { name: 'x', part: 'door', id1: built.ids.latchBody!, id2: built.ids.latchPart! }, nodes, beams);
     expect(r.hinge?.action).toBe(action);
+  });
+
+  it('reads what a latch says of its own sounds and reach', () => {
+    const section = { couplerNodes: [['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup'], ['d1', 'b1', 35000, 0.02, 0.005, 0.2, 0.2, 'door']], attachSoundEvent: 'event:>Vehicle>Latches>Door>modern_08_close', attachSoundVolume: 1, openForceMagnitude: 250 };
+    expect(latchSaid(section, ['b1', 'd1'])).toEqual({ attachSoundEvent: 'event:>Vehicle>Latches>Door>modern_08_close', attachSoundVolume: 1, reach: [0.02, 0.005, 0.2, 0.2] });
+    expect(latchSaid(undefined, [])).toBeUndefined();
   });
 });

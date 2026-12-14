@@ -1,6 +1,6 @@
 import type { Part, Project, RowOptions, StructBeam, StructNode, StructTri, TuningVar, PowertrainEdits } from '../project/schema';
 import { RESERVED } from '../jbeam/properties';
-import { triggerCorners, type Trigger } from '../triggers/schema';
+import { linkedAction, triggerCorners, type Trigger } from '../triggers/schema';
 import { SHELL_KINDS, type TaxonomyEntry } from '../taxonomy/schema';
 import { isJbeamObject, type JbeamObject, type JbeamValue } from '../jbeam/parse';
 import { serializeJbeam, JbeamComment, type WritableObject, type WritableValue } from '../jbeam/serialize';
@@ -10,7 +10,7 @@ import { ATTACHMENT_VALUES, BEAM_PRESET_VALUES, type BeamPresetId, type BeamValu
 import { partRole, partSettings, swapSafeParentNodes } from '../proxy/generate';
 import { placeRefNodes, refLean } from '../proxy/derive';
 import { beamPhysics, DEFORM_LIMIT_EXPANSION } from '../proxy/beamValues';
-import { couplerFor, type Hinge } from '../hinges/schema';
+import { couplerFor, type Hinge, type LatchSaid } from '../hinges/schema';
 import { hingeIds } from '../hinges/build';
 import { limiterBound } from '../hinges/geometry';
 import { checkStrap, closingPush, openingPush, popPrecompression, pushPair, strutValues } from '../hinges/struts';
@@ -372,13 +372,29 @@ function variablesSection(part: Part, vars: readonly TuningVar[]): WritableValue
   ];
 }
 
+/**
+ * A point's groups: those it was given, then its part's (what the part's meshes hang on); '' is none at all.
+ * Always a list: the game drops a group given as plain text when no mesh uses it, and a point without one
+ * collides with the very panel it sits in (the ETK I's rear window was pushed out as the car spawned).
+ */
+function groupsOf(options: RowOptions | undefined, own: string): JbeamValue {
+  const said = options?.group;
+  if (said === undefined) return own;
+  const names = (Array.isArray(said) ? said : [String(said)]).filter(Boolean);
+  return names.length ? [...new Set([...names, own])] : '';
+}
+
+function withoutGroup(options: RowOptions | undefined): RowOptions {
+  return Object.fromEntries(Object.entries(options ?? {}).filter(([k]) => k !== 'group'));
+}
+
 function nodesSection(nodes: readonly StructNode[], group: string, preset: BeamPresetId, vars: PartVars = {}, soft?: Softening, touching?: ReadonlySet<string>): WritableValue[] {
   const p = BEAM_PRESET_VALUES[preset];
   const records: WritableRecord[] = [...nodes].sort(nodeOrder).map((n) => ({
     values: { id: n.id, posX: num(n.pos[0]), posY: num(n.pos[1]), posZ: num(n.pos[2]) },
     // A node that starts against another part's surface stays out of self-collision (contact.ts).
-    options: { nodeMaterial: p.nodeMaterial, frictionCoef: 0.5, collision: true, selfCollision: !touching?.has(n.id), group, nodeWeight: scaled(soft?.weights.get(n.id) ?? n.weight, vars.mass), ...rowOptions(n.options, 'node') },
-    ...inline(n.options, 'node'),
+    options: { nodeMaterial: p.nodeMaterial, frictionCoef: 0.5, collision: true, selfCollision: !touching?.has(n.id), group: groupsOf(n.options, group), nodeWeight: scaled(soft?.weights.get(n.id) ?? n.weight, vars.mass), ...rowOptions(withoutGroup(n.options), 'node') },
+    ...inline(n.options?.group ? withoutGroup(n.options) : n.options, 'node'),
   }));
   const table = writeTable(['id', 'posX', 'posY', 'posZ'], records, { resetValues: { group: '' } });
   return closeTable([...table, { group: '' }], { collision: true, selfCollision: false });
@@ -1039,6 +1055,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const moreSlots = [...(bodyShell ? extraSlots : []), ...featureSlots, ...occupants];
     if (moreSlots.length) content.slots2 = [...((content.slots2 as WritableValue[] | undefined) ?? [['name', 'allowTypes', 'denyTypes', 'default', 'description']]), ...moreSlots];
     if (bodyShell) Object.assign(content, fx.bodySections);
+    if (bodyShell && doc.proxy.dragScale !== undefined && doc.proxy.dragScale !== 1) content.scaledragCoef = num(doc.proxy.dragScale);
     if (bodyShell && doc.proxy.refNodes) {
       // The reference nodes were placed on the stock shell: a version without those node names places its own.
       const ids = new Set(nodes.map((n) => n.id));
@@ -1094,7 +1111,10 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     if (scripted) {
       const rows = Array.isArray(content.controller) ? (content.controller) : [['fileName']];
       content.controller = [...rows, ...(scripted.rows as unknown as WritableValue[])];
-      for (const [k, v] of Object.entries(scripted.sections)) if (!(k in content)) content[k] = v as WritableValue;
+      for (const [k, v] of Object.entries(scripted.sections)) {
+        if (k === 'actionsEnabled') content[k] = mergeSection(content[k] as JbeamValue | undefined, v as JbeamValue);
+        else if (!(k in content)) content[k] = v as WritableValue;
+      }
     }
     // The systems this part carries, after what it has of its own.
     for (const system of systems) {
@@ -1249,6 +1269,11 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
   const coupler = couplerFor(hinge.action);
   const kind = latchKindOf(part.taxonomyId);
   const latch = latchEvents(kind, doc.features?.sound?.latch[kind]);
+  // A game car's latch keeps its own sounds, unless others were picked.
+  const ownSounds = (said: LatchSaid | undefined) => {
+    const { reach: _, ...sounds } = said ?? {};
+    return doc.features?.sound?.latch[kind] ? {} : sounds;
+  };
   if (ids.latchPart && ids.latchBody) {
     // Between which nodes the game pushes it open and shut: the latch's own two are in one place.
     const byId = new Map(doc.nodes.map((n) => [n.id, n]));
@@ -1274,7 +1299,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
     out[coupler] = {
       couplerNodes: [
         ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup', 'forceCid1', 'forceCid2'],
-        [ids.latchBody, ids.latchPart, hinge.latchStrength, hinge.autoLatch ? 0.01 : 0, 0.005, 0.2, 0.1, `${part.name}_latch`, force[0]!, force[1]!],
+        [ids.latchBody, ids.latchPart, hinge.latchStrength, hinge.autoLatch ? (hinge.said?.reach?.[0] ?? 0.01) : 0, ...(hinge.said?.reach?.slice(1) ?? [0.005, 0.2, 0.1]), `${part.name}_latch`, force[0]!, force[1]!],
       ],
       groupType: 'autoCoupling',
       attachSoundVolume: 1,
@@ -1283,6 +1308,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
       attachSoundEvent: latch.attach,
       detachSoundEvent: hinge.moreLatches?.length ? latch.release : latch.detach,
       breakSoundEvent: '',
+      ...ownSounds(hinge.said),
       openForceMagnitude: push.force,
       openForceDuration: push.seconds,
       closeForceMagnitude: shut.force,
@@ -1311,7 +1337,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
     out[m.name] = {
       couplerNodes: [
         ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup'],
-        [m.nodes[0], m.nodes[1], m.strength, 0.01, 0.005, 0.2, 0.1, `${part.name}_latch`],
+        [m.nodes[0], m.nodes[1], m.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`],
       ],
       groupType: 'autoCoupling',
       attachSoundVolume: 0,
@@ -1320,6 +1346,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
       attachSoundEvent: latch.attach,
       detachSoundEvent: latch.detach,
       breakSoundEvent: '',
+      ...ownSounds(m.said),
       openForceMagnitude: m.push[0],
       openForceDuration: m.push[1],
       closeForceMagnitude: m.push[2],
@@ -1364,7 +1391,7 @@ function addTriggers(content: Record<string, WritableValue>, triggers: readonly 
     const size = { x: num(hi[0]! - lo[0]!), y: num(hi[1]! - lo[1]!), z: num(hi[2]! - lo[2]!) };
     const centre = { x: num((hi[0]! + lo[0]!) / 2), y: num((hi[1]! + lo[1]!) / 2), z: num((hi[2]! + lo[2]!) / 2) };
     rows.push([id, f.ref, f.x, f.y, 'box', size, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, centre]);
-    links.push([id, 'action0', t.action], ...Object.entries(t.also ?? {}).map(([input, action]) => [id, input, action]));
+    links.push([id, 'action0', linkedAction(t.action)], ...Object.entries(t.also ?? {}).map(([input, action]) => [id, input, linkedAction(action)]));
   }
   content.triggers2 = [TRIGGERS_HEADER, ...rows];
   content.triggerEventLinks2 = [['triggerId:triggers2', 'triggerInput', 'inputAction'], ...links];

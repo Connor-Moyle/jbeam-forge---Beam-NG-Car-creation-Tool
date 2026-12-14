@@ -1,3 +1,5 @@
+import { ownOpenings } from '../../src/shared/hinges/schema';
+import { linkedAction } from '../../src/shared/triggers/schema';
 import { describe, expect, it } from 'vitest';
 import { checkLua } from '../../src/shared/lua/check';
 import { BUILT_IN_TEMPLATES } from '../../src/shared/lua/library';
@@ -43,16 +45,26 @@ describe('script export', () => {
     const out = exportScripts([script('wipers'), script('wind_noise'), script('head_unit', { params: { ...defaultParams(BUILT_IN_TEMPLATES.find((t) => t.id === 'head_unit')!), screen: 'src:screen' } })], { slug: 'car', bodyPartId: 'p_body', partIds: new Set(['p_body']), template: (id) => BUILT_IN_TEMPLATES.find((t) => t.id === id) });
     expect(out.errors).toEqual([]);
     const paths = out.files.map((f) => f.path);
-    expect(paths).toEqual(expect.arrayContaining(['lua/vehicle/controller/jbf_car/wipers.lua', 'lua/vehicle/controller/jbf_car/windnoise.lua', 'vehicles/car/sounds/jbf_wind_loop.wav', 'vehicles/car/ui/headunit/index.html', 'vehicles/car/input_actions.json', 'vehicles/car/inputmaps/keyboard.json']));
+    expect(paths).toEqual(expect.arrayContaining(['lua/vehicle/controller/jbf_car/wipers.lua', 'lua/vehicle/controller/jbf_car/windnoise.lua', 'vehicles/car/sounds/jbf_wind_loop.wav', 'vehicles/car/ui/headunit/index.html', 'vehicles/car/jbeamforge.interaction.json', 'vehicles/car/inputmaps/keyboard.json']));
     const body = out.parts.get('p_body')!;
     expect(body.rows.map((r) => r[0])).toEqual(['jbf_car/wipers', 'jbf_car/windnoise', 'jbf_car/headunit', 'gauges/genericGauges']);
     expect(body.rows[0]![1]).toMatchObject({ name: 'wipers', out: 'jbf_wipers', lowSeconds: 1.4 });
     expect(body.rows[1]![1]).toMatchObject({ defaultSound: 'vehicles/car/sounds/jbf_wind_loop.wav' });
     expect(body.sections.headunit_screen).toMatchObject({ configuration: { materialName: '@car_headunit', htmlPath: 'local://local/vehicles/car/ui/headunit/index.html' } });
     expect(out.screens).toEqual([{ meshKey: 'src:screen', texture: '@car_headunit', name: 'car_headunit_screen' }]);
-    const actions = JSON.parse(out.files.find((f) => f.path.endsWith('input_actions.json'))!.text!);
+    const { fileversion, actions } = JSON.parse(out.files.find((f) => f.path === 'vehicles/car/jbeamforge.interaction.json')!.text!);
+    expect(fileversion).toBe(2);
+    // The game leaves a key out on a car with doors unless its action is switched on.
+    expect(body.sections.actionsEnabled).toContainEqual(['jbf_car_wipers_cycle']);
     expect(actions.jbf_car_wipers_cycle).toMatchObject({ ctx: 'vlua', onDown: 'controller.getControllerSafe("wipers").cycle()', cat: 'vehicle_specific' });
     expect(JSON.parse(out.files.find((f) => f.path.endsWith('keyboard.json'))!.text!).bindings).toContainEqual({ control: 'lctrl w', action: 'jbf_car_wipers_cycle' });
+  });
+
+  it('brings the opening actions the game doesn’t have, and names shared ones the way a click finds them', () => {
+    const openings = ownOpenings([{ action: 'door_FL' }, { action: 'fuel_door_L' }, { action: 'fuel_door_L' }]).map((o) => ({ ...o, label: 'Fuel door' }));
+    const out = exportScripts([], { slug: 'car', bodyPartId: 'b', partIds: new Set(['b']), openings, template: () => undefined });
+    expect(JSON.parse(out.files[0]!.text!).actions).toEqual({ fuel_door_L: expect.objectContaining({ onDown: "controller.getControllerSafe('fuel_door_L_coupler').toggleGroup()", title: 'Fuel door' }) });
+    expect(['toggle_headlights', 'door_FL', 'common:horn', 'jbf_car_wipers_cycle'].map(linkedAction)).toEqual(['common:toggle_headlights', 'door_FL', 'common:horn', 'jbf_car_wipers_cycle']);
   });
 
   it('refuses broken Lua, duplicate names and missing templates', () => {

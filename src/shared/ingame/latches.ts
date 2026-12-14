@@ -1,7 +1,9 @@
 import { dist, limiterBound } from '../hinges/geometry';
 import { isLid, openingMove } from '../hinges/struts';
-import { HINGE_DEFAULTS, hingeAction, type Hinge, type Vec3 } from '../hinges/schema';
+import { HINGE_DEFAULTS, hingeAction, type Hinge, type LatchSaid, type Vec3 } from '../hinges/schema';
 import type { StructBeam, StructNode } from '../project/schema';
+import { isJbeamObject, type JbeamValue } from '../jbeam/parse';
+import { rowsOf } from '../systems/sections';
 
 /**
  * A car opened from the game: what opens on it, put back as hinges. The game only knows nodes, beams
@@ -26,6 +28,20 @@ export function fittedTo(paths: Readonly<Record<string, string>>): Map<string, s
     }
   }
   return out;
+}
+
+/** What a latch's own section says of its sounds and its reach (the ETK I's doors shut with another car's click without it). */
+export function latchSaid(section: JbeamValue | undefined, nodes: readonly string[]): LatchSaid | undefined {
+  if (!isJbeamObject(section ?? null)) return undefined;
+  const said = section as Record<string, JbeamValue>;
+  const out: LatchSaid = {};
+  for (const k of ['attachSoundEvent', 'detachSoundEvent', 'breakSoundEvent'] as const) if (typeof said[k] === 'string' && said[k].length <= 200) out[k] = said[k];
+  for (const k of ['attachSoundVolume', 'detachSoundVolume'] as const) if (typeof said[k] === 'number' && said[k] >= 0) out[k] = said[k];
+  const rows = rowsOf(said.couplerNodes).rows;
+  const row = rows.find((r) => [r.values.cid1, r.values.cid2].every((id) => typeof id === 'string' && nodes.includes(id))) ?? (rows.length === 1 ? rows[0] : undefined);
+  const reach = ['autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius'].map((k) => row?.values[k]);
+  if (reach.every((x): x is number => typeof x === 'number' && x >= 0)) out.reach = reach as [number, number, number, number];
+  return Object.keys(out).length ? out : undefined;
 }
 
 export interface GameLatch {

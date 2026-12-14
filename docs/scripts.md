@@ -50,7 +50,7 @@ The runner is Lua 5.3 with LuaJIT's names shimmed (`bit`, `unpack`, `loadstring`
 For each enabled script:
 - `lua/vehicle/controller/jbf_<slug>/<name>.lua`
 - a row in its part's `controller` section, with its settings as jbeam data
-- `vehicles/<slug>/input_actions.json` and `inputmaps/keyboard.json` (players rebind in Options → Controls → Vehicle specific)
+- `vehicles/<slug>/jbeamforge.interaction.json` (what keys and click points can run) and `inputmaps/keyboard.json` (players rebind in Options → Controls → Vehicle specific)
 - the template's files: the head unit page (`ui/<name>/index.html`, shown through `gauges/genericGauges` on a live screen material), the wind loop (`sounds/jbf_wind_loop.wav`)
 
 Errors in a script stop the export. Settings → Scripts can make warnings stop it too.

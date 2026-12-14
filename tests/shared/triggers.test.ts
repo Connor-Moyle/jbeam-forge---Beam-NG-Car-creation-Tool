@@ -87,7 +87,7 @@ describe('triggers', () => {
     // Turned 30°, the box in the nodes' frame is at least as big as the box itself.
     expect(size.x * size.y * size.z).toBeGreaterThanOrEqual(0.1 * 0.05 * 0.03 - 1e-9);
     const links = readTable(hood.triggerEventLinks2!).records;
-    expect(links[0]!.values).toMatchObject({ 'triggerId:triggers2': 'horn_button', triggerInput: 'action0', inputAction: 'horn' });
+    expect(links[0]!.values).toMatchObject({ 'triggerId:triggers2': 'horn_button', triggerInput: 'action0', inputAction: 'common:horn' });
     expect(validateExport(doc, tax, { meshNames: new Map(), daeNodes: new Set(), missingTextures: [], loadedMeshKeys: [] }).warnings.filter((w) => w.code.startsWith('trigger'))).toEqual([]);
   });
 

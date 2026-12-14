@@ -265,13 +265,16 @@ local function currentVehicle()
     for _, cam in pairs(type(vdata.cameras) == 'table' and type(vdata.cameras.onboard) == 'table' and vdata.cameras.onboard or {}) do
       if type(cam) == 'table' and type(cam.x) == 'number' and cam.camNodeID then cameras[cam.camNodeID] = true end
     end
+    -- The game numbers its groups; what's in the same first one never touches itself.
+    local groupNames = {}
+    for name, i in pairs(type(vdata.groups) == 'table' and vdata.groups or {}) do groupNames[i] = name end
     for cid = 0, tableSizeC(vdata.nodes) - 1 do
       local n = vdata.nodes[cid]
       if n and not cameras[cid] then
         names[cid] = n.name or tostring(cid)
         out.nodes[#out.nodes + 1] = {id = names[cid], pos = vec(n.pos), weight = n.nodeWeight, part = n.partOrigin, collision = n.collision, selfCollision = n.selfCollision == true,
           -- No mesh hangs on it: a hinge or latch point. Left in the part's group, the copy's skin tore into spikes there.
-          loose = n.firstGroup == nil, more = extrasOf(n, NODE_EXTRAS),
+          loose = n.firstGroup == nil, group = n.firstGroup and groupNames[n.firstGroup] or false, more = extrasOf(n, NODE_EXTRAS),
           -- A crate's points are plain numbers, like the ones the game makes for tyres: these have a name of their own.
           named = n.name ~= nil or nil}
       end
@@ -298,7 +301,10 @@ local function currentVehicle()
       for tid = 0, tableSizeC(vdata.triangles) - 1 do
         local t = vdata.triangles[tid]
         if t and names[t.id1] and names[t.id2] and names[t.id3] then
-          out.tris[#out.tris + 1] = {names[t.id1], names[t.id2], names[t.id3], t.partOrigin or false, extrasOf(t, TRI_EXTRAS)}
+          local more = extrasOf(t, TRI_EXTRAS)
+          -- Already times the car's own drag scale: that comes over on its own.
+          if type(more) == 'table' and type(more.dragCoef) == 'number' and type(t.scaledragCoef) == 'number' and t.scaledragCoef > 0 then more.dragCoef = more.dragCoef / t.scaledragCoef end
+          out.tris[#out.tris + 1] = {names[t.id1], names[t.id2], names[t.id3], t.partOrigin or false, more}
         end
       end
     end
@@ -328,18 +334,20 @@ local function currentVehicle()
     local runs, others = {}, {}
     for _, l in pairs(type(vdata.triggerEventLinks2) == 'table' and vdata.triggerEventLinks2 or {}) do
       if type(l) == 'table' and type(l.inputAction) == 'string' and l.triggerId then
+        -- The game takes "common:" off as it loads: without it a click on the copy finds nothing to run.
+        local action = (l.namespace == 'common' and 'common:' or '') .. l.inputAction
         if l.triggerInput == 'action0' then
-          runs[l.triggerId] = l.inputAction
+          runs[l.triggerId] = action
         elseif type(l.triggerInput) == 'string' and l.triggerInput:match('^action[1-9]$') then
           others[l.triggerId] = others[l.triggerId] or {}
-          others[l.triggerId][l.triggerInput] = l.inputAction
+          others[l.triggerId][l.triggerInput] = action
         end
       end
     end
     for _, t in pairs(type(vdata.triggers) == 'table' and vdata.triggers or {}) do
       local ref, nx, ny = type(t) == 'table' and vdata.nodes[t.idRef], type(t) == 'table' and vdata.nodes[t.idX], type(t) == 'table' and vdata.nodes[t.idY]
       local action = type(t) == 'table' and runs[t.cid]
-      if ref and nx and ny and action and action ~= 'enterSeat' and t.baseTranslation and t.size then
+      if ref and nx and ny and action and not action:find('enterSeat', 1, true) and t.baseTranslation and t.size then
         local o = vec3(ref.pos)
         local ex = (vec3(nx.pos) - o):normalized()
         local ey = vec3(ny.pos) - o
@@ -382,6 +390,8 @@ local function currentVehicle()
     end
     if vdata.refNodes and vdata.refNodes[0] then
       local r = vdata.refNodes[0]
+      local scale = type(vdata.options) == 'table' and vdata.options.scaledragCoef
+      if type(scale) == 'number' and scale > 0 then out.dragScale = scale end
       out.refNodes = {ref = names[r.ref], back = names[r.back], left = names[r.left], up = names[r.up], leftCorner = names[r.leftCorner], rightCorner = names[r.rightCorner]}
     end
   end

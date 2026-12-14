@@ -1604,7 +1604,7 @@ const scenarios = [
       const vdir = join(fakeUserDir, 'mods', 'unpacked', 'paint_test', 'vehicles', 'paint_test');
       const luaFile = join(fakeUserDir, 'mods', 'unpacked', 'paint_test', 'lua', 'vehicle', 'controller', 'jbf_paint_test', 'mirrors.lua');
       assert(existsSync(luaFile) && readFileSync(luaFile, 'utf8').includes('return M'), 'the mirrors controller is exported');
-      assert(JSON.parse(readFileSync(join(vdir, 'input_actions.json'), 'utf8')).jbf_paint_test_mirrors_toggle, 'its key is an input action');
+      assert(JSON.parse(readFileSync(join(vdir, 'jbeamforge.interaction.json'), 'utf8')).actions.jbf_paint_test_mirrors_toggle, 'its key is an input action');
       assert(readdirSync(vdir).filter((f) => f.endsWith('.jbeam')).some((f) => readFileSync(join(vdir, f), 'utf8').includes('"jbf_paint_test/mirrors"')), 'a part carries the controller');
       const out = readdirSync(vdir);
       const mats = JSON.parse(readFileSync(join(vdir, 'main.materials.json'), 'utf8'));

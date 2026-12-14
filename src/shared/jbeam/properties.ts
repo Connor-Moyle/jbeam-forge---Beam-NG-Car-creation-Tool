@@ -64,7 +64,7 @@ export const BEAM_TYPES = [
   { value: '|BOUNDED', label: 'Bounded (free between limits)' },
   { value: '|SUPPORT', label: 'Support (only pushes)' },
   { value: '|ANISOTROPIC', label: 'Anisotropic (stiffer one way)' },
-  { value: '|PRESSURED', label: 'Pressured (tyres)' },
+  { value: '|PRESSURED', label: 'Pressured (air springs, tyres)' },
   { value: '|HYDRO', label: 'Hydro (steering, actuators)' },
   { value: '|LBEAM', label: 'L-beam (angle)' },
 ] as const;

@@ -1,5 +1,5 @@
 import { Wind } from 'lucide-react';
-import { useProjectStore } from '@renderer/app/stores/project';
+import { projectStore, useProjectStore } from '@renderer/app/stores/project';
 import { useUiStore } from '@renderer/app/stores/ui';
 import { updateProxySettings } from '@renderer/structure/generate';
 import { Button } from '@renderer/ui/components/Button';
@@ -20,6 +20,7 @@ const DEFAULT_CUSTOM = { lift: 0, stall: 0.3, drag: 10 };
  */
 export function AeroSection({ part }: { part: Part }) {
   const settings = useProjectStore((s) => s.doc?.proxy.parts[part.id]);
+  const dragScale = useProjectStore((s) => s.doc?.proxy.dragScale) ?? 1;
   const aeroView = useUiStore((s) => s.view.aero);
   const toggleView = useUiStore((s) => s.toggleView);
   const mode: AeroMode = settings?.aero?.mode ?? 'auto';
@@ -71,6 +72,18 @@ export function AeroSection({ part }: { part: Part }) {
           </Field>
         </>
       )}
+      <Field label="Whole car's drag" hint="Times the drag of every panel and wheel (the game's scaledragCoef). The game's cars run from 0.84 to 1.3; lower is faster.">
+        <NumberInput
+          value={dragScale}
+          onChange={(v) => projectStore.getState().execute({ label: 'Change the car’s drag', apply: (d) => void (v === 1 ? delete d.proxy.dragScale : (d.proxy.dragScale = v)) })}
+          min={0.05}
+          max={10}
+          step={0.05}
+          precision={2}
+          aria-label="Whole car's drag"
+          data-testid="drag-scale"
+        />
+      </Field>
       <Button size="sm" variant="ghost" icon={Wind} onClick={() => toggleView('aero')} data-testid="aero-view">
         {aeroView ? 'Hide aero view' : 'Show aero view'}
       </Button>

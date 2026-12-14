@@ -6,7 +6,7 @@ import type { VehicleScript } from './types';
  * Vehicle scripts on export (fork). Each enabled script becomes:
  *   lua/vehicle/controller/jbf_<slug>/<name>.lua        the controller
  *   a controller row on its part's jbeam, with its settings as jbeam data
- *   vehicles/<slug>/input_actions.json                   its keys, bindable in Options → Controls
+ *   vehicles/<slug>/jbeamforge.interaction.json          its actions, for clicks and keys, bindable in Options → Controls
  *   vehicles/<slug>/inputmaps/keyboard.json               default keys
  * plus any files and jbeam its template needs (a head unit's page, a sound).
  */
@@ -17,6 +17,9 @@ export interface ScriptFile {
   text?: string;
   base64?: string;
 }
+
+/** The file a car's own actions go in: the game's clicks only find the ones in an interaction file, its keys too once a car has doors. */
+export const ACTIONS_FILE = 'jbeamforge.interaction.json';
 
 export interface PartScripts {
   /** Rows for the part's `controller` section (after its header). */
@@ -37,7 +40,7 @@ export interface ScriptExport {
 
 export const controllerFile = (slug: string, name: string) => `jbf_${slug}/${name}`;
 
-export function exportScripts(scripts: readonly VehicleScript[], opts: { slug: string; bodyPartId: string | null; partIds: ReadonlySet<string>; template: (id: string) => ScriptTemplate | undefined }): ScriptExport {
+export function exportScripts(scripts: readonly VehicleScript[], opts: { slug: string; bodyPartId: string | null; partIds: ReadonlySet<string>; openings?: readonly { action: string; coupler: string; label: string }[]; template: (id: string) => ScriptTemplate | undefined }): ScriptExport {
   const out: ScriptExport = { files: [], parts: new Map(), screens: [], errors: [], warnings: [] };
   const actions: Record<string, unknown> = {};
   const bindings: { control: string; action: string }[] = [];
@@ -94,11 +97,13 @@ export function exportScripts(scripts: readonly VehicleScript[], opts: { slug: s
       const id = `jbf_${opts.slug}_${script.name}_${a.id}`;
       const desc = template?.actions.find((x) => x.id === a.id)?.desc ?? a.label;
       actions[id] = { cat: 'vehicle_specific', order: order++, ctx: 'vlua', onDown: `controller.getControllerSafe("${script.name}").${a.call}`, title: a.label, desc };
+      ((part.sections.actionsEnabled ??= [['id']]) as unknown[][]).push([id]);
       if (a.key.trim()) bindings.push({ control: a.key.trim(), action: id });
     }
   }
+  for (const o of opts.openings ?? []) actions[o.action] = { order: 1000 + order++, onDown: `controller.getControllerSafe('${o.coupler}').toggleGroup()`, title: o.label, desc: `Opens and shuts it: ${o.label}` };
   if (Object.keys(actions).length) {
-    out.files.push({ path: `vehicles/${opts.slug}/input_actions.json`, text: `${JSON.stringify(actions, null, 2)}\n` });
+    out.files.push({ path: `vehicles/${opts.slug}/${ACTIONS_FILE}`, text: `${JSON.stringify({ fileversion: 2, actions }, null, 2)}\n` });
     if (bindings.length) out.files.push({ path: `vehicles/${opts.slug}/inputmaps/keyboard.json`, text: `${JSON.stringify({ bindings }, null, 2)}\n` });
     const seen = new Map<string, string>();
     for (const b of bindings) {

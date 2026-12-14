@@ -253,6 +253,8 @@ export const ProxySectionSchema = z.object({
   /** partId → generation settings (present once a part has been generated or tuned). */
   parts: z.record(z.string(), PartProxySchema).default({}),
   refNodes: RefNodesSchema.nullable().default(null),
+  /** The whole car's drag, times this (the game's scaledragCoef; absent = 1). Wheels and anything added included. */
+  dragScale: z.number().min(0.05).max(10).optional(),
 });
 
 /** Project-local taxonomy entries (from "Add Custom Part"). Shape is validated by the taxonomy module. */

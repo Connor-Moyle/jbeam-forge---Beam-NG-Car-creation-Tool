@@ -249,4 +249,15 @@ describe('a game car’s beams in the mod', () => {
     expect(of('b')).toMatchObject({ breakGroup: '', deformGroup: '', deformLimitExpansion: '', beamSpring: 6, beamStrength: 'FLT_MAX' });
     expect(of('c')).toMatchObject({ breakGroup: ['x', 'y'], beamType: '|SUPPORT', beamLongBound: 8, beamLimitSpring: 3 });
   });
+
+  it('keep each point in its own group, as a list so the game doesn’t drop it, and the loose ones in none', () => {
+    const doc = createEmptyProject({ name: 'C', slug: 'c' }, '0.21.0');
+    const node = (id: string, x: number, more: object) => ({ id, part: 'c_body', pos: [x, 0, 1], ...more });
+    const car = gameVehicle({ id: 1, model: 'c', main: 'c_body', dir: '/vehicles/c/', config: {}, jbeamFiles: {}, models: [], flexbodies: {}, dragScale: 0.93, nodes: [node('a', 0, { group: 'c_shell' }), node('b', 1, { loose: true, group: false }), node('d', 2, { group: 'c_glass' })], beams: [] } as unknown as GameVehicle)!;
+    bringOver(doc, tax, car, new Set(), new Map(), new Map(), []);
+    const body = Object.values(Object.assign({}, ...buildJbeamFiles(doc, tax.classifier, { meshNames: new Map(), author: 'me' }).map((f) => parseJbeam(f.text).value)) as Record<string, JbeamObject>).find((p) => Array.isArray(p.nodes))!;
+    const groups = Object.fromEntries(readTable(body.nodes as never).records.map((r) => [r.values.id, r.options.group]));
+    expect(body.scaledragCoef).toBe(0.93);
+    expect(groups).toEqual({ a: ['c_shell', body.slotType === 'main' ? groups.a[1] : body.slotType], b: '', d: ['c_glass', (groups.a as string[])[1]] });
+  });
 });

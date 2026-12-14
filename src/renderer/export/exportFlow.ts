@@ -1,3 +1,4 @@
+import { ownOpenings } from '@shared/hinges/schema';
 import { creditsForSources, creditsText } from '@shared/credits';
 import { create } from 'zustand';
 import { withMeshNames } from '@shared/parts/meshNames';
@@ -199,7 +200,7 @@ export function prepareExport(options: ExportOptions = {}): PreparedExport | nul
   const movedByGame = new Set(gameParts.flatMap(propMeshes));
   // Vehicle scripts: controllers, keys, their files, and meshes that become live screens.
   const body = bodyPart(doc, tax);
-  const scripts = exportScripts(doc.scripts ?? [], { slug, bodyPartId: body?.id ?? null, partIds: new Set(doc.parts.filter((p) => !SET_KINDS.has(p.taxonomyId)).map((p) => p.id)), template: templateById });
+  const scripts = exportScripts(doc.scripts ?? [], { slug, bodyPartId: body?.id ?? null, partIds: new Set(doc.parts.filter((p) => !SET_KINDS.has(p.taxonomyId)).map((p) => p.id)), openings: ownOpenings(doc.hinges).map((o) => ({ ...o, label: doc.parts.find((p) => p.id === doc.hinges.find((h) => h.action === o.action)?.partId)?.displayName ?? o.action })), template: templateById });
   const screens = new Map(scripts.screens.map((sc) => [sc.meshKey, sc]));
   const daeMeshes: DaeMesh[] = exported.map((m) => {
     const imported = Array.isArray(m.material) ? m.material : [m.material];

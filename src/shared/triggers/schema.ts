@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** A name, or a shared action with its "common:". */
+export const TRIGGER_ACTION = /^(common:)?[A-Za-z_][A-Za-z0-9_]{0,79}$/;
+
 /**
  * Triggers (fork): boxes on the car the player clicks in the game (a door
  * handle, a light switch, the hood release). Each runs a game input action
@@ -22,12 +25,24 @@ export const TriggerSchema = z.object({
   /** Turn about X, Y, Z (degrees). */
   rotation: Vec3,
   /** The input action a click runs (door_FL, toggle_headlights, one of the car's scripts…). */
-  action: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,79}$/),
+  action: z.string().regex(TRIGGER_ACTION),
   /** What its other clicks run, by the game's name for them (action2: the right button; a visor's folds it back). */
-  also: z.record(z.string().regex(/^action[1-9]$/), z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,79}$/)).optional(),
+  also: z.record(z.string().regex(/^action[1-9]$/), z.string().regex(TRIGGER_ACTION)).optional(),
 });
 
 export type Trigger = z.infer<typeof TriggerSchema>;
+
+/** The actions every car shares (lights, horn, starter…), from the game's own cars. */
+const COMMON_ACTIONS: ReadonlySet<string> = new Set([
+  'activateStarterMotor', 'decrease_cc_speed', 'enterSeat', 'gearN', 'horn', 'increase_cc_speed', 'nextESCMode', 'parkingbrake', 'parkingbrake_temporary', 'parkingbrake_toggle',
+  'previousESCMode', 'setIgnitionLevel0', 'setIgnitionLevel3Momentary', 'shiftDown', 'shiftUp', 'toggleESCMode', 'toggleLightbarMode', 'toggleShifterMode', 'toggleTwoStep', 'toggle_foglights',
+  'toggle_hazard_signal', 'toggle_headlights', 'toggle_left_signal', 'toggle_lightbar_signal', 'toggle_right_signal',
+]);
+
+/** An action as a click has to name it: without "common:" the game looks for a shared one on the car alone, and the click does nothing. */
+export function linkedAction(action: string): string {
+  return COMMON_ACTIONS.has(action) ? `common:${action}` : action;
+}
 
 /** Game input actions a trigger can run, grouped for the picker. Doors and scripts add their own. */
 export const GAME_ACTIONS: readonly { value: string; label: string; group: string }[] = [
@@ -36,7 +51,16 @@ export const GAME_ACTIONS: readonly { value: string; label: string; group: strin
   { value: 'toggle_right_signal', label: 'Right indicator', group: 'Lights' },
   { value: 'toggle_hazard_signal', label: 'Hazard lights', group: 'Lights' },
   { value: 'toggle_lightbar_signal', label: 'Light bar', group: 'Lights' },
+  { value: 'toggle_foglights', label: 'Fog lights', group: 'Lights' },
   { value: 'horn', label: 'Horn', group: 'Controls' },
+  { value: 'activateStarterMotor', label: 'Start or stop the engine', group: 'Controls' },
+  { value: 'parkingbrake_toggle', label: 'Parking brake', group: 'Controls' },
+  { value: 'shiftUp', label: 'Shift up', group: 'Controls' },
+  { value: 'shiftDown', label: 'Shift down', group: 'Controls' },
+  { value: 'gearN', label: 'Neutral', group: 'Controls' },
+  { value: 'increase_cc_speed', label: 'Cruise control faster', group: 'Controls' },
+  { value: 'decrease_cc_speed', label: 'Cruise control slower', group: 'Controls' },
+  { value: 'nextESCMode', label: 'Next stability mode', group: 'Controls' },
   { value: 'door_FL', label: 'Front left door', group: 'Opening' },
   { value: 'door_FR', label: 'Front right door', group: 'Opening' },
   { value: 'door_RL', label: 'Rear left door', group: 'Opening' },

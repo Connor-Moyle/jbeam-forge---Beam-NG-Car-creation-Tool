@@ -14,6 +14,22 @@ const ELSEWHERE = new Set([
   'triggers', 'triggers2', 'triggerEventLinks', 'triggerEventLinks2', 'skinName', 'globalSkin', 'dynDecalMaterials', 'licenseplateFormat', 'authors', 'name', 'value', 'partName',
 ]);
 
+/**
+ * Which of its points hold the fuel, the coolant or the nitrous: the game uses "engineGroup" up as it
+ * loads a car, so only the part's own file still says it. Without it the tanks weighed nothing (0.5 kg
+ * points for 6 kg ones, light enough to shake the ETK I's rear window out) and no radiator could leak.
+ */
+export function engineGroups(body: JbeamObject | undefined): Map<string, string | string[]> {
+  const out = new Map<string, string | string[]>();
+  for (const { values, options } of rowsOf(body?.nodes).rows) {
+    const id = values.id;
+    const said = options.engineGroup;
+    const names = (Array.isArray(said) ? said : [said]).filter((s): s is string => typeof s === 'string' && s !== '' && s.length <= 200);
+    if (typeof id === 'string' && names.length) out.set(id, names.length > 1 ? names : names[0]!);
+  }
+  return out;
+}
+
 /** Values worked out by the game from its tuning variables ("$fuel", "$=$a*2"). */
 export const isVariable = (v: JbeamValue | undefined): v is string => typeof v === 'string' && /^\$(=|[A-Za-z_])/.test(v) && !v.startsWith('$components');
 
@@ -78,18 +94,43 @@ export function withValues(sections: System['sections'], values: ReadonlyMap<str
 }
 
 /** What a part's slot gives whatever is in it ("$posX" of the left bulb): the same part may sit in several. */
-export function slotVariables(body: JbeamObject | undefined, slot: string): JbeamObject {
-  const vars = slotOptions(body, slot).variables;
+export function slotVariables(body: JbeamObject | undefined, slot: string, nth = 0): JbeamObject {
+  const vars = slotOptions(body, slot, nth).variables;
   return isJbeamObject(vars ?? null) ? (vars as JbeamObject) : {};
 }
 
-/** A slot row's settings: where it puts what is in it, and its variables. */
-export function slotOptions(body: JbeamObject | undefined, slot: string): JbeamObject {
+/** A slot row's settings: where it puts what is in it, and its variables. `nth`: which of the rows with that name. */
+export function slotOptions(body: JbeamObject | undefined, slot: string, nth = 0): JbeamObject {
+  return slotRows(body, slot)[nth]?.options ?? {};
+}
+
+function slotRows(body: JbeamObject | undefined, slot: string) {
   for (const section of [body?.slots2, body?.slots]) {
-    const row = rowsOf(section).rows.find((r) => r.values.name === slot || r.values.type === slot);
-    if (row) return row.options;
+    const rows = rowsOf(section).rows.filter((r) => r.values.name === slot || r.values.type === slot);
+    if (rows.length) return rows;
   }
-  return {};
+  return [];
+}
+
+/** A slot of the car: what is in it, and which it is of the ones with its name on the part above. */
+export interface Slotted {
+  part: string;
+  path: string;
+  slot: string;
+  nth: number;
+}
+
+/**
+ * The car's slots, the car itself first. A part can have the same slot twice, the game fitting the part in
+ * it at each (the ETK I's two number plate bulbs) but listing it once: the second is added after the first.
+ */
+export function carSlots(main: string | undefined, tree: readonly { part: string; path?: string | null; slot: string }[], find: (part: string) => JbeamObject | undefined): Slotted[] {
+  const listed = [{ part: main ?? '', path: '/', slot: '' }, ...tree.map((r) => ({ part: r.part, path: r.path ?? '', slot: r.slot }))];
+  const partAt = new Map(listed.map((s) => [s.path, s.part]));
+  return listed.flatMap((s, i) => {
+    const rows = i && s.part ? slotRows(find(partAt.get(s.path.replace(/[^/]+\/$/, '')) ?? main ?? ''), s.slot).length : 1;
+    return Array.from({ length: Math.max(1, rows) }, (_, nth) => ({ ...s, path: nth ? s.path.replace(/\/$/, `#${nth + 1}/`) : s.path, nth }));
+  });
 }
 
 /** Someone's place on one of the car's parts: the slot's settings with the game's values in them. */
