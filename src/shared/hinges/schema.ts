@@ -114,7 +114,7 @@ export function couplerOf(hinge: Pick<Hinge, 'action' | 'coupler'>): string {
  * (the 1930s cars' two hood sides, the Wendover's) by that name. Named alike, only one of the two sides was caught.
  */
 export function openingOf(latch: string, action: string): { action: string; coupler?: string } {
-  if (latch === couplerFor(action) || /^door_[LR]_coupler$/.test(latch) || !/^(?=.*[A-Za-z])[A-Za-z0-9_]+$/.test(latch)) return { action };
+  if (latch === couplerFor(action) || (action.startsWith('door_') && /^door_[LR]_coupler$/.test(latch)) || !/^(?=.*[A-Za-z])[A-Za-z0-9_]+$/.test(latch)) return { action };
   const usual = [...GAME_OPENINGS].find((a) => couplerFor(a) === latch);
   return usual ? { action: usual } : { action: latch, coupler: latch };
 }

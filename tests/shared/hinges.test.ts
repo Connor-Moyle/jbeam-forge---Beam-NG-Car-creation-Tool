@@ -131,6 +131,7 @@ describe('hinge geometry', () => {
     expect(openingOf('hoodLatchCoupler', 'hoodRelease')).toEqual({ action: 'hoodRelease' });
     expect(openingOf('trunkCoupler', 'hoodRelease')).toEqual({ action: 'trunk' });
     expect(openingOf('door_L_coupler', 'door_FL')).toEqual({ action: 'door_FL' });
+    expect(openingOf('door_L_coupler', 'roof_L')).toEqual({ action: 'door_L' });
     expect(openingOf('hoodLatchL', 'hoodRelease')).toEqual({ action: 'hoodLatchL', coupler: 'hoodLatchL' });
     expect(ownOpenings([{ action: 'door_FL' }, { action: 'hoodLatchL', coupler: 'hoodLatchL' }])).toEqual([{ action: 'hoodLatchL', coupler: 'hoodLatchL' }]);
   });

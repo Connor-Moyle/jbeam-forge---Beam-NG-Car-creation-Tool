@@ -112,6 +112,14 @@ describe('a car copied from the game', () => {
     expect(rows(written.hoodRCoupler).slice(8)).toEqual(['h7', 'h4']);
   });
 
+  it('a door made for the hardtop is a door, not a roof', () => {
+    const hardtop = JSON.parse(JSON.stringify({ ...raw, latches: [{ name: 'door_L_coupler', part: 'covet_hood', id1: 'h7', id2: 'h4', strength: 10_000 }] }).replaceAll('covet_hood', 'covet_door_L_2door_hardtop')) as GameVehicle;
+    const doc = createEmptyProject({ name: 'Bluebuck', slug: 'bluebuck_edit' }, '0.21.0');
+    bringOver(doc, tax, gameVehicle(hardtop)!, new Set(), new Map(), new Map(), []);
+    expect(doc.parts.find((p) => p.displayName === 'covet_door_L_2door_hardtop')).toMatchObject({ taxonomyId: 'door', position: 'FL' });
+    expect(doc.hinges.map((h) => h.action)).toContain('door_FL');
+  });
+
   it('writes all of it to the mod', () => {
     const { doc } = copy();
     const files = new Map(buildJbeamFiles(doc, tax.classifier, { meshNames: new Map(), author: 'me' }).map((f) => [f.part, (parseJbeam(f.text).value as unknown as Record<string, Record<string, unknown>>)[f.part]!]));

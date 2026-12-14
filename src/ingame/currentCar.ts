@@ -284,9 +284,12 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
   partFor.set(main ?? '', body.id);
   for (const jp of jbeamParts) {
     if (partFor.has(jp)) continue;
-    const guess = tax.classifier.classify(jp.replace(new RegExp(`^${car.model}_`), ''));
+    const named = tax.classifier.classify(jp.replace(new RegExp(`^${car.model}_`), ''));
+    // What its catch is called says more than the body it's made for: "doors, hardtop" isn't a roof.
+    const doorCatch = car.latches.find((l) => l.part === jp && /^door_[A-Z]{1,2}_coupler$/.test(l.name))?.name.replace(/_coupler$/, '');
+    const guess = doorCatch && !tax.entry(named.taxonomyId ?? '')?.openable ? tax.classifier.classify(doorCatch) : named;
     const kind = guess.taxonomyId && tax.entry(guess.taxonomyId) ? guess.taxonomyId : 'trim';
-    const part = createPart(d, tax, { taxonomyId: kind, position: guess.position ?? sideOf(jp, tax.entry(kind)?.positionAxis), parentPartId: body.id });
+    const part = createPart(d, tax, { taxonomyId: kind, position: guess.position ?? sideOf(doorCatch ?? jp, tax.entry(kind)?.positionAxis), parentPartId: body.id });
     part.displayName = jp;
     partFor.set(jp, part.id);
     // Parts with nodes keep them; the rest ride on the body, as the game draws them.
