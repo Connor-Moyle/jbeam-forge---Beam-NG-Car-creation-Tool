@@ -49,6 +49,39 @@ function fineUnset(text: string, at: number, length: number): boolean {
   return /(^|[(,]|\band|\bor|\bnot)\s*$/.test(before) && (/\bnot\s*$/.test(before) || /^\s*(and|or)\b/.test(after));
 }
 
+/** The tanks and batteries a car's own systems hold, by what is in them. */
+export function ownStorages(systems: readonly { off?: boolean | undefined; sections: Readonly<Record<string, unknown>> }[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { off, sections } of systems) {
+    if (off || !Array.isArray(sections.energyStorage)) continue;
+    for (const r of (sections.energyStorage as JbeamValue[]).slice(1)) {
+      const name = Array.isArray(r) ? r[1] : undefined;
+      const section = typeof name === 'string' ? (sections[name] as JbeamValue | undefined) : undefined;
+      if (typeof name === 'string' && isJbeamObject(section) && typeof section.energyType === 'string') out.set(section.energyType, [...(out.get(section.energyType) ?? []), name]);
+    }
+  }
+  return out;
+}
+
+/**
+ * Has a borrowed engine run from the tank the car already has. The Bolide's asks for a left and a right one:
+ * the 200BX got both, full, beside its own, whichever engine was fitted. True when something changed.
+ */
+export function drawFrom(part: JbeamObject, tanks: ReadonlyMap<string, readonly string[]>): boolean {
+  const all = new Set([...tanks.values()].flat());
+  let changed = false;
+  for (const [key, section] of Object.entries(part)) {
+    if (!isJbeamObject(section) || typeof section.requiredEnergyType !== 'string') continue;
+    const said = section.energyStorage;
+    const names = typeof said === 'string' ? [said] : Array.isArray(said) ? said.filter((n): n is string => typeof n === 'string') : ['mainTank'];
+    const own = tanks.get(section.requiredEnergyType);
+    if (!own?.length || names.some((n) => all.has(n))) continue;
+    part[key] = { ...section, energyStorage: [...own] };
+    changed = true;
+  }
+  return changed;
+}
+
 /** The fuel the car carries when the project doesn't say (litres). */
 export const DEFAULT_FUEL_L = 60;
 

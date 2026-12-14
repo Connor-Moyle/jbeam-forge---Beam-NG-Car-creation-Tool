@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mainAdditions } from '../../src/shared/export/drivable';
+import { drawFrom, mainAdditions, ownStorages } from '../../src/shared/export/drivable';
 
 const t = (body: object) => JSON.stringify({ part: body });
 
@@ -25,6 +25,20 @@ describe('what a car’s main part must provide for borrowed game parts', () => 
     const a = mainAdditions([engine, brakes], true, 800);
     expect(a.storages.fueltank_R).toMatchObject({ fuelCapacity: 400 });
     expect(a.variables.find((r) => r[0] === '$fuel')).toEqual(['$fuel', 'range', 'L', 'Chassis', 400, 0, 400, 'Fuel Volume', 'Initial fuel volume']);
+  });
+
+  it('has a borrowed engine run from the tank the car has, not from two more', () => {
+    const tanks = ownStorages([
+      { sections: { energyStorage: [['type', 'name'], ['fuelTank', 'mainTank']], mainTank: { energyType: 'gasoline', fuelCapacity: 45 } } },
+      { off: true, sections: { energyStorage: [['type', 'name'], ['fuelTank', 'gone']], gone: { energyType: 'gasoline' } } },
+    ]);
+    expect([...tanks]).toEqual([['gasoline', ['mainTank']]]);
+    const asks = (energyStorage: unknown, requiredEnergyType = 'gasoline') => ({ mainEngine: { requiredEnergyType, energyStorage } }) as never as Parameters<typeof drawFrom>[0];
+    const bolide = asks(['fueltank_R', 'fueltank_L']);
+    expect(drawFrom(bolide, tanks)).toBe(true);
+    expect(bolide).toEqual({ mainEngine: { requiredEnergyType: 'gasoline', energyStorage: ['mainTank'] } });
+    expect(drawFrom(asks(['mainTank', 'auxTank']), tanks)).toBe(false);
+    expect(drawFrom(asks(['dieselTank'], 'diesel'), tanks)).toBe(false);
   });
 
   it('adds nothing a part already provides', () => {

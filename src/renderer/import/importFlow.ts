@@ -233,6 +233,16 @@ function stillWanted(sourceId: string, fp: string): boolean {
   return !!s && fingerprint(s) === fp;
 }
 
+/**
+ * Whether a model wears only the game's own materials: the texture paths in its file are never used, so none are
+ * missing. Said when it's brought in, and again each time it's read from disk: a saved 200BX with the pickup's
+ * axle couldn't go into the game, for a brake disc texture nothing asks for.
+ */
+export function wearsGameMaterials(doc: Pick<Project, 'materials'> | null, sourceId: string): boolean {
+  const mine = doc?.materials.filter((m) => m.origin?.sourceId === sourceId) ?? [];
+  return mine.length > 0 && mine.every((m) => !!m.gameMaterial);
+}
+
 /** `quiet`: a reload of a source already showing (auto-reimport): it stays on screen until the new one is ready. */
 async function loadFromDisk(source: Source, quiet = false): Promise<void> {
   const fp = fingerprint(source);
@@ -256,6 +266,7 @@ async function loadFromDisk(source: Source, quiet = false): Promise<void> {
       disposeImported(done.meshes);
       return;
     }
+    if (wearsGameMaterials(projectStore.getState().doc, source.id)) done.textures = { ...done.textures, missing: [] };
     if (source.format === 'fbx') adoptLegacyFbxKeys(source.id, done.meshes);
     registerImportedTextures(done.meshes);
     applyPlacement(done.meshes, IDENTITY_PLACEMENT, source.placement);

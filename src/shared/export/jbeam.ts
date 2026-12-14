@@ -15,7 +15,7 @@ import { hingeIds } from '../hinges/build';
 import { limiterBound } from '../hinges/geometry';
 import { checkStrap, closingPush, openingPush, popPrecompression, pushPair, strutValues } from '../hinges/struts';
 import { bakeSlotOffsets } from '../suspension/slotPlaces';
-import { definedNodes, definedWeights, scaleSteering, setGroups, transplantSuspension } from '../suspension/transplant';
+import { definedNodes, definedWeights, scaleSteering, setGroups, standIns, transplantSuspension } from '../suspension/transplant';
 import { trackChange } from '../suspension/track';
 import type { M } from '../mesh/meshEdit';
 import { blockNodes } from '../powertrain/placement';
@@ -37,7 +37,7 @@ import { applyPowertrainEdits } from '../powertrain/edits';
 import { engineRevRange, fitShiftingToEngine, type RevRange } from '../powertrain/shiftFit';
 import { heaviestPerNode, PHYSICS_DT, softenedValue, stabilise, type StabiliseBeam } from '../proxy/stability';
 import { setWheels } from '../suspension/wheels';
-import { mainAdditions } from './drivable';
+import { drawFrom, mainAdditions, ownStorages } from './drivable';
 import { movedMeshes, nameInModel, withExportedMeshes } from '../systems/meshes';
 import { basesFirst, mergeSection, overrideParts, OWN_EDITORS, presentSections, renameInSections, withoutUsed } from '../systems/sections';
 
@@ -415,6 +415,13 @@ function nodesSection(nodes: readonly StructNode[], group: string, preset: BeamP
   return closeTable([...table, { group: '' }], { collision: true, selfCollision: false });
 }
 
+/** What a table's headings leave running on, ended: rows of ours put after it take none of it. */
+function endsHere(table: readonly JbeamValue[]): JbeamValue[] {
+  const ended: JbeamObject = {};
+  for (const row of table.slice(1)) if (isJbeamObject(row)) for (const k of Object.keys(row)) ended[k] = k === 'staticCollision';
+  return Object.keys(ended).length ? [ended] : [];
+}
+
 /** Glass shatters: its beams deforming past a little trigger its flexbodies to swap to the damaged material. */
 export const glassBreakGroup = (part: Pick<Part, 'name'>) => `${part.name}_break`;
 export const damagedMaterialName = (name: string) => `${name}_dmg`;
@@ -614,7 +621,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   const extraSlots: WritableValue[] = [];
   // Parts not built from our structure (the game's sets, plates, the hitch): their beams load our nodes.
   // Each with the slot it fills: alternatives of one slot (the engines, an axle's suspensions) are never on the car together.
-  const foreign: { slot: string; parts: JbeamObject[]; /** Held just as on its own car: those nodes carried it there. */ asInGame?: boolean }[] = [];
+  const foreign: { slot: string; parts: JbeamObject[]; /** The set's parts by name, and the one that fills the slot. */ all?: Record<string, JbeamObject>; root?: string; /** Held just as on its own car: those nodes carried it there. */ asInGame?: boolean }[] = [];
   const bodyRails = (fullDoc.systems ?? []).flatMap((s) => (isJbeamObject(s.sections.rails) ? Object.keys(s.sections.rails) : []));
   const homeOf = (sourceId: string) => {
     const group = fittedGroups(fullDoc).find((g) => g.some((f) => f.sourceId === sourceId)) ?? [];
@@ -669,7 +676,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const moved = transplantSuspension({ parts: data.parts, root: data.root, anchors: data.anchors, offset, allNodes: bodyNodes, partPrefix: `${slug}_${tag}_`, nodePrefix: `${tag.startsWith('E') ? 'e' : tag.startsWith('G') ? 'g' : (axle?.tag ?? tag).toLowerCase()}_`, target, meshNames, tuning, slotRewrites, linkedNodes, fallbackGroup: bodyGroup, held: found.held, home: homeOf(sourceId), track: trackChange(fullDoc, sourceId) ?? undefined, meshTransforms, ownWheels: !!ownWheels });
     const t = { ...moved, parts: overrideParts(moved.parts, fullDoc.systems ?? [], usedBySets) };
     for (const [name, content] of Object.entries(t.parts)) files.push({ file: `${fileNameOf(name)}.jbeam`, part: name, text: serializeJbeam({ [name]: content }), source: { id: sourceId, root: name === t.rootPart } });
-    foreign.push({ slot: foreignSlot, parts: Object.values(t.parts), ...(t.asInGame ? { asInGame: true } : {}) });
+    foreign.push({ slot: foreignSlot, parts: Object.values(t.parts), all: t.parts, root: t.rootPart, ...(t.asInGame ? { asInGame: true } : {}) });
     return t;
   };
   const axleSets: { index: number; t: ReturnType<typeof transplantSuspension> }[] = [];
@@ -694,9 +701,10 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     return Object.values(partsOf(f)).flatMap((p) => [...definedNodes(p).keys()]);
   }
   // With others to choose in its place, only the points every one of them has are always there; another car's go by the same names without being the same.
-  const alwaysThere = (f: { setId: string; choices?: SetChoices | undefined }, others: readonly { setId: string; choices?: SetChoices | undefined }[] = []): string[] => {
-    if (others.some((o) => carOf(o.setId) !== carOf(f.setId))) return [];
-    const theirs = others.map((o) => new Set(nodesOf(o)));
+  const alwaysThere = (f: { setId: string; choices?: SetChoices | undefined }, others: readonly { setId: string; choices?: SetChoices | undefined }[] = [], /** Another car's gets stand-ins for them. */ stoodIn = false): string[] => {
+    const strangers = others.some((o) => carOf(o.setId) !== carOf(f.setId));
+    if (strangers && !stoodIn) return [];
+    const theirs = others.filter((o) => carOf(o.setId) === carOf(f.setId)).map((o) => new Set(nodesOf(o)));
     return nodesOf(f).filter((id) => theirs.every((t) => t.has(id)));
   };
   const partsOf = (f: { setId: string; choices?: SetChoices | undefined } | null | undefined): Record<string, JbeamObject> => {
@@ -710,7 +718,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     if (mine?.home)
       (fullDoc.axles ?? []).forEach((a, j) => {
         if (j === i || !a.fitted?.home || carOf(a.fitted.setId) !== carOf(mine.setId)) return;
-        for (const id of alwaysThere(a.fitted, a.alternates)) if (!/^[fr]w\d/.test(id)) out[id] ??= `${axleTag(j).toLowerCase()}_${id}`;
+        for (const id of alwaysThere(a.fitted, a.alternates, true)) if (!/^[fr]w\d/.test(id)) out[id] ??= `${axleTag(j).toLowerCase()}_${id}`;
       });
     return out;
   };
@@ -731,7 +739,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
       if (!axle.fitted || carOf(axle.fitted.setId) !== carOf(setId)) continue;
       const made = new Set(Object.values(t.parts).flatMap((p) => [...definedNodes(p).keys()]));
       const prefix = `${axleTag(index).toLowerCase()}_`;
-      for (const id of alwaysThere(axle.fitted, axle.alternates)) if (made.has(`${prefix}${id}`)) out[id] ??= `${prefix}${id}`;
+      for (const id of alwaysThere(axle.fitted, axle.alternates, true)) if (made.has(`${prefix}${id}`)) out[id] ??= `${prefix}${id}`;
     }
     return out;
   };
@@ -974,7 +982,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     bodyPartId: body?.id ?? null,
     hasHorn: (fullDoc.systems ?? []).some((s) => !s.off && Array.isArray(s.sections.soundscape) && s.sections.soundscape.some((r) => Array.isArray(r) && r[0] === 'horn')),
     hasEngine: !!pt?.engine && !!opts.suspensions?.[pt.engine.setId],
-    fuelStorages: [...new Set([pt?.engine, ...(pt?.alternates ?? [])].flatMap((e) => (e ? fuelStoragesOf(opts.suspensions?.[e.setId]?.parts ?? {}) : [])))],
+    fuelStorages: [...new Set([...ownStorages(fullDoc.systems ?? []).values()].flat().concat([pt?.engine, ...(pt?.alternates ?? [])].flatMap((e) => (e ? fuelStoragesOf(opts.suspensions?.[e.setId]?.parts ?? {}) : []))))],
   });
   for (const [name, content] of Object.entries(fx.parts)) files.push({ file: `${name}.jbeam`, part: name, text: serializeJbeam({ [name]: content }) });
   foreign.push({ slot: 'features', parts: Object.values(fx.parts) as JbeamObject[] });
@@ -993,6 +1001,28 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   const propFrames = exportableProps(fullDoc, bodyPart(doc, tax)?.id, nodesExported(doc, tax));
   const propKeys = new Set(propFrames.keys());
   // Nodes the game's borrowed sets bring: a system may sit on those as well as on the car's own.
+  // Another car's suspension to choose: what the engine, the gearbox or another axle hangs on there it brings along.
+  const rewrite = (all: Record<string, JbeamObject>, name: string) => {
+    const file = files.find((f) => f.part === name);
+    if (file) file.text = serializeJbeam({ [name]: all[name]! });
+  };
+  const tanks = ownStorages(fullDoc.systems ?? []);
+  if (tanks.size) for (const f of foreign) for (const [name, part] of Object.entries(f.all ?? {})) if (drawFrom(part, tanks)) rewrite(f.all!, name);
+  for (const { index, t } of otherSets) {
+    const main = axleSets.find((a) => a.index === index)?.t;
+    if (!main) continue;
+    const slot = `axle:${index}`;
+    const outside = foreign.filter((f) => f.slot !== slot).flatMap((f) => f.parts);
+    const said = JSON.stringify([outside, fullDoc.systems ?? []]);
+    const has = new Set(Object.values(t.parts).flatMap((p) => [...definedNodes(p).keys()]));
+    const prefix = `${axleTag(index).toLowerCase()}_`;
+    const wanted = new Map(Object.values(main.parts).flatMap((p) => [...definedNodes(p)]).filter(([id]) => id.startsWith(prefix) && !has.has(id) && (said.includes(`"${id}"`) || said.includes(`"${id.slice(prefix.length)}"`))));
+    if (!wanted.size) continue;
+    const pull = new Map<string, number>();
+    for (const b of outside.flatMap(foreignBeams)) for (const id of [b.id1, b.id2]) if (wanted.has(id)) pull.set(id, (pull.get(id) ?? 0) + b.spring);
+    standIns(t.parts[t.rootPart]!, [...wanted].map(([id, pos]) => ({ id, pos, spring: pull.get(id) ?? 0 })), mountNodes);
+    rewrite(t.parts, t.rootPart);
+  }
   const gameNodes = new Set(foreign.flatMap((f) => f.parts.flatMap((p) => (Array.isArray(p.nodes) ? p.nodes.slice(1) : []).flatMap((r) => (Array.isArray(r) && typeof r[0] === 'string' ? [r[0]] : [])))));
   // The systems as they go in: on nodes that are there, with the mod's names for the meshes they move.
   const ownNodeIds = new Set(doc.nodes.map((n) => n.id));
@@ -1024,7 +1054,30 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
       .map((k) => opts.meshNames.get(k)!)
       .sort();
 
+  const reinforce: [(typeof foreign)[number], StructNode[], Softening][] = [];
   const softening = softenForGame(doc, tax, ownNodes, foreign, fullDoc.hydros ?? [], fullDoc.variables ?? []);
+  // With others to choose in a slot, each says for itself what the body has to weigh under it, so the car as it was
+  // weighs what it did: it names the body's points again, which the game takes as the last word on them.
+  const shellPart = bodyPart(doc, tax);
+  const choosable = new Set(foreign.map((f) => f.slot).filter((s, i, all) => s !== 'features' && all.indexOf(s) !== i));
+  const bringers = foreign.filter((f) => !f.asInGame && f.all && f.root && choosable.has(f.slot));
+  if (shellPart && bringers.length && !doc.parts.some((p) => p.variantOf === shellPart.id) && !(fullDoc.variables ?? []).some((v) => v.partId === shellPart.id && v.setting === 'mass')) {
+    const shellNodes = ownNodes(shellPart).filter((n) => n.asInGame);
+    const alone = shellNodes.length ? softenForGame(doc, tax, ownNodes, foreign.filter((f) => !bringers.includes(f)), fullDoc.hydros ?? [], fullDoc.variables ?? []) : null;
+    if (alone) {
+      for (const f of bringers) {
+        const withIt = softenForGame(doc, tax, ownNodes, foreign.filter((x) => x === f || !bringers.includes(x) || x.slot !== f.slot), fullDoc.hydros ?? [], fullDoc.variables ?? []);
+        const pulled = new Set(f.parts.flatMap(foreignBeams).flatMap((b) => [b.id1, b.id2]));
+        const heavier = shellNodes.filter((n) => pulled.has(n.id) && (withIt.weights.get(n.id) ?? n.weight) > (alone.weights.get(n.id) ?? n.weight));
+        if (heavier.length) reinforce.push([f, heavier, withIt]);
+      }
+      for (const n of shellNodes) {
+        const w = alone.weights.get(n.id);
+        if (w === undefined) softening.weights.delete(n.id);
+        else softening.weights.set(n.id, w);
+      }
+    }
+  }
   const nodePos = new Map<string, [number, number, number]>();
   for (const n of doc.nodes) if (!nodePos.has(n.id)) nodePos.set(n.id, n.pos);
   opts.onStability?.({ softened: softening.softened, addedKg: softening.addedKg, heavier: softening.weights.size });
@@ -1157,6 +1210,14 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const partVars: PartVars = Object.fromEntries(tuningVars.map((v) => [v.setting, variableName(part, v.setting)]));
     if (tuningVars.length && nodes.length) content.variables = variablesSection(part, tuningVars);
     if (nodes.length) content.nodes = nodesSection(nodes, slotType, preset, partVars, softening, touching);
+    if (part.id === shellPart?.id)
+      for (const [f, heavier, withIt] of reinforce) {
+        const root = f.all![f.root!]!;
+        const table = Array.isArray(root.nodes) ? root.nodes : [['id', 'posX', 'posY', 'posZ']];
+        const rows = nodesSection(heavier, slotType, preset, {}, withIt, touching).slice(1);
+        root.nodes = [...table, ...endsHere(table), ...(rows as JbeamValue[])];
+        rewrite(f.all!, f.root!);
+      }
     const hinge = own ? doc.hinges.find((h) => h.partId === part.id) : undefined;
     const posOf = (id: string) => nodePos.get(id);
     if (beams.length) content.beams = beamsSection(part, beams, preset, settings.attachment, hinge, posOf, partVars, glass, softening, shell, hinge ? ridingNodes(doc, part.id) : [], (id) => gameOwn.has(id));
@@ -1317,6 +1378,25 @@ function softenForGame(doc: Doc, tax: TaxonomyLookup, ownNodes: (part: Part) => 
   const loaded = new Set([...list.filter((b) => !b.fixed), ...ramList, ...foreignList].flatMap((b) => [b.id1, b.id2]));
   const asInGame = new Set(doc.nodes.filter((n) => n.asInGame && !loaded.has(n.id)).map((n) => n.id));
   const r = stabilise(asInGame.size ? new Map([...weights].filter(([id]) => !asInGame.has(id))) : weights, [...list, ...ramList, ...foreignList]);
+  // One the game was already running past our limit keeps running as long as weight and load grow together: it needs its
+  // share of what is added, not the weight a plain solver would want for all of it (three more engines to choose put
+  // 386 kg on the 200BX's body). Already lighter than that, it's left at what the limit asks.
+  const onNode = (beams: readonly StabiliseBeam[]) => {
+    const sum = new Map<string, { k: number; c: number }>();
+    for (const b of beams) for (const id of [b.id1, b.id2]) {
+      const s = sum.get(id) ?? { k: 0, c: 0 };
+      sum.set(id, { k: s.k + b.spring, c: s.c + b.damp });
+    }
+    return sum;
+  };
+  const was = onNode(list);
+  const more = onNode([...ramList, ...foreignList]);
+  for (const n of doc.nodes) {
+    const [w, now, s, x] = [weights.get(n.id), r.weights.get(n.id), was.get(n.id), more.get(n.id)];
+    if (!n.asInGame || w === undefined || now === undefined || !s || !x || s.k <= 0) continue;
+    const grown = w * Math.max(1 + x.k / s.k, s.c > 0 ? 1 + x.c / s.c : x.c > 0 ? Infinity : 1);
+    if (grown < now) r.weights.set(n.id, Math.ceil(grown * 1000) / 1000);
+  }
   for (const [id, x] of lightestOf) if (r.weights.has(id)) r.weights.set(id, Math.ceil((r.weights.get(id)! / x) * 1000) / 1000);
   const beams = new Map<StructBeam, { k: number; c: number }>();
   ours.forEach((b, i) => {
@@ -1325,7 +1405,7 @@ function softenForGame(doc: Doc, tax: TaxonomyLookup, ownNodes: (part: Part) => 
     if (k < 1 || c < 1) beams.set(b, { k, c });
   });
   const rams = new Map(hydros.map((h, i) => [h, { k: r.springScale[ours.length + i]!, c: r.dampScale[ours.length + i]! }]));
-  return { beams, rams, weights: r.weights, weightOf: (id) => r.weights.get(id) ?? (weights.has(id) ? weights.get(id)! / (lightestOf.get(id) ?? 1) : undefined), softened: r.softened, addedKg: r.addedKg };
+  return { beams, rams, weights: r.weights, weightOf: (id) => r.weights.get(id) ?? (weights.has(id) ? weights.get(id)! / (lightestOf.get(id) ?? 1) : undefined), softened: r.softened, addedKg: [...r.weights].reduce((s, [id, w]) => s + Math.max(0, w - (weights.get(id) ?? w)), 0) };
 }
 
 /**

@@ -398,6 +398,27 @@ const MOUNT_RATIO = 1.5;
 const PLAIN_LIMIT = 1.9;
 const MOUNT = { beamSpring: 6_000_000, beamDamp: 150, beamDeform: 120_000, beamStrength: 400_000 };
 
+/**
+ * Points another set hangs on that this one hasn't got, put where they were and bolted to the body: the 200BX's
+ * engine sits on its front suspension's subframe, and with a Bolide's front end in there's no subframe to sit on.
+ */
+export function standIns(root: JbeamObject, points: readonly { id: string; pos: V3; /** What pulls on it. */ spring: number }[], target: readonly { id: string; pos: V3; weight?: number; structural?: boolean; loose?: boolean }[]): void {
+  const holds = target.filter((t) => t.structural !== false && !t.loose && (t.weight === undefined || Math.sqrt(MOUNT.beamSpring / t.weight) * STABILITY_DT <= MOUNT_RATIO));
+  const nodes: JbeamValue[][] = [];
+  const beams: JbeamValue[][] = [];
+  for (const p of points) {
+    const ranked = holds.map((t) => ({ id: t.id, pos: t.pos, d: dist2(p.pos, t.pos) })).sort((a, b) => a.d - b.d);
+    const links = mountsHolding(p.pos, ranked, MOUNT_LINKS, MOUNT_LINKS + 1);
+    if (!links.length) continue;
+    const load = p.spring + links.length * MOUNT.beamSpring;
+    nodes.push([p.id, ...p.pos, { nodeWeight: Math.max(MOUNT_MIN_KG, Math.ceil(load * (STABILITY_DT / MOUNT_RATIO) ** 2 * 10) / 10), collision: false, selfCollision: false, group: '' }]);
+    for (const t of links) beams.push([p.id, t.id]);
+  }
+  if (!nodes.length) return;
+  root.nodes = [...(Array.isArray(root.nodes) ? root.nodes : [['id', 'posX', 'posY', 'posZ']]), ...nodes];
+  root.beams = [...(Array.isArray(root.beams) ? root.beams : [['id1:', 'id2:']]), { ...MOUNT, beamType: '|NORMAL', breakGroup: '', deformGroup: '', optional: false }, ...beams];
+}
+
 /** Distance from p to the plane through a, b and c (∞ when they're in a line). */
 export function planeDistance(p: V3, a: V3, b: V3, c: V3): number {
   const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
