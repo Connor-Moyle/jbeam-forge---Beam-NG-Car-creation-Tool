@@ -3316,6 +3316,22 @@ const scenarios = [
       const wantNm = u.torqueUnit === 'lbft' ? 380 / 0.737562 : 380;
       assert(Math.abs(pk.nm - wantNm) < 1 && pk.nmRpm === 4500 && Math.abs(pk.kw - want) < 1 && pk.kwRpm === 6800, `the curve hits the typed figures (${JSON.stringify(pk)})`);
       await page.getByRole('button', { name: 'Back' }).first().click();
+      // PRACTICE_SOUND=<preset>: the engine designed as that preset, with the sound worked out from it.
+      if (process.env.PRACTICE_SOUND) {
+        await page.getByTestId('engine-design').click();
+        await page.getByTestId(`engine-preset-${process.env.PRACTICE_SOUND}`).click();
+        const began = Date.now();
+        await page.getByTestId('engine-sound-make').click();
+        const own = async () => ((await hook(page, 'projectDoc')).features.sound?.blends ?? []).filter((b) => b.made);
+        for (let i = 0; i < 3000 && !(await own()).length; i++) await page.waitForTimeout(100);
+        const made = await own();
+        const doc = await hook(page, 'projectDoc');
+        console.log(`      ${process.env.PRACTICE_SOUND}: ${made.map((b) => `${b.name} (${b.samples.length})`).join(', ')} in ${Math.round((Date.now() - began) / 1000)} s`);
+        assert(made.length === 2 && made.every((b) => b.samples.length >= 12), 'the engine’s own sound, for its intake and its exhaust');
+        assert(Object.values(doc.powertrain.engine.edits.texts ?? {}).filter((t) => made.some((b) => t.includes(b.id))).length >= 2, `set as the engine’s voice (${JSON.stringify(doc.powertrain.engine.edits.texts)})`);
+        await shot(page, 'practice-engine-sound');
+        await page.getByRole('button', { name: 'Back' }).first().click();
+      }
       // The rest of a finished car: every opening part hinged, plates, a hitch and nitrous, folding mirrors, a second configuration.
       await page.getByTestId('workspace-moving').click();
       await page.getByTestId('moving-parts').waitFor();

@@ -1,0 +1,118 @@
+## 0.15.1: game suspensions front and rear
+- New structure no longer gets node names the game's wheels already use (fw1l, rw1r). Older projects are told which part to regenerate.
+- An axle is only driven when it brings its own differential. Before, a rear-drive car with an ETK front end sent 40% of its torque to nothing.
+## 0.15.0: a tidier window laid out like Blender
+- One Properties column on the right with a strip of icons, instead of ten unlabelled panel buttons on the toolbar.
+- The 3D view has its own header: edit nodes, mesh, nodes and beams, X-ray and the material channel.
+- Workspaces go in the order a car comes together, and Suspension got its own.
+- The JBeam file and test results open below the view.
+- Properties on the left or right, words on toolbar buttons, and which workspace a project opens on, all in Settings.
+- [B]Fixed:[/B] exports with a game engine or gearbox fitted refused to go; engine mounts and borrowed meshes went missing; engine mods were written to the wrong folder; Export was greyed out for tyre, wheel, panel and engine mods.
+## 0.14.1: cars that spawn in the game
+- [B]Exported cars no longer explode on spawn.[/B] Every export is checked node by node against the game's 2000 Hz physics, and light nodes are given enough weight for their beams.
+- Parts are held all round, so windows and panels stop pivoting on one edge and dropping.
+- Fitting a game suspension puts your wheels, brakes and hubs on its hubs, and they spin and steer with it.
+- Generate options: best for each part, convex hull, follow the surface, simplified or boxes, with a detail level.
+## 0.14.0: the Engine workspace and engine designer
+- Engine workspace: the camera glides to the engine, the car turns see-through, and it slowly orbits.
+- Engine designer: layout, cylinders, bore, stroke, valvetrain, cams, induction, fuel, tune and revs, with power, torque, weight and reliability as you go.
+- Import an engine from a car you exported from Automation.
+- Tutorials for every script template, Triggers, Moving parts and JBeam.
+- The practice car got a proper engine bay.
+- Test Mode went from timing out to under 30 seconds.
+## 0.13.2: an E30 practice car, credits, and saves that carry over
+- The practice car is a BMW E30 (by zairiq-zairiq-123-pixar-cars-bfdi on Sketchfab, CC BY 4.0), smoothed and split into parts.
+- Help > Credits lists everyone's work, and a mod made from the practice car carries the credit.
+- Projects from every earlier version open here, with the original kept beside the first save.
+## 0.13.1: the Modelling workspace
+- Reshape a mesh in the app: points, edges and faces, extrude, fill, flip and delete. Your model file is never changed.
+- If you save the model again in Blender, it asks which version to keep.
+- Suspension check: tyre gaps at full bump and at rest, and ground clearance.
+- Skin studio in three steps.
+- [B]Fixed:[/B] the "toFixed" export crash, dropdowns opening behind windows, scripts failing after pressing R, and the app slowing down over time.
+## 0.13.0: workspaces, JBeam editing, part mods and the Skin studio
+- A tour on first start, and a help centre.
+- Workspaces: one tab per job.
+- JBeam workspace: nodes, beams and triangles in tables with exact values, checks, logical names and bulk edits.
+- Moving parts and Triggers: clickable spots on the car wired to actions.
+- The app reloads your model when you save it in Blender.
+- Skin studio: lays the body out like a skin template, saves PNG and SVG templates, and turns the painted one into an in-game skin.
+- Textures go into the mod as DDS.
+- New kinds of mod: engines, tyres, wheels and body panels for the game's cars.
+- Themes, density and a keymap editor.
+- Extensions can import models. A BeamNG vehicle importer and a CMS 2021 one come as examples.
+- Ported mods say what they came from, and can't be sold.
+- Undo goes one action at a time.
+## 0.12.0: builders, paint studio, vinyls, sound, props and cameras
+(Shipped inside 0.13.0, never on its own.)
+- 16 ready-made vehicle scripts (wipers, windows, mirrors, sunroof, pop-up headlights, active wing, launch control, head unit and more), with a Lua editor and a test runner.
+- Extensions: your own commands, templates and project edits.
+- A configurations manager with cards, comparing, and .pc import.
+- Studio pictures for the vehicle selector.
+- Rear, front or all-wheel drive between axles from different cars.
+- Downloads: the app's own updates and rollbacks, plus textures and meshes.
+- Engine, gearbox and driveline builders: drag the dyno curve, space the ratios, choose the diffs.
+- Fit several engines, and pick which of the game's other parts ship as choices.
+- Any of the game's engine sounds, with a rev preview.
+- Paints, a paint studio, a vinyl editor and a material brush.
+- Channel views, UV tools and baked ambient occlusion.
+- Steering wheel, needles, pedals and handbrake that move, and interior cameras.
+- [B]Fixed:[/B] hinged doors swung past their stop.
+## 0.11.0: tuning in game, lights, glass, configurations and publishing
+- Hinge preview with a swing slider.
+- Mark settings as adjustable and they show in the game's Tuning menu.
+- Lights glow with the game's electrics, and glass shatters.
+- Configurations, each with its own .pc, info file and picture.
+- Prepare for the repository: a checklist, the zip, the pictures and the listing text.
+## 0.10.0: engines, gearboxes and a proper gizmo
+- Move, rotate and scale with G, R and S, like Blender.
+- 157 engines and 194 gearboxes from the game, fitted to your car with their jbeam.
+- Use your own meshes on a fitted suspension.
+- Game parts come in with their textures.
+- Test Mode shows the car's mesh bending, or one part alone.
+## 0.9.0: the suspension workshop
+- 145 complete suspensions read from your own game: pick the type, brand and car, and fit it to an axle.
+- The suspension's own jbeam comes over, renamed, moved and attached to your body.
+- Tune camber, caster, toe, offset, springs and dampers, still adjustable in game.
+## 0.8.5: move anything, mirror it, place objects at the wheels
+- Move, turn, resize, mirror and duplicate any mesh.
+- Texture scale, offset and rotation per part.
+- Calipers, discs and hubs go to the corner you pick, or all four.
+- Hinges for doors, hoods and trunks.
+- [B]Fixed:[/B] Assetto Corsa helper meshes covering the real ones, gloss maps, and renamed car data.
+## 0.8.4: your own library folders, and BeamNG's suspension parts
+- Add your own folders of materials and objects. They're scanned at every start.
+- 1,030 suspension, brake and steering parts read from your game.
+## 0.8.3: bring your Assetto Corsa cars over
+- Import .kn5 models with their materials and textures.
+- Import a whole Assetto Corsa car: model, skins, data and specs.
+- Three digital dashes in the objects library.
+## 0.8.2: the objects library
+- 58 ready-made calipers and discs, with previews.
+- Placement: position, rotation and scale for any imported model.
+## 0.8.1: the materials pack
+- 284 materials: carbon, leathers, fabrics, metals, plastics, wood and 195 flags.
+- Studio reflections, so metal looks like metal.
+- Import whole material packs.
+## 0.8.0: materials
+- Every material and texture from your model comes into the project, and exports in the format the game's cars use.
+- A full material editor: four layers, every texture slot, car paint, and the game's own materials.
+- 34 presets, your own library, and .jbmat files to share.
+- Merge duplicate materials, or drag one onto the car.
+## 0.7.1: mesh names and model export
+- Meshes are named after their part.
+- Export the model back out as .glb or .dae.
+- Split meshes at the centre line.
+- [B]Fixed:[/B] FBX projects opening with every mesh unassigned.
+## 0.7.0: editing and focus mode
+- Edit nodes and beams by hand: box select, move, symmetry, soft-move, connect, merge and split.
+- Focus mode and X-ray.
+- The command palette (Ctrl+K), a live jbeam panel and weight balance.
+- Undo survives saving.
+- Automatic prices and weights, based on the game's cars.
+## 0.6.0: the first build
+- Import DAE, FBX, OBJ, glTF and STL.
+- Parts sorted from mesh names, and mesh splitting.
+- Nodes and beams generated for every part.
+- Export of a complete mod, checked before it's written.
+- The physics sandbox: drops, crashes and stress colours.

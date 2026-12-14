@@ -668,6 +668,25 @@ export function registerIpcHandlers(services: HandlerServices): void {
     },
     z.object({ name: z.string().regex(/^[a-z0-9_-]{1,80}$/), obj: z.string().max(64 * 1024 * 1024), mtl: z.string().max(1024 * 1024) }),
   );
+  const madeSounds = join(dirname(services.paintedTextures), 'engine-sounds');
+  registerInvoke(
+    'powertrain:writeSounds',
+    async ({ files }) => {
+      await mkdir(madeSounds, { recursive: true });
+      for (const f of files) {
+        await writeFile(join(madeSounds, f.name), f.bytes);
+        projects.grantFile(join(madeSounds, f.name));
+      }
+      return { dir: madeSounds };
+    },
+    z.object({ files: z.array(z.object({ name: z.string().regex(/^[a-z0-9_-]{1,80}\.wav$/), bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= 2 * 1024 * 1024) })).min(1).max(100) }),
+  );
+  registerInvoke(
+    'powertrain:readSound',
+    // Only the app's own made sounds, by name.
+    async ({ path }) => readFile(join(madeSounds, basename(path))).catch(() => null),
+    z.object({ path: z.string().max(1000).regex(/[a-z0-9_-]+\.wav$/) }),
+  );
   registerInvoke('powertrain:importMod', async (_req, event) => {
     const settings = services.settings.get();
     const mods = settings.beamngUserDir ? join(settings.beamngUserDir, 'mods') : undefined;

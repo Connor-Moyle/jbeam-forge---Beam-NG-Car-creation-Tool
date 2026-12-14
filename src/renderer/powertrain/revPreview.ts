@@ -36,20 +36,20 @@ export class RevPreview {
   mode: 'samples' | 'synth' | null = null;
 
   /** Start: the blend's samples when they load, else the synthesizer. */
-  async start(blend: string | null, cylinders: number): Promise<'samples' | 'synth'> {
+  async start(blend: string | null, cylinders: number, made: readonly Sample[] = []): Promise<'samples' | 'synth'> {
     this.stop();
     const ctx = new AudioContext();
     this.ctx = ctx;
     this.master = ctx.createGain();
     this.master.gain.value = 0.5;
     this.master.connect(ctx.destination);
-    let samples: Sample[] = [];
+    let samples: Sample[] = [...made];
     if (blend) samples = await call('beamng:soundSamples', { name: blend }).catch(() => []);
     if (samples.length) {
-      const pick = samples.length > MAX_SAMPLES ? samples.filter((_, i) => i % Math.ceil(samples.length / MAX_SAMPLES) === 0) : samples;
+      const pick = samples.length > MAX_SAMPLES && !made.length ? samples.filter((_, i) => i % Math.ceil(samples.length / MAX_SAMPLES) === 0) : samples;
       const loaded = await Promise.all(
         pick.map(async (s) => {
-          const bytes = await call('beamng:soundFile', { path: s.path }).catch(() => null);
+          const bytes = await call(made.length ? 'powertrain:readSound' : 'beamng:soundFile', { path: s.path }).catch(() => null);
           if (!bytes) return null;
           try {
             return { s, buffer: await ctx.decodeAudioData(bytes.slice().buffer) };

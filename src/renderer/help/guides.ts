@@ -202,7 +202,7 @@ export const GUIDES: Guide[] = [
     title: 'Workspaces, panels and keys',
     summary: 'Finding your way around the window.',
     sections: [
-      { text: 'The tabs at the top are workspaces: each arranges the panels for one job (Parts, Modelling, Materials, JBeam, Suspension, Engine, Moving parts, Triggers, Scripts, Testing), in the order a car comes together. The 3D view stays in the middle; the column on its right is Properties, with a strip of tabs down its side for the Inspector, materials, paints, suspension, engine, configurations, extras and the libraries. Change a layout by dragging panel tabs; View → Reset Layout puts it back.' },
+      { text: 'The tabs at the top are workspaces: each arranges the panels for one job (Parts, Modelling, Materials, JBeam, Suspension, Engine, Sound, Moving parts, Triggers, Systems, Scripts, Testing), in the order a car comes together. The 3D view stays in the middle; the column on its right is Properties, with a strip of tabs down its side for the Inspector, materials, paints, suspension, engine, configurations, extras and the libraries. Change a layout by dragging panel tabs; View → Reset Layout puts it back.' },
       {
         heading: 'Keys worth knowing',
         steps: ['{key:palette}: the command palette, which finds any part, panel or action by name.', '{key:focus}: focus the selection. {key:frameAll}: frame everything.', '{key:editMode}: edit nodes and beams.', '{key:shortcuts}: every key. Change any of them in Settings → Keymap.'],
@@ -343,6 +343,8 @@ export const GUIDES: Guide[] = [
     summary: 'What makes it go.',
     sections: [
       { text: 'Pick an engine from the game’s cars, or make your own with the engine builder: torque curve, rev limit, weight, sound. The gearbox builder sets the ratios; the driveline sends power to the axles you choose.' },
+      { text: 'An engine you design can have its own sound, worked out from how it’s built: a cross-plane V8 burbles, a flat-plane one screams, a boxer four rumbles on unequal headers. Press Make its own sound under the design.' },
+      { text: 'A car can carry several engines, gearboxes and suspensions. Players choose between them in the game, and each of your configurations can use its own.' },
       { tip: 'Standalone engine mods: New mod → Engine makes an engine that fits any car with a matching engine slot.' },
     ],
   },
@@ -381,6 +383,7 @@ export const GUIDES: Guide[] = [
           'Export checks the mod first: missing slots, loose nodes, materials without textures. Errors must be fixed; warnings can wait.',
           'The mod is written as a folder or zip into your BeamNG mods folder (set in Settings → BeamNG.drive).',
           'In the game, open the vehicle selector. After another export, Ctrl+R reloads the car.',
+          'Still working on it? Use Live in the toolbar instead: it starts the game with your car and puts your changes on it as you go.',
         ],
       },
       { tip: 'Ported content: if a model came from another game, say so in the mod’s description, only use games you own, and never sell it.' },

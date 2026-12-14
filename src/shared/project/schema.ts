@@ -667,6 +667,8 @@ export const SoundBlendSchema = z.object({
   rpmScale: z.number().positive(),
   /** The user's recordings: absolute paths, each at the rpm it was recorded. */
   samples: z.array(z.object({ file: z.string().min(1), rpm: z.number().positive(), load: z.number().min(0).max(1) })),
+  /** Worked out from the engine designer's engine: what of the design it was made from, and which end it's heard at. */
+  made: z.object({ design: z.string(), voice: z.enum(['exhaust', 'intake']) }).optional(),
 });
 
 /** The car's sounds (v26): what the Sound tab sets. Everything is written into the mod's own files only. */

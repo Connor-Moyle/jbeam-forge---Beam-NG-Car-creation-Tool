@@ -14,7 +14,9 @@ import { engineModel, engineModelObj } from '@shared/powertrain/engineModel';
 import { projectStore } from '@renderer/app/stores/project';
 import { useSceneStore } from '@renderer/app/stores/scene';
 import { useUiStore } from '@renderer/app/stores/ui';
+import { isInGame } from '@renderer/diagnostics/inGame';
 import { call } from '@renderer/diagnostics/ipc';
+import { makeEngineSound } from '@renderer/sound/engineSound';
 import { confirmImport } from '@renderer/import/importFlow';
 import { setPlacement } from '@renderer/import/PlacementDialog';
 import { defaultSettings, stageImport } from '@renderer/import/pipeline';
@@ -640,6 +642,12 @@ export function fitDesignedEngine(design: EngineDesign, set: SuspensionSet): Pro
     const data = useSetData.getState().data[set.id];
     if (data && projectStore.getState().doc?.powertrain.engine?.setId === set.id) applyEngineDesign(design, designTarget(data.parts, data.root));
   });
+}
+
+/** The same, then works out its sound (the engine can be used meanwhile): its own undo step. */
+export async function fitDesignedEngineWithSound(design: EngineDesign, set: SuspensionSet): Promise<void> {
+  await fitDesignedEngine(design, set);
+  if (design.layout !== 'electric' && !isInGame()) void makeEngineSound();
 }
 
 /**

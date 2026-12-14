@@ -56,7 +56,7 @@ function interactive(): Guide[] {
   };
   const jbeam = jbeamLesson();
   return [
-    lessonEntry('tutorial-tour', 'Tutorials: getting started', 'The tour: a practice car, start to finish', 'Five minutes on a ready-made practice car: sort it into parts, set materials, generate the structure and look at it. The best first step.', tour, {
+    lessonEntry('tutorial-tour', 'Tutorials: getting started', 'The tour: a practice car, start to finish', 'Six minutes on a ready-made practice car: sort it into parts, set materials, generate the structure, and see where everything else is. The best first step.', tour, {
       label: 'Start the tour',
       run: () => void startTutorial(),
     }),
@@ -178,7 +178,7 @@ const WRITTEN: Guide[] = [
     title: 'Suspension, wheels and brakes',
     summary: 'A working suspension from one of the game’s cars, fitted to yours.',
     sections: [
-      { steps: ['Suspension workspace → Set up axles. Front and rear axles are placed from your wheels.', 'Pick the front axle: choose a type (strut, double wishbone, solid axle…), a brand, then a car. The preview shows it on yours.', 'Fit. Nudge it with the arrows if it needs moving.', 'Do the same for the rear.', 'Suspension check: ride height and whether the wheels sit in the arches.', 'Brakes & diff: brake torque, handbrake, tyre pressure, ABS and the differential.', 'Tuning: the suspension’s springs, dampers and ride height.'] },
+      { steps: ['Suspension workspace → Set up axles. Front and rear axles are placed from your wheels.', 'Pick the front axle: choose a type (strut, double wishbone, solid axle…), a brand, then a car. The preview shows it on yours.', 'Fit. Nudge it with the arrows if it needs moving.', 'Do the same for the rear.', 'Suspension check: ride height and whether the wheels sit in the arches.', 'Brakes & diff: brake torque, handbrake, tyre pressure, ABS and the differential.', 'Tuning: the suspension’s springs, dampers and ride height.', 'Want a choice? More from the game adds another car’s suspension (drift and long-travel ones too). Players pick between them in the parts menu, and each configuration can have its own.'] },
     ],
   },
   {
@@ -187,7 +187,7 @@ const WRITTEN: Guide[] = [
     title: 'An engine from the game, made your own',
     summary: 'Pick an engine from one of the game’s cars and change anything about it.',
     sections: [
-      { steps: ['Engine panel → Choose engine: type, brand, car. Fit.', 'Build: the engine builder opens.', 'Drag the torque curve, or scale or stretch it to a new rev limit. Power is drawn with it.', 'Or open Set the figures (advanced) and type the peak torque and power you want, each at its rpm, and the rev limit; Shape the curve to these.', 'Change idle, rev limit, inertia, cooling (radiator, coolant, oil), damage limits, turbo and sound in the list.', 'Press the game-pad button next to any setting to let players change it in the game’s tuning menu, and set its range.', 'Make a version of a part (a race radiator): the copy button next to its name, then change its numbers. It shows next to the original in the parts menu.', 'Choose a gearbox the same way.'] },
+      { steps: ['Engine panel → Choose engine: type, brand, car. Fit.', 'Build: the engine builder opens.', 'Drag the torque curve, or scale or stretch it to a new rev limit. Power is drawn with it.', 'Or open Set the figures (advanced) and type the peak torque and power you want, each at its rpm, and the rev limit; Shape the curve to these.', 'Change idle, rev limit, inertia, cooling (radiator, coolant, oil), damage limits, turbo and sound in the list.', 'Press the game-pad button next to any setting to let players change it in the game’s tuning menu, and set its range.', 'Make a version of a part (a race radiator): the copy button next to its name, then change its numbers. It shows next to the original in the parts menu.', 'Choose a gearbox the same way.', 'More from the game adds further engines to choose between. If one sits too high for your car, you’re told by how much.'] },
       { tip: 'Settings → General → Advanced mode lists every number the game has, not just the usual ones.' },
     ],
   },
@@ -195,15 +195,15 @@ const WRITTEN: Guide[] = [
     id: 'tutorial-engine-design',
     group: 'Tutorials: engine, gearbox and wheels',
     title: 'Designing your own engine',
-    summary: 'Cylinders, layout, displacement and induction, with its own 3D model.',
-    sections: [{ steps: ['Engine workspace → Designer.', 'Start from a preset (kei three to W16, diesels, rotary, electric) or the default.', 'Change layout and cylinders, bore and stroke, valvetrain, cams, compression, induction and boost, fuel, intake and exhaust, redline.', 'Watch the power, torque and weight update.', 'Fit it with my design: it takes a matching game engine’s physics and your design’s curve and weight.', 'Want exact figures? Back on the Engine panel press Build, then Set the figures (advanced).', 'Build its own 3D model: an engine made from your design, one cylinder repeated per cylinder.'] }],
+    summary: 'Cylinders, layout, displacement and induction, with its own 3D model and its own sound.',
+    sections: [{ steps: ['Engine workspace → Designer.', 'Start from a preset (kei three to W16, diesels, rotary, electric) or the default.', 'Change layout and cylinders, bore and stroke, valvetrain, cams, compression, induction and boost, fuel, intake and exhaust, redline.', 'Watch the power, torque and weight update.', 'Fit it with my design: it takes a matching game engine’s physics and your design’s curve and weight.', 'Want exact figures? Back on the Engine panel press Build, then Set the figures (advanced).', 'Build its own 3D model: an engine made from your design, one cylinder repeated per cylinder.', 'Make its own sound: recordings worked out from the firing order, bore, cams, boost and exhaust, at every rev range, on and off the throttle. It takes a minute or two.', 'Listen in the Sound workspace: Play, then move the revs and throttle.', 'Changed the design since? It says so, and Make it again brings the sound up to date.'] }],
   },
   {
     id: 'tutorial-gearbox',
     group: 'Tutorials: engine, gearbox and wheels',
     title: 'Gearbox and driveline',
     summary: 'Gear ratios, shift points and which wheels are driven.',
-    sections: [{ steps: ['Engine panel → Choose gearbox (manual, automatic, DCT, CVT, sequential).', 'Build: set each ratio, or spread them from first to top gear. Road speed per gear is shown.', 'Automatics: set the shift points.', 'Driveline: rear, front or all-wheel drive, and the centre differential.'] }],
+    sections: [{ steps: ['Engine panel → Choose gearbox (manual, automatic, DCT, CVT, sequential).', 'Build: set each ratio, or spread them from first to top gear. Road speed per gear is shown.', 'Automatics: set the shift points.', 'Driveline: rear, front or all-wheel drive, and the centre differential.', 'Add more gearboxes to choose between, as with engines.'] }],
   },
   {
     id: 'tutorial-race-version',
@@ -217,14 +217,14 @@ const WRITTEN: Guide[] = [
     group: 'Tutorials: finishing and sharing',
     title: 'Configurations and vehicle details',
     summary: 'The versions of the car players spawn, with their pictures and info.',
-    sections: [{ steps: ['Configurations (toolbar) → New, or copy one.', 'Choose the part for every slot that differs, and its paint.', 'Set its type (Factory, Custom, Race, Police…), years, how common it is and its value.', 'Make one the default.', 'Body style, country and years for the whole car: Inspector with nothing picked.', 'Export draws a picture for each configuration.'] }],
+    sections: [{ steps: ['Configurations (toolbar) → New, or copy one.', 'Working on a car from the game? The list at the top opens another of its configurations. Parts it doesn’t use are hidden and kept.', 'Choose the part for every slot that differs, and its paint.', 'Set its type (Factory, Custom, Race, Police…), years, how common it is and its value.', 'Make one the default.', 'Body style, country and years for the whole car: Inspector with nothing picked.', 'Export draws a picture for each configuration.'] }],
   },
   {
     id: 'tutorial-test',
     group: 'Tutorials: finishing and sharing',
-    title: 'Testing: here and in the game',
-    summary: 'The quick sandbox check, then the real thing.',
-    sections: [{ steps: ['Press Test: the car drops into the sandbox and settles.', 'Read the Test results: weight, balance, anything sagging, shaking or coming loose.', 'Swing the doors and drop it from a height.', 'Stop Test, fix what it found, test again.', 'Export, start BeamNG and spawn it (Ctrl+R in the game reloads it after another export).', 'Or press F10 in the game with JBeam Forge in the game installed, and use Drive it.'] }],
+    title: 'Testing: here, and live in the game',
+    summary: 'The quick sandbox check, then your car in the real game while you work on it.',
+    sections: [{ steps: ['Press Test: the car drops into the sandbox and settles.', 'Read the Test results: weight, balance, anything sagging, shaking or coming loose.', 'Swing the doors and drop it from a height.', 'Stop Test, fix what it found, test again.', 'Live (toolbar) starts BeamNG on a flat map with your car. Pick another map in the Testing workspace if you like.', 'Change something here, then Apply: the car in the game changes. Update as I change applies each change by itself, about a second later.', 'The Testing workspace runs checks in the game (doors, rams, a drop, the skidpad, a pole) and tunes springs, dampers and torque while you drive.'] }],
   },
   {
     id: 'tutorial-export',
@@ -238,7 +238,7 @@ const WRITTEN: Guide[] = [
     group: 'Tutorials: finishing and sharing',
     title: 'JBeam Forge inside the game (F10)',
     summary: 'Edit the car you’re driving, and drive your edit in the game’s physics.',
-    sections: [{ steps: ['Settings → BeamNG.drive → JBeam Forge in the game → Install (or Downloads → Application).', 'Start BeamNG and get in a car.', 'Press F10: JBeam Forge opens over the game.', 'The car I’m driving: opens it with its configuration.', 'Change what you like. On the car draws your structure on the car you’re in.', 'Drive it: installs your mod and spawns it.', 'Press F10 to get back to driving.'] }],
+    sections: [{ steps: ['Settings → BeamNG.drive → JBeam Forge in the game → Install (or Downloads → Application).', 'Start BeamNG and get in a car.', 'Press F10: JBeam Forge opens over the game.', 'Open this car: opens the car you’re in with its configuration, engine, gearbox and suspension. It takes about half a minute.', 'The view in the middle is the game itself, with your nodes and beams drawn on the car. Switch between Game and Drawn at the top of the view.', 'Change what you like, then Apply. Or turn on Update as I change.', 'Press F10 to get back to driving, and again to come back.', 'Save .zip and JBeam only write to the jbeam_forge_exports folder in the game’s user folder.'] }],
   },
   {
     id: 'tutorial-ai',

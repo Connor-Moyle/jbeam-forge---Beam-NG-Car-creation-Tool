@@ -45,6 +45,7 @@ export const SOFTWARE_CREDITS: Credit[] = [
   { what: 'State', title: 'Zustand and Immer', author: 'Paul Henschel; Michel Weststrate', source: 'https://github.com/pmndrs/zustand', licence: 'MIT' },
   { what: 'File checks', title: 'Zod', author: 'Colin McDonnell', source: 'https://zod.dev', licence: 'MIT' },
   { what: 'Icons', title: 'Lucide', author: 'Lucide contributors', source: 'https://lucide.dev', licence: 'ISC' },
+  { what: 'Engine sounds made from a design (its gas, combustion and sound model, and its exhaust recordings)', title: 'Engine Simulator', author: 'AngeTheGreat (Ange Yaghi)', authorUrl: 'https://www.youtube.com/@AngeTheGreat', source: 'https://github.com/ange-yaghi/engine-sim', licence: 'MIT' },
   { what: 'Zip files', title: 'fflate', author: 'Arjun Barrett', source: 'https://github.com/101arrowz/fflate', licence: 'MIT' },
 ];
 

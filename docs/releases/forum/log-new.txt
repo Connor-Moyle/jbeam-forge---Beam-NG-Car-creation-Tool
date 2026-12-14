@@ -1,0 +1,35 @@
+## 0.21.0: your car, live in the real game
+- [B]Live, from the desktop.[/B] It starts BeamNG on a flat map with the car you're working on. Press Apply and the car in the game changes, or let it update as you go.
+- [B]The F10 viewport is the actual game now,[/B] with your nodes and beams drawn on the real car. You can switch back to the drawn one.
+- [B]Open this car[/B] works on the game's cars. I opened all 41 and checked each copy against the original. It comes with its suspension, engine, gearbox, lights, gauges, sounds and tuning, in about half a minute.
+- [B]Engine sounds made from your design.[/B] Design an engine and press Make its own sound. It works out the firing order, bore, cams, boost and exhaust, and records the engine at every rev range. Built on AngeTheGreat's Engine Simulator (MIT), with nothing extra to download.
+- [B]Systems workspace:[/B] couplers, powertrain devices, controllers, air tanks, torsion bars and any other section the game knows. Make them, change them, or take them off.
+- [B]One configuration at a time:[/B] pick a game car's configuration, the parts it doesn't use are hidden, and you can hop to another whenever you like.
+- Several gearboxes on one car, like you could with engines and suspensions. "More from the game" adds another car's, drift and long-travel suspensions included.
+- Exhaust nodes: where the smoke and the sound come out.
+- Test in the game from the Testing panel: doors, rams, a drop, the skidpad and a pole, with live springs, dampers and torque.
+- The tutorial and guides are redone to cover all of this.
+- [B]Fixed:[/B] borrowed suspensions lost their dampers (about 70 of them) or added hundreds of kilos of false weight; V8s were bolted solid to the body through the exhaust; wheels toed out; doors, hoods and tailgates now latch like the game's; clicks on lights, horn, starter and parking brake did nothing; glass, lamps, paint and aero of a copied car now behave like the original's.
+- Projects save as format v30. Older ones open fine, but 0.20 can't open a v30 one.
+- The first start after updating reads the game's parts again. Takes a few minutes, once.
+## 0.20.1: Downloads work
+- [B]The Downloads window actually works now.[/B] It pulls from the app's own GitHub: 284 materials, 89 ready-made meshes and 27 vehicle scripts. Every file is checked before it's installed.
+## 0.20.0: just the jbeam, BeamNG-style rows, hinges, hydraulics and aero
+- [B]Just the jbeam:[/B] a way to use the app if you do the model in Blender. Export > JBeam only writes the jbeam, configs and info.json, and every object keeps the name it has in your model file.
+- [B]BeamNG-style rows:[/B] a new way to generate, laying nodes out in rows and columns like the game's own cars, with rigidifier nodes inside each panel.
+- [B]Hinge editor:[/B] the hinge line as numbers, lean, tilt and twist, how far it opens, latch, handles, pop-open force and strength presets.
+- [B]Hydraulics:[/B] pick two nodes and make a ram, driven by the controls or its own keys.
+- [B]Aerodynamics[/B] on every part, automatic or by hand, and an Aero view that colours what catches air.
+- Start from a game car, right from the home screen.
+- The app tells you when a new version is out.
+- Settings > Features: a switch for every tool.
+- Part-only mods work properly (a spoiler, some seats, a bumper for a game car).
+- In the game, Save .zip and JBeam only write to jbeam_forge_exports.
+- Projects save as format v29.
+## 0.19.11: see a suspension's jbeam as you move it
+- Drag an arm of a fitted suspension and the jbeam preview changes with it.
+- Mirror to the other side copies your moves across the car. Reset moves puts them back.
+- Changing an axle's Position moves the suspension fitted to it.
+## 0.19.10: a stock suspension moves its arms, not its shape
+- Setting the track used to stretch the whole suspension. Now the hubs slide out, the arms, links and driveshafts lengthen, and the subframe and rack stay put.
+- Move any arm, hub, shock or spring yourself and its nodes follow on export.

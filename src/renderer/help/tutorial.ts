@@ -49,7 +49,7 @@ export function tourSteps(): TourStep[] {
     {
       id: 'welcome',
       title: 'Welcome to JBeam Forge',
-      body: 'This practice car is a BMW E30 (credited in Help → Credits). Like a model you would bring in from Blender, it comes apart: doors, bonnet, boot lid, spoiler, wings, side skirts, bumpers, glass, lights, seats, steering wheel, engine and wheels are each their own piece. In a few steps you will turn it into a BeamNG mod. It takes about five minutes and you can skip at any time.',
+      body: 'This practice car is a BMW E30 (credited in Help → Credits). Like a model you would bring in from Blender, it comes apart: doors, bonnet, boot lid, spoiler, wings, side skirts, bumpers, glass, lights, seats, steering wheel, engine and wheels are each their own piece. In a few steps you will turn it into a BeamNG mod. It takes about six minutes and you can skip at any time.',
     },
     {
       id: 'viewport',
@@ -170,16 +170,40 @@ export function tourSteps(): TourStep[] {
       body: 'The spots players click in the game: door handles, a horn button, light switches. Add one, click on the car where it goes, and pick what it does.',
     },
     {
-      id: 'panels',
-      title: 'Engine, suspension, paints and more',
-      target: '[data-testid="toggle-powertrain"]',
-      body: 'These buttons open the engine and gearbox builder, suspension, configurations, paints, extras and the objects library.',
+      id: 'suspension-tab',
+      title: 'Suspension and wheels',
+      target: '[data-testid="workspace-suspension"]',
+      body: 'Fit a real working suspension from any of the game’s cars, front and rear, drift and long-travel ones included. Add more than one, and players choose between them in the game.',
+    },
+    {
+      id: 'engine-tab',
+      title: 'Engines and gearboxes',
+      target: '[data-testid="workspace-engine"]',
+      body: 'Take an engine and gearbox from the game, or design your own: cylinders, cams, boost, exhaust. A designed engine gets its own power curve, its own 3D model, and its own sound, worked out from how it’s built.',
+    },
+    {
+      id: 'systems-tab',
+      title: 'Systems',
+      target: '[data-testid="workspace-systems"]',
+      body: 'Everything else a game car can have: couplers (hitches, parts that detach), air tanks, controllers and powertrain devices. Make them, change them, or take them off.',
     },
     {
       id: 'scripts',
       title: 'Working features',
       target: '[data-testid="workspace-scripts"]',
       body: 'The Scripts workspace adds wipers, electric windows, a head unit, folding mirrors and more from templates, with no code needed (or write your own Lua).',
+    },
+    {
+      id: 'configs',
+      title: 'Configurations',
+      target: '[data-testid="toggle-configs"]',
+      body: 'The versions of your car players can spawn: a base model, a sport, a race car. Each picks its own parts, engine, suspension and paint.',
+    },
+    {
+      id: 'live',
+      title: 'See it in the real game',
+      target: '[data-testid="toolbar-live"]',
+      body: 'Live starts BeamNG.drive on a flat map with this car. Change something here and press Apply, and the car in the game changes too. Update as I change does it by itself.',
     },
     {
       id: 'export',
@@ -191,7 +215,7 @@ export function tourSteps(): TourStep[] {
       id: 'done',
       title: 'That’s the tour',
       target: '[data-testid="open-help"]',
-      body: `The Help centre (${keyFor('help')}) has step-by-step guides and examples, and can replay this tour. Keep the practice car to play with, or start your own mod.`,
+      body: `The Help centre (${keyFor('help')}) has step-by-step guides and examples, and can replay this tour, and each workspace offers its own short tutorial the first time you open it. In the game, F10 opens JBeam Forge on the car you’re driving. Keep the practice car to play with, or start your own mod.`,
     },
   ];
 }

@@ -1,0 +1,99 @@
+[CENTER][SIZE=7][B]JBeam Forge[/B][/SIZE]
+[SIZE=4]Turn a 3D car model into a working BeamNG.drive mod without hand-writing a line of jbeam.[/SIZE]
+
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/hero.png[/IMG]
+
+[SIZE=5][B][URL='https://github.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/releases/latest']Download the latest version (0.21.0)[/URL][/B][/SIZE]
+Windows and Linux. Free and open source.[/CENTER]
+
+Hey all. I got sick of the gap between "I've got a nice model of a car" and "I've got a car that actually spawns", so I built this. You bring the model. Forge sorts out the parts, builds the nodes and beams, lets you edit every bit of it, tests it, and writes a mod you can drop into the game.
+
+[SIZE=5][B]What's new in 0.21[/B][/SIZE]
+[LIST]
+[*][B]Live:[/B] start the real game from the app with your car in it, and watch your changes turn up as you make them.
+[*][B]F10 in the game:[/B] the viewport is the game itself now, with your nodes and beams drawn on the car you're sitting in.
+[*][B]Open any of the game's cars[/B] and change anything on it.
+[*][B]Engine sounds made from the engine you design,[/B] built on AngeTheGreat's Engine Simulator.
+[*][B]Couplers, powertrain devices, controllers, air tanks[/B] and the rest of what the game has, all editable.
+[/LIST]
+
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/ingame.png[/IMG]
+
+[SIZE=5][B]What it does[/B][/SIZE]
+[SPOILER="Model, parts and materials"]
+[LIST]
+[*]Import DAE, FBX, OBJ, glTF and STL, or an Assetto Corsa car.
+[*]Sorts your meshes into parts by name, and splits merged models.
+[*]Full material editor, the game's own materials, paints, a paint studio, vinyls and a Skin studio.
+[*]Save the model again in Blender and the app reloads it.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/classify.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/materials.png[/IMG]
+[/SPOILER]
+[SPOILER="Nodes, beams and testing"]
+[LIST]
+[*]Generates the structure for every part, laid out like the game's own cars.
+[*]Edit nodes, beams and triangles by hand or in tables, with checks.
+[*]Hinges, latches, hydraulics, triggers, aero, couplers.
+[*]A physics sandbox, then the real game with Live.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/edit.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/hinge.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/sandbox.png[/IMG]
+[/SPOILER]
+[SPOILER="Suspension, engines and sound"]
+[LIST]
+[*]Every suspension, engine and gearbox in the game, fitted to your car with its jbeam.
+[*]Design your own engine, with its own curve, 3D model and sound.
+[*]Several of each on one car, picked in the game's parts menu.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/suspension.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/dyno.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/sound.png[/IMG]
+[/SPOILER]
+[SPOILER="Configurations, systems and export"]
+[LIST]
+[*]Configurations with their own parts, paint, tuning and picture.
+[*]Wipers, windows, mirrors, head units and more from templates, or your own Lua.
+[*]Export checks the mod and tells you what's wrong before the game does.
+[*]Also makes engine, tyre, wheel and body panel mods for the game's cars, or just the jbeam.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/configs.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/systems.png[/IMG]
+[/SPOILER]
+
+[SIZE=5][B]Installing[/B][/SIZE]
+[SPOILER="On your PC"]
+[LIST]
+[*][B]Windows:[/B] run the installer, or the portable exe. It isn't signed, so SmartScreen may complain: More info > Run anyway.
+[*][B]Linux:[/B] the .deb for Ubuntu and friends, or the AppImage for anything else.
+[*]The first time it opens, a short tour shows you around on a practice car.
+[/LIST]
+[/SPOILER]
+[SPOILER="Inside the game (F10)"]
+[LIST]
+[*]In the app: Settings > BeamNG.drive > JBeam Forge in the game > Install.
+[*]Or by hand: download [URL='https://github.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/releases/latest/download/jbeam_forge_ingame.zip']jbeam_forge_ingame.zip[/URL] and put it in your BeamNG mods folder, still zipped.
+[*]Start the game, get in a car, press F10.
+[/LIST]
+[/SPOILER]
+
+[SIZE=5][B]Known problems[/B][/SIZE]
+[LIST]
+[*]Linux isn't tested on a real Linux PC yet, only in a test box.
+[*]A suspension from a very different car may need the odd nudge to fit.
+[*]Making an engine's sound needs the desktop app. The game won't let a mod do it.
+[/LIST]
+
+[SIZE=5][B]Found a bug?[/B][/SIZE]
+Help > Copy Diagnostic Info, then post it here or on [URL='https://github.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/issues']GitHub[/URL].
+
+AI was used to help with porting and some smaller parts. The AI mode in the app is optional, you don't need it for anything.
+
+[SIZE=5][B]Full change log[/B][/SIZE]
+Click a version to open it. The long version of every one is on [URL='https://github.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/blob/main/CHANGELOG.md']GitHub[/URL].
+
+@@LOG@@
+
+Please don't forget this is WIP. Thanks to everyone who's tested it and told me what broke.
+- Fatkiwi

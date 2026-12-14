@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FolderOpen, Plus, Trash2, Volume2 } from 'lucide-react';
+import { AudioLines, FolderOpen, Plus, Trash2, Volume2 } from 'lucide-react';
 import type { JbeamObject } from '@shared/jbeam/parse';
 import { emptySound, type SoundBlend } from '@shared/project/schema';
 import { EMPTY_ARR } from '@shared/empty';
@@ -22,6 +22,8 @@ import { Toggle } from '@renderer/ui/components/Toggle';
 import { FieldList, useFitted } from '@renderer/powertrain/Builder';
 import { setPowertrainField, setPowertrainText } from '@renderer/powertrain/commands';
 import { RevPreview } from '@renderer/powertrain/revPreview';
+import { isInGame } from '@renderer/diagnostics/inGame';
+import { engineSoundState, makeEngineSound, useSoundMaking } from './engineSound';
 import { addBlend, pickBlendSamples, removeBlend, setCabinFilter, setHorn, setLatch, updateBlend } from './commands';
 import styles from '@renderer/powertrain/Builder.module.css';
 
@@ -49,6 +51,7 @@ export function SoundPanel() {
       <ScrollArea className={styles.scroll}>
         <Callout tone="info">Everything here is written into the mod&rsquo;s own files. The game&rsquo;s sounds are read, never changed.</Callout>
         <EngineVoice />
+        <MakeSound />
         <OwnBlends />
         <EngineMix />
         <GearWhine />
@@ -105,7 +108,8 @@ function EngineVoice() {
     preview.current ??= new RevPreview();
     const base = previewable(text);
     preview.current.set(rpm, 0.6);
-    setPlaying(await preview.current.start(base, cylindersOf(`${fitted.name} ${fitted.type}`) ?? 6));
+    const own = blends.find((b) => b.id === blendIdOf(text));
+    setPlaying(await preview.current.start(base, cylindersOf(`${fitted.name} ${fitted.type}`) ?? 6, own?.made ? own.samples.map((s) => ({ path: s.file, rpm: s.rpm, load: s.load })) : []));
   };
   return (
     <FieldGroup title="Engine voice">
@@ -124,11 +128,32 @@ function EngineVoice() {
         );
       })}
       {playing && playing !== 'loading' && (
-        <Field label="Revs" hint={playing === 'synth' ? 'Synthesized: this sound has no recordings the app can play' : 'The game’s recordings, as the game blends them'}>
+        <Field label="Revs" hint={playing === 'synth' ? 'Synthesized: this sound has no recordings the app can play' : 'Played from its recordings, as the game blends them'}>
           <Slider value={rpm} onChange={setRpm} min={600} max={8000} step={10} format={(v) => `${Math.round(v)} rpm`} aria-label="Preview rpm" />
         </Field>
       )}
       {!sounds.length && <p className={styles.note}>Set the BeamNG.drive folder in Settings to list the game&rsquo;s engine sounds.</p>}
+    </FieldGroup>
+  );
+}
+
+/** The designed engine's own sound, worked out from its design. */
+export function MakeSound() {
+  const { fitted } = useFitted('engine');
+  const making = useSoundMaking();
+  const state = useProjectStore(() => engineSoundState());
+  if (!fitted || isInGame() || fitted.edits.design?.layout === 'electric') return null;
+  const designed = !!fitted.edits.design;
+  return (
+    <FieldGroup title="Sound from the design">
+      <p className={styles.note}>{designed ? 'Works out what your engine would sound like from how it’s built: its firing order, bore, cams, boost and exhaust. Takes a minute or two, and the game plays it like any of its own.' : 'Design this engine first (Engine workspace, Design your own): its sound is worked out from the design.'}</p>
+      {state === 'stale' && designed && <Callout tone="warning">You’ve changed the design since its sound was made. Make it again to hear the engine as it is now.</Callout>}
+      <div className={styles.row}>
+        <Button size="sm" icon={AudioLines} variant={state === 'current' ? 'default' : 'primary'} disabled={!designed || !!making} onClick={() => void makeEngineSound()} data-testid="engine-sound-make">
+          {making ? `Making it… ${making.done} of ${making.total}` : state === 'none' ? 'Make its own sound' : 'Make it again'}
+        </Button>
+      </div>
+      <p className={styles.muted}>Uses the engine model from AngeTheGreat’s Engine Simulator.</p>
     </FieldGroup>
   );
 }
@@ -180,11 +205,11 @@ function BlendCard({ blend }: { blend: SoundBlend }) {
         <Input value={blend.name} onChange={(e) => updateBlend(blend.id, { name: e.target.value })} mono aria-label="Sound name" />
         <IconButton icon={Trash2} size="sm" label="Remove this sound" onClick={() => removeBlend(blend.id)} />
       </div>
-      <p className={styles.muted}>{blend.base ? `Copy of ${blend.base}` : 'Your recordings'}</p>
+      <p className={styles.muted}>{blend.base ? `Copy of ${blend.base}` : blend.made ? `Made from your engine design: ${blend.samples.length} recordings` : 'Your recordings'}</p>
       <Field label="Pitch" hint="Each recording is marked as this many times the revs it was made at, so the game plays it slower: above 1 the engine sounds bigger and lazier, below 1 smaller and revvier">
         <Slider value={blend.rpmScale} onChange={(v) => updateBlend(blend.id, { rpmScale: Math.round(v * 100) / 100 })} min={0.5} max={2} step={0.01} format={(v) => `× ${v.toFixed(2)}`} aria-label="Pitch" />
       </Field>
-      {!blend.base && (
+      {!blend.base && !blend.made && (
         <>
           {blend.samples.map((s, i) => (
             <div key={s.file} className={styles.row}>

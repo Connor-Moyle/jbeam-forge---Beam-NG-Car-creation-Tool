@@ -221,6 +221,9 @@ export interface InvokeContract {
   /** Complete engines and gearboxes from the BeamNG install. */
   'powertrain:catalogue': { req: undefined; res: SuspensionSet[] };
   /** Write an engine model the engine designer built (OBJ + MTL) where the project can import it. */
+  'powertrain:writeSounds': { req: { files: { name: string; bytes: Uint8Array }[] }; res: { dir: string } };
+  /** One of the recordings the app made, for the preview; null when it's gone. */
+  'powertrain:readSound': { req: { path: string }; res: Uint8Array | null };
   'powertrain:writeModel': { req: { name: string; obj: string; mtl: string }; res: { path: string } };
   /** Pick a car mod zip (a car exported from Automation) and add its engines and gearboxes to the catalogue; null when cancelled. */
   'powertrain:importMod': { req: undefined; res: { file: string; sets: SuspensionSet[] } | null };
@@ -471,6 +474,8 @@ export const INVOKE_CHANNELS = [
   'powertrain:catalogue',
   'powertrain:importMod',
   'powertrain:writeModel',
+  'powertrain:writeSounds',
+  'powertrain:readSound',
   'panels:catalogue',
   'suspension:set',
   'library:status',

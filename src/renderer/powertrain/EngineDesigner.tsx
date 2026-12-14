@@ -12,8 +12,9 @@ import { Slider } from '@renderer/ui/components/Slider';
 import { TabPanel, Tabs } from '@renderer/ui/components/Tabs';
 import { Toggle } from '@renderer/ui/components/Toggle';
 import { useUnits } from '@renderer/settings/useUnits';
+import { MakeSound } from '@renderer/sound/SoundPanel';
 import { useFitted } from './Builder';
-import { applyEngineDesign, buildEngineModel, fitDesignedEngine, matchingBaseEngine, resetPowertrainEdits, useEngineDraft, restoreGameEngineLook, usePowertrainCatalogue, usePowertrainUi } from './commands';
+import { applyEngineDesign, buildEngineModel, fitDesignedEngineWithSound, matchingBaseEngine, resetPowertrainEdits, useEngineDraft, restoreGameEngineLook, usePowertrainCatalogue, usePowertrainUi } from './commands';
 import styles from './EngineDesigner.module.css';
 
 /**
@@ -318,6 +319,7 @@ export function EngineDesigner() {
                 </Button>
               )}
             </div>
+            <MakeSound />
           </>
         ) : base ? (
           <>
@@ -329,7 +331,7 @@ export function EngineDesigner() {
               .
             </span>
             <div className={styles.row}>
-              <Button size="sm" variant="primary" icon={Wand2} onClick={() => void fitDesignedEngine(design, base)} data-testid="engine-design-fit">
+              <Button size="sm" variant="primary" icon={Wand2} onClick={() => void fitDesignedEngineWithSound(design, base)} data-testid="engine-design-fit">
                 Fit it with my design
               </Button>
               <Button size="sm" onClick={() => usePowertrainUi.getState().show({ kind: 'engine', page: 'pick' })}>

@@ -1,0 +1,634 @@
+[CENTER][SIZE=7][B]JBeam Forge[/B][/SIZE]
+[SIZE=4]Turn a 3D car model into a working BeamNG.drive mod without hand-writing a line of jbeam.[/SIZE]
+
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/hero.png[/IMG]
+
+[SIZE=5][B][URL='https://github.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/releases/latest']Download the latest version (0.21.0)[/URL][/B][/SIZE]
+Windows and Linux. Free and open source.[/CENTER]
+
+Hey all. I got sick of the gap between "I've got a nice model of a car" and "I've got a car that actually spawns", so I built this. You bring the model. Forge sorts out the parts, builds the nodes and beams, lets you edit every bit of it, tests it, and writes a mod you can drop into the game.
+
+[SIZE=5][B]What's new in 0.21[/B][/SIZE]
+[LIST]
+[*][B]Live:[/B] start the real game from the app with your car in it, and watch your changes turn up as you make them.
+[*][B]F10 in the game:[/B] the viewport is the game itself now, with your nodes and beams drawn on the car you're sitting in.
+[*][B]Open any of the game's cars[/B] and change anything on it.
+[*][B]Engine sounds made from the engine you design,[/B] built on AngeTheGreat's Engine Simulator.
+[*][B]Couplers, powertrain devices, controllers, air tanks[/B] and the rest of what the game has, all editable.
+[/LIST]
+
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/ingame.png[/IMG]
+
+[SIZE=5][B]What it does[/B][/SIZE]
+[SPOILER="Model, parts and materials"]
+[LIST]
+[*]Import DAE, FBX, OBJ, glTF and STL, or an Assetto Corsa car.
+[*]Sorts your meshes into parts by name, and splits merged models.
+[*]Full material editor, the game's own materials, paints, a paint studio, vinyls and a Skin studio.
+[*]Save the model again in Blender and the app reloads it.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/classify.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/materials.png[/IMG]
+[/SPOILER]
+[SPOILER="Nodes, beams and testing"]
+[LIST]
+[*]Generates the structure for every part, laid out like the game's own cars.
+[*]Edit nodes, beams and triangles by hand or in tables, with checks.
+[*]Hinges, latches, hydraulics, triggers, aero, couplers.
+[*]A physics sandbox, then the real game with Live.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/edit.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/hinge.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/sandbox.png[/IMG]
+[/SPOILER]
+[SPOILER="Suspension, engines and sound"]
+[LIST]
+[*]Every suspension, engine and gearbox in the game, fitted to your car with its jbeam.
+[*]Design your own engine, with its own curve, 3D model and sound.
+[*]Several of each on one car, picked in the game's parts menu.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/suspension.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/dyno.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/sound.png[/IMG]
+[/SPOILER]
+[SPOILER="Configurations, systems and export"]
+[LIST]
+[*]Configurations with their own parts, paint, tuning and picture.
+[*]Wipers, windows, mirrors, head units and more from templates, or your own Lua.
+[*]Export checks the mod and tells you what's wrong before the game does.
+[*]Also makes engine, tyre, wheel and body panel mods for the game's cars, or just the jbeam.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/configs.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/systems.png[/IMG]
+[/SPOILER]
+
+[SIZE=5][B]Installing[/B][/SIZE]
+[SPOILER="On your PC"]
+[LIST]
+[*][B]Windows:[/B] run the installer, or the portable exe. It isn't signed, so SmartScreen may complain: More info > Run anyway.
+[*][B]Linux:[/B] the .deb for Ubuntu and friends, or the AppImage for anything else.
+[*]The first time it opens, a short tour shows you around on a practice car.
+[/LIST]
+[/SPOILER]
+[SPOILER="Inside the game (F10)"]
+[LIST]
+[*]In the app: Settings > BeamNG.drive > JBeam Forge in the game > Install.
+[*]Or by hand: download [URL='https://github.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/releases/latest/download/jbeam_forge_ingame.zip']jbeam_forge_ingame.zip[/URL] and put it in your BeamNG mods folder, still zipped.
+[*]Start the game, get in a car, press F10.
+[/LIST]
+[/SPOILER]
+
+[SIZE=5][B]Known problems[/B][/SIZE]
+[LIST]
+[*]Linux isn't tested on a real Linux PC yet, only in a test box.
+[*]A suspension from a very different car may need the odd nudge to fit.
+[*]Making an engine's sound needs the desktop app. The game won't let a mod do it.
+[/LIST]
+
+[SIZE=5][B]Found a bug?[/B][/SIZE]
+Help > Copy Diagnostic Info, then post it here or on [URL='https://github.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/issues']GitHub[/URL].
+
+AI was used to help with porting and some smaller parts. The AI mode in the app is optional, you don't need it for anything.
+
+[SIZE=5][B]Full change log[/B][/SIZE]
+Click a version to open it. The long version of every one is on [URL='https://github.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/blob/main/CHANGELOG.md']GitHub[/URL].
+
+[SPOILER="0.21.0: your car, live in the real game"]
+[LIST]
+[*][B]Live, from the desktop.[/B] It starts BeamNG on a flat map with the car you're working on. Press Apply and the car in the game changes, or let it update as you go.
+[*][B]The F10 viewport is the actual game now,[/B] with your nodes and beams drawn on the real car. You can switch back to the drawn one.
+[*][B]Open this car[/B] works on the game's cars. I opened all 41 and checked each copy against the original. It comes with its suspension, engine, gearbox, lights, gauges, sounds and tuning, in about half a minute.
+[*][B]Engine sounds made from your design.[/B] Design an engine and press Make its own sound. It works out the firing order, bore, cams, boost and exhaust, and records the engine at every rev range. Built on AngeTheGreat's Engine Simulator (MIT), with nothing extra to download.
+[*][B]Systems workspace:[/B] couplers, powertrain devices, controllers, air tanks, torsion bars and any other section the game knows. Make them, change them, or take them off.
+[*][B]One configuration at a time:[/B] pick a game car's configuration, the parts it doesn't use are hidden, and you can hop to another whenever you like.
+[*]Several gearboxes on one car, like you could with engines and suspensions. "More from the game" adds another car's, drift and long-travel suspensions included.
+[*]Exhaust nodes: where the smoke and the sound come out.
+[*]Test in the game from the Testing panel: doors, rams, a drop, the skidpad and a pole, with live springs, dampers and torque.
+[*]The tutorial and guides are redone to cover all of this.
+[*][B]Fixed:[/B] borrowed suspensions lost their dampers (about 70 of them) or added hundreds of kilos of false weight; V8s were bolted solid to the body through the exhaust; wheels toed out; doors, hoods and tailgates now latch like the game's; clicks on lights, horn, starter and parking brake did nothing; glass, lamps, paint and aero of a copied car now behave like the original's.
+[*]Projects save as format v30. Older ones open fine, but 0.20 can't open a v30 one.
+[*]The first start after updating reads the game's parts again. Takes a few minutes, once.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.20.1: Downloads work"]
+[LIST]
+[*][B]The Downloads window actually works now.[/B] It pulls from the app's own GitHub: 284 materials, 89 ready-made meshes and 27 vehicle scripts. Every file is checked before it's installed.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.20.0: just the jbeam, BeamNG-style rows, hinges, hydraulics and aero"]
+[LIST]
+[*][B]Just the jbeam:[/B] a way to use the app if you do the model in Blender. Export > JBeam only writes the jbeam, configs and info.json, and every object keeps the name it has in your model file.
+[*][B]BeamNG-style rows:[/B] a new way to generate, laying nodes out in rows and columns like the game's own cars, with rigidifier nodes inside each panel.
+[*][B]Hinge editor:[/B] the hinge line as numbers, lean, tilt and twist, how far it opens, latch, handles, pop-open force and strength presets.
+[*][B]Hydraulics:[/B] pick two nodes and make a ram, driven by the controls or its own keys.
+[*][B]Aerodynamics[/B] on every part, automatic or by hand, and an Aero view that colours what catches air.
+[*]Start from a game car, right from the home screen.
+[*]The app tells you when a new version is out.
+[*]Settings > Features: a switch for every tool.
+[*]Part-only mods work properly (a spoiler, some seats, a bumper for a game car).
+[*]In the game, Save .zip and JBeam only write to jbeam_forge_exports.
+[*]Projects save as format v29.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.11: see a suspension's jbeam as you move it"]
+[LIST]
+[*]Drag an arm of a fitted suspension and the jbeam preview changes with it.
+[*]Mirror to the other side copies your moves across the car. Reset moves puts them back.
+[*]Changing an axle's Position moves the suspension fitted to it.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.10: a stock suspension moves its arms, not its shape"]
+[LIST]
+[*]Setting the track used to stretch the whole suspension. Now the hubs slide out, the arms, links and driveshafts lengthen, and the subframe and rack stay put.
+[*]Move any arm, hub, shock or spring yourself and its nodes follow on export.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.9: BeamNG.drive 0.40, with people in the seats"]
+[LIST]
+[*]Checked against the game's 0.40 (19 October 2026): the parts library cuts its 57 vehicles (the Percheron and the European trailers are new), the game Lua the scripts call is unchanged, and the Skyline showcase rebuilt on 0.40 spawns all 25 configurations clean (17 pull away under the hands-off launch probe; the rest sit with the engine running, as some did on 0.39).
+[*]0.40's common.zip has grown past 4 GB and listing it took 13 seconds inside the app, so the wheel picker and the horn list came up empty. The zip's tail is read in one go now (a tenth of a second), and the first scan's sets load in parallel, three minutes sooner.
+[*]0.40's physical occupants: every seat part carries the game's seat_occupant slot, so a body sits in it (89 kg, leans with the car, carries the camera, and is how you get in on foot). The occupant sits 30 cm behind the cushion's front edge, reclined 15°, held by six of the seat's nodes; the front seat on the driver camera's side is the driver's. The driver and passenger cameras come from the occupants now; the hood camera stays.
+[*]0.40 tags every spring and damper beam (vkTag): the spring scale for a suspension from a much lighter or heavier car now scales exactly those beams. Older game content scales as before.
+[*]Interior cameras carry the game's isInside flag.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.8: a body in kit versions keeps its running gear, and weighs what it should"]
+[LIST]
+[*]Only the stock body shell carried the suspensions' and engine's slots, the features, the reference nodes and cameras: a configuration on a kit shell spawned as a bare shell on the ground. Every version of the shell carries them now.
+[*]The weight the export adds under the game's stiff beams was summed for every engine and suspension that could be chosen at once (a car with fifteen engines had its body weigh 2.7 t and sat on its bump stops). Alternatives of one slot now count as the heaviest of them per node.
+[*]Traction control cut the throttle to 15% the moment the wheels turned at a standstill, so a car with a modest engine sat at 2,500 rpm on a slipping clutch. It leaves launches alone now and never cuts below 30%.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.7: engines you design keep their feet, and go by their own name"]
+[LIST]
+[*]An engine designed in the Engine workspace much lighter than the game engine it is built on made that engine's nodes so light its beams shook apart at spawn. The weight now stops at what the base engine's beams need at 2000 Hz.
+[*]A car whose body shell comes in several versions (kits as variants) had its engine, suspensions, plates, hitch and nitrous bolted to nodes only one shell has; the game dropped those beams at spawn. Borrowed parts now bolt only to node names every version shares, and only to the shell itself; a part's far end no longer holds on to a roll cage a version can leave out. Regenerate to get the new attachments.
+[*]A designed engine is listed under its design's name ("2.6 L inline-6 twin-turbo") in the Configurations panel and the game's parts menu, not the game engine it was built on.
+[*]Under the hood: a sixth showcase car, a Skyline R31 assembled from downloaded files (the body with five kits, seats and wheels from BlenderKit), built through the app with six suspensions, fifteen engines (three designed, with their own 3D models), a hinged glove box lid and twenty-five configurations, every one lint-clean and stable at 2000 Hz.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.6: the export says what would fall off"]
+[LIST]
+[*]The export checks that everything has a path of beams to the body, and names what doesn't (with its node count): it would fall off at spawn. Regenerate the part, or join the pieces in the JBeam workspace.
+[*]Under the hood: a test now presses every button, dropdown option, checkbox and radio in every workspace and window before a release (951 controls this time).
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.5: parts held at both ends, latches in the sandbox, lights get their own material in one click"]
+[LIST]
+[*]A part whose parent reaches only one edge of it (a windscreen on a tub, a cage standing on the body, a roof-edge wing) was held along that line and pivoted about it. Its far end now holds on to a rigid neighbour under the same parent (a roof, a cage, a fixed panel; never a door, glass, a light or an add-on). Regenerate to get the new attachments.
+[*]A part modelled as separate shells (a frame of rails and cross-members, a cage of tubes) came out as disconnected islands; generation now bridges them, so a frame no longer breaks in two at spawn.
+[*]Sunroofs hinge along their front edge and latch at the rear; a flat panel no longer gets both hinge points on one node (a zero-size beam in the jbeam).
+[*]The Testing workspace's settle test holds doors, bonnets and tailgates shut as the game's latch does (they used to fall open), and its jack stands no longer pick a diffuser's featherweight node or blow it up.
+[*]A light sharing its material with other parts can't glow; the export's warning now has [B]Give the lights their own material[/B], which copies the material onto the light meshes only ("…_light") so the glow map can use it. The practice car exports with no warnings now.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.4: more names sorted on import"]
+[LIST]
+[*]Auto-classify reads UK English and everyday names: a wing with a side (Wing_L) is a fender, at the rear a quarter panel; boot lid, tail lamp, rear screen, petrol flap, tailpipe, silencer, driver seat, driver door, accelerator, Pedal_Brake. A "screen" is no longer taken for the head unit, nor a high-mount stop light for an engine mount.
+[*]Also sorted now: DRL, headlight glass, centre brake light, side repeater, glovebox, air vents, gear knob, rear view mirror, speakers, instrument cluster, odometer, inner and outer door handles, alternator, sump, cam and rocker covers, starter, water pump, catalyst, undertray and belly pan.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.3: springs matched to the car's weight"]
+[LIST]
+[*]A suspension borrowed from a much lighter or heavier car: the axle now says so with the number, and [B]Springs ×1.4 for this car[/B] scales every spring rate and damper of its strut, spring and shock parts by the weight ratio, so it sits and rides the way the game's car did. [B]As the game made them[/B] puts the numbers back.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.2: hinges on any edge, nodes moved out of the tyres, variants hinged too, quieter export"]
+[LIST]
+[*][B]Hinges on[/B] in a hinged part's settings: front, rear, left, right, top or bottom edge. The hinge line runs along that edge, the latch moves to the opposite edge, the swing goes away from the body: a bonnet that opens from the front, a gull-wing door, a drop-down tailgate. Flip swing still reverses it.
+[*]The export's "nodes inside the tyres" warning now has a button: [B]Move the nodes out of the tyres[/B] puts each one just past the tread, so the wings don't get bent out at spawn.
+[*]Hinge all now hinges variant panels (a Sport hood, a Race door) instead of leaving them bolted shut.
+[*]No more "has no meshes; it exports as an empty slot option" for parts the export leaves out anyway (your model's own wheels under a game suspension).
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.1: animated parts can be taken off again"]
+[LIST]
+[*]An animated part (steering wheel, needle, pedal) looked like it couldn't be removed: the Stop animating button sat at the very bottom of its settings, off screen on a short window. Every row in the Moving parts list now has an × (animated parts and scripted movement), and the Animation section's bin is in its header.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.19.0: any number of axles, and fuel"]
+[B]Trucks with any number of axles[/B]
+[LIST]
+[*][B]Add axle[/B] in the Suspension workspace puts another axle behind the last. Each has its position, a name (it names the slot in the parts menu: Front steer, Second steer, Rear drive…), its track, and [B]Steers[/B], which now decides which of the game's suspensions it is offered.
+[*]A third axle could not be exported before: the game's wheel parts state the same wheel nodes on every axle of one end, and the same suspension on two axles named its wheels and differentials twice.
+[*]An axle beyond the first of its end (a twin-steer truck's second front axle, a tandem's second drive axle) now carries its own copies of the wheels and tyres you picked for it, renamed with everything else, so the game can build every wheel. The export says so in a warning: that axle's slot offers those copies, not every wheel of the lug count.
+[*]The same game suspension on two axles gets its own wheel and drivetrain device names on the second (RL → RL_R2, differential_R → differential_R_R2), wherever its parts name them. The Drive shafts card shows the same names.
+[*]The Wheels picker puts matching wheels on every other axle with the same lugs, not just one.
+[*][B]Steering range[/B] on a steered axle scales its suspension's steering travel (every kind of steering hydro the game's cars use): a twin-steer truck's second axle at 60% turns less than the first. 0% leaves a steered suspension straight.
+[/LIST]
+
+[B]Fuel capacity[/B]
+[LIST]
+[*]The [B]Fuel[/B] card in the Engine workspace sets what the car's tank holds (60 L unless you say). Several engines fitted share it between the tanks they ask for. Before, every car carried 60 L.
+[/LIST]
+
+[B]Fixed[/B]
+[LIST]
+[*]A suspension whose own wheel part sits in a slot with a node offset (the MD-Series) was read with its wheels 1.3 m in front of the axle and 0.5 m apart, so it was placed a metre off and its track read as 0.97 m. Slot offsets are now baked into node positions when a set is read, for every such car.
+[*]A truck with a cab and a frame but no body shell left its doors with no parent part, so nothing could be hinged, and had no refNodes, so the export was blocked. Doors and the like now hang on the cab, and the frame carries the refNodes.
+[*]The Moving parts panel's animation suggestions read only the renamed mesh names, so a "speedo_needle" shown as "gauge_cluster_2" was never offered. They now read the name the mesh had in the file as well, and the game's suspension and engine meshes are left out of them (a steering knuckle is not a steering wheel).
+[*]Adding script templates whose default keys another script already uses gives them free keys (same modifier, next letter or digit). A car with every template had five pairs on one key.
+[*]Parts whose every mesh is set to Ignore no longer warn that they export as an empty slot option; they are left out of the mod.
+[*]The structure section's weight field and the axle's name can be set by their labels (accessibility).
+[/LIST]
+
+[B]Three more cars built through the app, start to finish[/B]
+[LIST]
+[*][B]Forge Hauler 8x8[/B]: a twin-steer heavy haulage truck with a sleeper cab, two saddle tanks and a belly tank (1200 L), on four of the MD-Series' axles (the second steer at 60%), with the D-Series desert axles as options and four engines (T-Series I6 and V8, MD-Series diesel, D-Series diesel V8). Long Haul, Heavy Tow (fifth wheel, ballast, winch bumper) and Expedition (bull bar, roof box, light bar, snorkel, spare) versions.
+[*][B]Forge Estate[/B]: a 1990s family wagon with four doors, a tailgate, sunroof, power windows and seats, on the ETK 800's suspension (the wide one and, at the front, the Vivace's rally as options), with four ETK engines. Base, Sport, Rally, Police and Taxi versions.
+[*][B]Forge Camper[/B]: a 1980s van conversion with a sliding door, a pop-top, a bed and a kitchen, on the H-Series' axles (4-link and heavy dually as options), with four H-Series engines. Camper, Cargo, Shuttle, Heavy Duty and Race versions.
+[*]The harness writes each out as a project (.jbforge) and as a mod (not part of the release). The build goes through everything the app can do: the parts' weights, the structure, every axle with the game's suspensions and their options, the wheel picker, engines and fuel, the horn, every opening panel hinged, every needle and pedal animated, scripted wipers, windows, mirrors, seats, sunroof and head unit plus every other script template, a handle on every door and a horn button, interior cameras, plates, hitch, nitrous, a paint design, factory paints, a tuning variable, the configurations, then save, export, lint and a 2000 Hz check of every configuration.
+[/LIST]
+
+[HR][/HR]
+[/SPOILER]
+[SPOILER="0.18.0: the game's wheels, other suspensions per axle, two cars built start to finish"]
+[B]Wheel picker[/B]
+[LIST]
+[*]On a fitted axle, [B]Wheels[/B] lists every wheel in the game that fits its hubs: 435 for 5-lug hubs, by size (14″ to 26″), brand and name, with the game's price. Search by anything in the name.
+[*]The pick becomes the wheel the car comes with, its tyres follow, and the matching front or rear wheel goes on the other axle when it takes the same lugs.
+[*]The wheel slot stays the game's, so the whole range of that lug count is still in the parts menu in game. Before, a wheel chosen as a part option was copied into the mod and the slot took only the copies.
+[/LIST]
+
+[B]Other suspensions for an axle[/B]
+[LIST]
+[*][B]Add another suspension[/B] on a fitted axle puts a second (or third) game suspension in the same slot. Each configuration picks one, the player can swap them in the parts menu, and the fitted one stays the default.
+[*]Their parts export under their own names (F2, R2…), their wheels follow the axle's wheel pick, and the track you set on the axle widens or narrows each of them.
+[/LIST]
+
+[B]Two cars built through the app, start to finish[/B]
+[LIST]
+[*]The [B]Forge Crawler[/B] (a rock-crawling buggy with a removable top) and the [B]Forge GP60[/B] (an early-1960s style Grand Prix car), 76 and 64 named parts each, with variant parts for the versions a configuration can pick.
+[*]Built the way a user would: import and sort, Generate, axles with the Hopper's crawler live axles and the Bolide's race suspension plus the other suspensions each version picks, wheels from the picker, four engines each with the gearbox, a horn, hinged doors and lids, a tow hitch and nitrous, and four or five configurations (rock crawler, drift, trophy truck, race; grand prix, race, rally, drift, trophy), each with its own suspension, engine, sound, bumpers and parts.
+[*]The exported mods lint clean and hold together at 2000 Hz in every configuration.
+[/LIST]
+
+[B]Fixed[/B]
+[LIST]
+[*]A part whose meshes were all set to Ignore still went into the mod as an empty part, and showed up as a slot in every configuration.
+[*]The wheel picker's filters squeezed its list under the status bar on hubs with many brands.
+[*]A warning before export when an axle's track squeezes or stretches a fitted suspension (or one of its alternates) more than about 10% from its own width: the Sunburst's rally struts squeezed to 84% came apart at spawn.
+[*]A game suspension whose node weights switch on one of its own car's component flags (the Sunburst's rally arms) is written out with the value the game takes in a mod that declares no components, so the 2000 Hz check and other readers of the mod see a number, not a formula.
+[*]The 2000 Hz check reads formula node positions (the Autobello's hubs) with the parts' variable defaults, as the game does, instead of calling them not-a-number.
+[/LIST]
+
+[HR][/HR]
+[/SPOILER]
+[SPOILER="0.17.2: generated parts laid out like the game's"]
+[LIST]
+[*]0.17.0 took the game's beam numbers from all 38 of its cars. This release takes its layouts too: every part of every car was measured for how many nodes it has for its size and how it hangs on its parent, and the generator follows that.
+[*][B]Node count from size.[/B] A door, hood, bumper, wing, spoiler, grille, light, seat or tank gets as many nodes as the game gives a part that size: a bumper went from 47 nodes per square metre to 29 (the game's is 25), a spoiler from 24 to 33 (35). The Detail slider still moves it, 0.6× to 1.4× around that.
+[*][B]Attachments like the game's.[/B] A panel hangs on 3 beams per attached node, on about three quarters of its nodes. Before, bumpers, grilles and spoilers hung on 2 beams on a third of their nodes, which is where a lot of "wonky" came from: a part held along one edge pivots about it.
+[*]Regenerate the structure of an older project to pick this up (Generate, then Export).
+[/LIST]
+Known: side skirts still come out denser than the game's (a long thin part is given extra nodes so the game can hang its mesh on it).
+
+[HR][/HR]
+[/SPOILER]
+[SPOILER="0.17.1: Sound as a workspace, bumpers of their own, the stretched suspension on screen"]
+[LIST]
+[*][B]Sound is a workspace tab[/B] on the toolbar, after Engine (engine mods get it too). It was only a tab in the Properties column, which was easy to miss.
+[*][B]Bumpers have a beam preset of their own[/B]: stiffer and heavier than skirts and spoilers, as the game's are. Regenerate a bumper to pick it up.
+[*][B]The 3D view shows a fitted suspension stretched to the axle's track[/B], the way the export writes it; before, only the export moved.
+[*]The structure presets measured over all 38 cars in 0.17.0 are kept, with one correction: plastic panels and light mechanical parts keep their old stiffness (the game's would blow a thin skirt or a steering wheel up at spawn, since generated nodes are lighter than the game's) and take only the game's deform and strength.
+[/LIST]
+
+[HR][/HR]
+[/SPOILER]
+[SPOILER="0.17.0: the Sound tab, track width, and structure numbers from every car in the game"]
+[B]The Sound tab[/B] (everything it sets is written into the mod's own files; the game's sounds are read, never changed)
+[LIST]
+[*][B]Engine voice.[/B] Which recordings the intake and the exhaust play: any of the game's engine sounds, or one of your own. Play it and sweep the revs to hear it.
+[*][B]My engine sounds.[/B] A pitched copy of a game sound (above 1 it sounds bigger and lazier, below 1 smaller and revvier), or a sound from your recordings (ogg, wav or flac, each a steady note at the revs in its file name, on or off throttle). The newer game sounds are synthesized in its audio bank and can't be copied, only mixed.
+[*][B]Engine mix.[/B] Intake and exhaust volume, on- and off-load volume, muffling, bass, treble, EQ, backfires, and the turbo's whine, hiss and blow-off. Each can be left adjustable in the game's tuning menu.
+[*][B]Gear whine[/B], down to silent.
+[*][B]Car.[/B] The horn (any of the game's), the latch recordings for doors, hood and boot, and how much the cabin muffles the outside.
+[*]Every exported car now has a horn. It had no horn slot before.
+[/LIST]
+
+[B]Track width[/B]
+[LIST]
+[*]The axle's Track field did nothing. Now fitting a game suspension sets Track to the set's own width, and changing it stretches the suspension sideways on export: hubs, arms and wheels move out or in together.
+[/LIST]
+
+[B]Structure numbers from every car in the game[/B]
+[LIST]
+[*]The generator's beam presets came from one car, the Sunburst. They are now the medians over all 38 drivable cars: the body shell is three times stronger than it was; trim (lights, mirrors, dashboards, exhausts) is as stiff and as strong as the game's instead of tearing off at a touch; bumpers, skirts and spoilers keep their stiffness but take the game's strength; glass is damped like the game's (25, not 250); engine blocks are 6M spring, not 15M.
+[*]Regenerate the structure of an older project to pick these up.
+[/LIST]
+
+[HR][/HR]
+[/SPOILER]
+[SPOILER="0.16.0: inside BeamNG on F10, every game setting in reach, AI mode, and a download library"]
+[B]JBeam Forge inside BeamNG.drive[/B]
+[LIST]
+[*]Press [B]F10[/B] while driving and Forge opens over the game, the way the World Editor does on F11. Press F10 again to drive on.
+[*][B]The car I'm driving[/B] opens that car as a project with its current configuration: every part, node and beam as the game built it, its models and its materials.
+[*][B]On the car[/B] draws your project's structure on the car you're in. [B]Drive it[/B] installs your mod as it is now and spawns it, in the game's own physics.
+[*][B]Check[/B] unlatches and shuts every door and lid, drives the car round a skidpad, and runs it into a bollard at 50 km/h, then says pass or fail for each. The Test panel in the desktop app shows the last results.
+[*][B]Measure[/B] puts the car through the game's own performance tests on its test map: 0-100 km/h, top speed, braking and off-road. The figures show in the game's vehicle selector straight away, and the next export writes them into the mod.
+[*]Install it from Settings → BeamNG.drive → JBeam Forge in the game. It comes with the app and keeps itself at the same version.
+[/LIST]
+
+[B]What the game said[/B]
+[LIST]
+[*]Export, Test results or the command palette reads BeamNG's log after you've spawned the car and lists what went wrong with it, first causes first: missing parts, nodes, meshes, materials and variables, each with a button that jumps to the part in the editor.
+[*]Each project remembers the BeamNG version it was made for, and says so when you open it after a game update.
+[*]Export warns when another mod in your mods folder has a car folder with the same name (the game merges the two).
+[/LIST]
+
+[B]Every setting, and your own versions of parts[/B]
+[LIST]
+[*]Every setting of a fitted engine or gearbox has a game-pad button: press it to make that value adjustable in the game's tuning menu, between a lowest and highest you choose.
+[*][B]Make a version[/B] of any part of a fitted engine or gearbox: a race radiator with a bigger core and more coolant, a sport oil pan, a short-ratio gearbox. Each has its own name, price and values and shows up in the parts menu next to the original.
+[*]Cooling, oil, fuel and brake settings have proper names and ranges. [B]Advanced mode[/B] (Settings → General) lists every number the game's parts have.
+[*]Axles have a [B]Brakes & diff[/B] page: brake torque, handbrake, brake response and cooling, tyre pressure and ABS, as well as the differentials.
+[*]The engine builder has [B]Set the figures (advanced)[/B]: type the power, torque and rev limit you want, and the curve is reshaped to match.
+[/LIST]
+
+[B]Structure, checked against the game's own cars[/B]
+[LIST]
+[*]Each part's Structure section has a report card that compares its node weights, bracing, beam lengths and collision against the game's own cars, and says in plain words what to change when one is out of range.
+[*]Generated structure is built the way the game's own cars are, from measurements of eight of them: about the number of nodes the game gives that kind of part, each node about twice as heavy, with stiffer beams to match. The practice car went from 1,300 nodes to about 730.
+[/LIST]
+
+[B]AI mode[/B] (optional)
+[LIST]
+[*]Works with any AI you already use. Pick jobs (names and descriptions, prices, weights, structure, material looks, hinges and handles, scripts, configurations, vehicle details, engine and gearbox tune, tuning options), copy the request into ChatGPT, Copilot, Gemini, Claude or anything else, and paste the answer back. Every change is checked and listed before you apply it, and a round is one undo step. [B]Iterate[/B] asks again with your feedback.
+[*]No account and nothing to sign in to. Settings → AI mode can send requests for you with your own key, or to a free model on your own PC (Ollama, LM Studio).
+[/LIST]
+
+[B]Blender add-on[/B]
+[LIST]
+[*]In the sidebar (N): pick a part type, position and variant and it names the selected meshes the way JBeam Forge reads them (mycar_door_FL, mycar_bumper_race_F), with extra pieces of a part numbered so they stay one part. [B]Export for JBeam Forge[/B] writes the model; import it once and every save in Blender updates the car in JBeam Forge with your parts kept.
+[/LIST]
+
+[B]Downloads in one library, Linux, help[/B]
+[LIST]
+[*]Materials, meshes and scripts come from one public library that rebuilds itself whenever something is added. Settings → Downloads → Publishing adds materials, scripts and finished folders and publishes them from inside the app.
+[*]JBeam Forge runs on Linux (.deb and AppImage). It finds BeamNG.drive whether you play the native Linux build or the Windows one through Proton, and installs JBeam Forge in the game into whichever you play. On Windows, a moved BeamNG user folder is found by itself.
+[*]A [B]Reference[/B] section in the Help centre covers every part of the app, and every tutorial is listed step by step in the order a mod comes together.
+[*]More to start from: 76 material presets (with a Wraps & special group), 16 more engine designs (from a kei three to a W16, diesel and electric), classic, service and fleet paints, seven more vehicle scripts (gauge needle, trip computer, central locking, daytime running lights, low-fuel warning, seatbelt reminder, gear display), three more example extensions.
+[*]New scripts: Traction control, Stability control and Drive modes (Eco, Comfort, Sport).
+[*]File → Export Model writes FBX, OBJ, STL, PLY, glTF, .glb and .dae, with the game's fitted parts where they stand on the car.
+[/LIST]
+
+[B]Before you export[/B]
+[LIST]
+[*]Export warns about a suspension under a car much heavier or lighter than the one it came from, tyres that sit inside your car's own structure, a fitted engine bigger than your car's own engine model, and more nodes, beams, triangles or meshes than the heaviest of the game's own cars.
+[*]Export stops, with an explanation, for an electric motor behind a gearbox with a clutch, two axles whose suspensions make the same wheels, and an engine whose power never reaches a wheel.
+[/LIST]
+
+[SPOILER="0.16.0: cars that spawn whole (the fixes, tested by building one body with the front suspension, rear suspension, engine and gearbox of 24 of the game's cars in turn and spawning each in BeamNG.drive 0.39: all 24 spawn steady and drive)"]
+[LIST]
+[*]Borrowed suspension parts whose own nodes all sit at one height (the Autobello's tie rods, several lower arms and limit straps) stretched or failed to load ("VY node not found"). They now also take the new car's body.
+[*]A borrowed suspension, engine or gearbox could bolt onto whatever part of your car was nearest, including the doors, the hood or an engine block. They now bolt only to the body and its structure.
+[*]Where your body had no node close to a borrowed suspension's mounting point, several mounting points were pulled onto the same body node. Each now stays where the suspension needs it and is bolted to the body around it.
+[*]Parts of a borrowed suspension that its own car's body also held (the Autobello's front crossmember node) swung free; they're now bolted to the new body as well. Bolts are sized to the node's weight.
+[*]Some game parts check whether a setting exists at all (the Barstow's rear track width). Export no longer gives those a value, which moved the Barstow's rear wheels a metre out.
+[*]The second of two doors that share a node prefix was exported without its latch, so it hung open. Both doors now latch.
+[*]Parts tucked against each other (a grille behind the bumper, headlights in their housings) pushed themselves apart at spawn. Nodes that start against another part's surface now stay out of self-collision.
+[*]A gearbox from one car fitted to another car's engine could tie its stiffest beams to a tiny exhaust node. Parts now attach to the nearest node heavy enough to hold them.
+[*]A suspension that brings its own wheel (the Covet three-wheeler's tractor wheel) now brings that wheel along.
+[*]A tandem rear axle (the dump truck's) with a front suspension was refused as if it covered both ends. It's now allowed.
+[*]A gearbox's launch and shift revs are brought into the fitted engine's range. A race gearbox behind a low-revving diesel waited for revs the engine never reached.
+[*]Panels wrapped in a hull are built as two mirrored halves, so left and right nodes match exactly.
+[*]A long thin part (a grille, a side skirt) gets enough nodes for the game to hang its mesh on.
+[*]Thin panels (bonnet, boot lid, doors, roof) get stiffener nodes on their inner side, tied to the skin all round, the way the game's own panels are built. A bonnet sagged into the engine bay before.
+[*]Nodes of one part are kept at least 4 cm apart (9 cm on a thin panel). A mesh hung on nodes a few millimetres apart tore into spikes.
+[*]A hinged part's hinge and latch nodes are no longer in the group its meshes are hung on (the skin tore there).
+[*]Beams are softened less to keep a car stable: the limit is set from the game's own cars, measured over 50,000 of their nodes.
+[*]The hub nodes of a fitted suspension keep the game's names, so the game's wheel parts land on them.
+[*]With one of the game's engines fitted, your car's own engine model becomes a light shell that collides with nothing, and the engine is kept below the top of your own engine model.
+[*]The sandbox can crash the car from behind, sideways into a pole, drop it on its roof, and run a wall crash at five speeds in a row.
+[*]The command palette can start the whole car's structure as a hatchback, coupé, saloon, pickup, truck or trailer.
+[*]A bonnet or boot lid is pushed open with a little more than its own weight when unlatched.
+[*]The Suspension tab can work a fitted suspension through its travel on a rig: how far each wheel moves for a load, and what its camber and toe do on the way (about four in ten of the game's suspensions so far).
+[*]The bolts that hold a borrowed set are spread over the body nodes around it. One light node carrying seven of them broke at spawn.
+[*]A bonnet's or door's pop-open spring no longer breaks on its own as the car settles.
+[*]Beams of a borrowed engine or suspension that ran between two points of its own car's frame are left out; each point is bolted to your body on its own.
+[*]A driven axle whose suspension has no differential (the rear of a front-drive car behind a rear-drive gearbox) is given one, with a half-shaft to each wheel. The Engine tab's Drive shafts card shows the whole line from the engine to the wheels and marks what was added.
+[*]Suspension nodes that another part of their own car touched with a bump stop, a sway bar or a half-shaft are no longer bolted to your body (that locked the Covet's rear hubs solid).
+[*]Brake calipers ride on the knuckle on suspensions where the first group the game names for it is too small to hang a mesh on.
+[*]A slot of the game's that names a part no file defines (the Rock Bouncer's rear air bump stop) is left empty, as the game leaves it.
+[*]A fitted suspension is placed by where its jbeam puts the wheels, on the axle line and centred between your wheels (it was placed by the size of its meshes).
+[*]A fitted engine is placed by its block, where your car's own engine model is, and a gearbox straight behind it.
+[*]Your own wheels, tyres and brakes turn with the game's wheel on most suspensions.
+[*]A gearbox from the game keeps only the driveline that leads to your axles; a centre differential left with one output is locked. A gearbox that brings its own transfer case (the pickup's and the van's four-wheel drive) keeps it, so those drive.
+[*]A bonnet, boot lid or door catch is tied to the body so it is held every way. A bonnet catch sat up to 65 mm out of place before and never latched.
+[*]The mounting points of a fitted suspension, engine or gearbox are bolted to your body the same way; strut-tower points sat 30 to 46 mm out before.
+[*]A drive shaft or differential that pushed against its own car's engine block now pushes against the engine you fitted.
+[*]An engine mount that slid along a rail of its own car's subframe (the Covet's middle mount) is now a plain mount when that rail didn't come along.
+[*]With nitrous fitted, an engine whose fuel tanks have their own names (the Bolide's two side tanks) had no fuel and never started.
+[*]Regenerating one side of a pair mirrors the side left standing; left and right parts that are mirror images get mirrored structure.
+[*]A node of a generated part that its beams didn't hold in some direction gets braces that do.
+[*]A gearbox is placed on the fitted engine's block, by the points the two share. A gearbox's mount that is part of the engine block is no longer bolted to the body as well.
+[*]An engine whose radiator or front end would stand ahead of your car's nose is moved back until it fits (up to a third of a metre).
+[*]A borrowed suspension's mounting points are read from its car as the game ships it, not from a stretched or long-bed frame (the Grand Marshal's limousine put a suspension 2.5 m behind the car).
+[*]Parts of the game's that fit several slots (one intake for three Sunburst engines, 117 parts in all) now fit their slots in your mod.
+[*]A slot of the game's whose default part is made for another slot gets the part of the right slot with the nearest name.
+[*]Materials a borrowed part's glow map or material swap names (a gear indicator's lit face, the Scintilla's brake discs) are brought into the mod.
+[*]A prop of a borrowed set that hangs wholly on its own car's cabin (a transaxle's clutch pedal) is left out.
+[*]A borrowed mesh bound to nodes strung along one line (the Lansdale's rear panhard rod) also takes your car's body, so the game can place it.
+[*]A node of a borrowed set that its own car held only with a damper is no longer bolted to your body.
+[*]Choosing a suspension, an engine or a gearbox while the game's parts were still being read showed an empty page; the pickers now say the parts are being read and fill in by themselves.
+[*]The bolts that hold a borrowed subframe are sized to what each node can still carry on top of its own suspension arms (lower arms broke at spawn on five of the game's front suspensions before).
+[*]Generated structure keeps out of the wheels: nodes in a wheel's room are moved out to the arch, faces through the wheel are left out. A tyre used to push every wing out of shape at spawn.
+[*]Your car's own nodes beside a fitted suspension's wheels no longer collide with the tyre.
+[*]Settings a borrowed part uses in its tables (the Hopper crawler's bypass shocks) get the game's own defaults when nothing else sets them.
+[*]Exported cars have a drive controller and fuel tank or battery of their own, so they drive with any borrowed engine.
+[*]Closing a side panel no longer makes the other panels grow. F10 in the game opens JBeam Forge reliably, and says so on screen if something is blocking it.
+[*]Changing the game folder while the game's parts were being read lost the change. Parts made with the game's own materials wrote material names the game couldn't find. Copy buttons failed when the window wasn't focused. Meshes of a car from the game bind to the nodes the game binds them to.
+[/LIST]
+[/SPOILER]
+
+[B]Known problems (as of 0.19)[/B]
+[LIST]
+[*]Bonnets and boot lids unlatch but don't lift on their own yet. Doors are fine.
+[*]Parts from very different vehicles on one car can still come apart at spawn.
+[*]Trailers are not supported beyond a tow hitch.
+[*]The Linux version has not been tried on a real Linux PC with BeamNG yet.
+[*]The five showcase cars have been checked at 2000 Hz and linted, not yet driven in the game.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.15.1: game suspensions front and rear"]
+[LIST]
+[*]New structure no longer gets node names the game's wheels already use (fw1l, rw1r). Older projects are told which part to regenerate.
+[*]An axle is only driven when it brings its own differential. Before, a rear-drive car with an ETK front end sent 40% of its torque to nothing.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.15.0: a tidier window laid out like Blender"]
+[LIST]
+[*]One Properties column on the right with a strip of icons, instead of ten unlabelled panel buttons on the toolbar.
+[*]The 3D view has its own header: edit nodes, mesh, nodes and beams, X-ray and the material channel.
+[*]Workspaces go in the order a car comes together, and Suspension got its own.
+[*]The JBeam file and test results open below the view.
+[*]Properties on the left or right, words on toolbar buttons, and which workspace a project opens on, all in Settings.
+[*][B]Fixed:[/B] exports with a game engine or gearbox fitted refused to go; engine mounts and borrowed meshes went missing; engine mods were written to the wrong folder; Export was greyed out for tyre, wheel, panel and engine mods.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.14.1: cars that spawn in the game"]
+[LIST]
+[*][B]Exported cars no longer explode on spawn.[/B] Every export is checked node by node against the game's 2000 Hz physics, and light nodes are given enough weight for their beams.
+[*]Parts are held all round, so windows and panels stop pivoting on one edge and dropping.
+[*]Fitting a game suspension puts your wheels, brakes and hubs on its hubs, and they spin and steer with it.
+[*]Generate options: best for each part, convex hull, follow the surface, simplified or boxes, with a detail level.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.14.0: the Engine workspace and engine designer"]
+[LIST]
+[*]Engine workspace: the camera glides to the engine, the car turns see-through, and it slowly orbits.
+[*]Engine designer: layout, cylinders, bore, stroke, valvetrain, cams, induction, fuel, tune and revs, with power, torque, weight and reliability as you go.
+[*]Import an engine from a car you exported from Automation.
+[*]Tutorials for every script template, Triggers, Moving parts and JBeam.
+[*]The practice car got a proper engine bay.
+[*]Test Mode went from timing out to under 30 seconds.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.13.2: an E30 practice car, credits, and saves that carry over"]
+[LIST]
+[*]The practice car is a BMW E30 (by zairiq-zairiq-123-pixar-cars-bfdi on Sketchfab, CC BY 4.0), smoothed and split into parts.
+[*]Help > Credits lists everyone's work, and a mod made from the practice car carries the credit.
+[*]Projects from every earlier version open here, with the original kept beside the first save.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.13.1: the Modelling workspace"]
+[LIST]
+[*]Reshape a mesh in the app: points, edges and faces, extrude, fill, flip and delete. Your model file is never changed.
+[*]If you save the model again in Blender, it asks which version to keep.
+[*]Suspension check: tyre gaps at full bump and at rest, and ground clearance.
+[*]Skin studio in three steps.
+[*][B]Fixed:[/B] the "toFixed" export crash, dropdowns opening behind windows, scripts failing after pressing R, and the app slowing down over time.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.13.0: workspaces, JBeam editing, part mods and the Skin studio"]
+[LIST]
+[*]A tour on first start, and a help centre.
+[*]Workspaces: one tab per job.
+[*]JBeam workspace: nodes, beams and triangles in tables with exact values, checks, logical names and bulk edits.
+[*]Moving parts and Triggers: clickable spots on the car wired to actions.
+[*]The app reloads your model when you save it in Blender.
+[*]Skin studio: lays the body out like a skin template, saves PNG and SVG templates, and turns the painted one into an in-game skin.
+[*]Textures go into the mod as DDS.
+[*]New kinds of mod: engines, tyres, wheels and body panels for the game's cars.
+[*]Themes, density and a keymap editor.
+[*]Extensions can import models. A BeamNG vehicle importer and a CMS 2021 one come as examples.
+[*]Ported mods say what they came from, and can't be sold.
+[*]Undo goes one action at a time.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.12.0: builders, paint studio, vinyls, sound, props and cameras"]
+(Shipped inside 0.13.0, never on its own.)
+[LIST]
+[*]16 ready-made vehicle scripts (wipers, windows, mirrors, sunroof, pop-up headlights, active wing, launch control, head unit and more), with a Lua editor and a test runner.
+[*]Extensions: your own commands, templates and project edits.
+[*]A configurations manager with cards, comparing, and .pc import.
+[*]Studio pictures for the vehicle selector.
+[*]Rear, front or all-wheel drive between axles from different cars.
+[*]Downloads: the app's own updates and rollbacks, plus textures and meshes.
+[*]Engine, gearbox and driveline builders: drag the dyno curve, space the ratios, choose the diffs.
+[*]Fit several engines, and pick which of the game's other parts ship as choices.
+[*]Any of the game's engine sounds, with a rev preview.
+[*]Paints, a paint studio, a vinyl editor and a material brush.
+[*]Channel views, UV tools and baked ambient occlusion.
+[*]Steering wheel, needles, pedals and handbrake that move, and interior cameras.
+[*][B]Fixed:[/B] hinged doors swung past their stop.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.11.0: tuning in game, lights, glass, configurations and publishing"]
+[LIST]
+[*]Hinge preview with a swing slider.
+[*]Mark settings as adjustable and they show in the game's Tuning menu.
+[*]Lights glow with the game's electrics, and glass shatters.
+[*]Configurations, each with its own .pc, info file and picture.
+[*]Prepare for the repository: a checklist, the zip, the pictures and the listing text.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.10.0: engines, gearboxes and a proper gizmo"]
+[LIST]
+[*]Move, rotate and scale with G, R and S, like Blender.
+[*]157 engines and 194 gearboxes from the game, fitted to your car with their jbeam.
+[*]Use your own meshes on a fitted suspension.
+[*]Game parts come in with their textures.
+[*]Test Mode shows the car's mesh bending, or one part alone.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.9.0: the suspension workshop"]
+[LIST]
+[*]145 complete suspensions read from your own game: pick the type, brand and car, and fit it to an axle.
+[*]The suspension's own jbeam comes over, renamed, moved and attached to your body.
+[*]Tune camber, caster, toe, offset, springs and dampers, still adjustable in game.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.8.5: move anything, mirror it, place objects at the wheels"]
+[LIST]
+[*]Move, turn, resize, mirror and duplicate any mesh.
+[*]Texture scale, offset and rotation per part.
+[*]Calipers, discs and hubs go to the corner you pick, or all four.
+[*]Hinges for doors, hoods and trunks.
+[*][B]Fixed:[/B] Assetto Corsa helper meshes covering the real ones, gloss maps, and renamed car data.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.8.4: your own library folders, and BeamNG's suspension parts"]
+[LIST]
+[*]Add your own folders of materials and objects. They're scanned at every start.
+[*]1,030 suspension, brake and steering parts read from your game.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.8.3: bring your Assetto Corsa cars over"]
+[LIST]
+[*]Import .kn5 models with their materials and textures.
+[*]Import a whole Assetto Corsa car: model, skins, data and specs.
+[*]Three digital dashes in the objects library.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.8.2: the objects library"]
+[LIST]
+[*]58 ready-made calipers and discs, with previews.
+[*]Placement: position, rotation and scale for any imported model.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.8.1: the materials pack"]
+[LIST]
+[*]284 materials: carbon, leathers, fabrics, metals, plastics, wood and 195 flags.
+[*]Studio reflections, so metal looks like metal.
+[*]Import whole material packs.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.8.0: materials"]
+[LIST]
+[*]Every material and texture from your model comes into the project, and exports in the format the game's cars use.
+[*]A full material editor: four layers, every texture slot, car paint, and the game's own materials.
+[*]34 presets, your own library, and .jbmat files to share.
+[*]Merge duplicate materials, or drag one onto the car.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.7.1: mesh names and model export"]
+[LIST]
+[*]Meshes are named after their part.
+[*]Export the model back out as .glb or .dae.
+[*]Split meshes at the centre line.
+[*][B]Fixed:[/B] FBX projects opening with every mesh unassigned.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.7.0: editing and focus mode"]
+[LIST]
+[*]Edit nodes and beams by hand: box select, move, symmetry, soft-move, connect, merge and split.
+[*]Focus mode and X-ray.
+[*]The command palette (Ctrl+K), a live jbeam panel and weight balance.
+[*]Undo survives saving.
+[*]Automatic prices and weights, based on the game's cars.
+[/LIST]
+[/SPOILER]
+[SPOILER="0.6.0: the first build"]
+[LIST]
+[*]Import DAE, FBX, OBJ, glTF and STL.
+[*]Parts sorted from mesh names, and mesh splitting.
+[*]Nodes and beams generated for every part.
+[*]Export of a complete mod, checked before it's written.
+[*]The physics sandbox: drops, crashes and stress colours.
+[/LIST]
+[/SPOILER]
+
+Please don't forget this is WIP. Thanks to everyone who's tested it and told me what broke.
+- Fatkiwi
