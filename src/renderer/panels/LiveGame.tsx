@@ -4,6 +4,7 @@ import { applyToCar, followProject, lookForCar, useLiveCar } from '@ingame/liveC
 import { linkGame, unlinkGame, useLiveLink } from '@ingame/liveLink';
 import { LIVE_LEVELS } from '@shared/ingame/live';
 import { useProjectStore } from '@renderer/app/stores/project';
+import { Callout } from '@renderer/ui/components/Callout';
 import { Button } from '@renderer/ui/components/Button';
 import { Field, FieldGroup } from '@renderer/ui/components/Field';
 import { Select } from '@renderer/ui/components/Select';
@@ -55,6 +56,11 @@ export function LiveGame() {
                   ? 'The game isn’t answering: it may be loading or paused.'
                   : 'Starts BeamNG.drive on a flat map with this car, then keeps the two together: change it here, try it there.'}
         </p>
+        {ready && car.clashes.length > 0 && (
+          <Callout tone="danger" data-testid="live-clashes">
+            Another mod has a car of the same name: {car.clashes.join(', ')}. The game mixes them, so your changes may not show. Turn it off in the game’s Mods menu, or rename your car in Mod settings.
+          </Callout>
+        )}
         <Field label="Map">
           <Select aria-label="Map" value={link.map} options={LIVE_LEVELS.map((l) => ({ value: l.value, label: l.label }))} onChange={(v) => link.setMap(v)} disabled={!!link.waiting} />
         </Field>

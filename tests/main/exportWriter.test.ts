@@ -72,6 +72,15 @@ describe('installUnpacked', () => {
     await expect(installUnpacked(mods, bundle())).rejects.toThrow(/not created by JBeam Forge/);
     expect(await readdir(join(mods, 'unpacked', 'test'))).toEqual(['someone-elses.txt']);
   });
+
+  it('goes over the copy made inside the game, so there is one car and not two', async () => {
+    const mods = join(dir, 'mods');
+    const inGame = join(mods, 'unpacked', 'jbeam_forge_test');
+    await mkdir(inGame, { recursive: true });
+    await writeFile(join(inGame, MARKER_FILE), '{}');
+    expect((await installUnpacked(mods, bundle({ copies: [] }))).path).toBe(inGame);
+    expect(await readdir(join(mods, 'unpacked'))).toEqual(['jbeam_forge_test']);
+  });
 });
 
 describe('writeZip', () => {

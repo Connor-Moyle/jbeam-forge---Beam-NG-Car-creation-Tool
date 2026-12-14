@@ -567,7 +567,7 @@ channels['mods:clashes'] = function(req)
   local out = {}
   for _, dir in ipairs(FS:directoryList('/mods/unpacked/', false, true) or {}) do
     local name = dir:match('([^/]+)/?$')
-    if name and name ~= 'jbeam_forge_' .. slug and FS:directoryExists('/mods/unpacked/' .. name .. '/vehicles/' .. slug .. '/') then out[#out + 1] = name end
+    if name and name ~= (type(req.own) == 'string' and req.own or 'jbeam_forge_' .. slug) and FS:directoryExists('/mods/unpacked/' .. name .. '/vehicles/' .. slug .. '/') then out[#out + 1] = name end
   end
   for _, file in ipairs(FS:findFiles('/mods/', '*.zip', 1, true, false) or {}) do
     local zip = ZipArchive()

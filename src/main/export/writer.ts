@@ -103,10 +103,12 @@ async function writeBundleTo(dir: string, bundle: ModBundle): Promise<number> {
   return bytes;
 }
 
-/** Install as `<modsDir>/unpacked/<slug>`; returns the folder. */
+/** Install as `<modsDir>/unpacked/<slug>`, or over the copy JBeam Forge made inside the game (`jbeam_forge_<slug>`): with both there the game would mix the two. Returns the folder. */
 export async function installUnpacked(modsDir: string, bundle: ModBundle): Promise<{ path: string; bytes: number }> {
   const unpacked = join(modsDir, 'unpacked');
-  const target = join(unpacked, bundle.slug);
+  const plain = join(unpacked, bundle.slug);
+  const fromGame = join(unpacked, `jbeam_forge_${bundle.slug}`);
+  const target = !(await exists(plain)) && (await exists(join(fromGame, MARKER_FILE))) ? fromGame : plain;
   if ((await exists(target)) && !(await exists(join(target, MARKER_FILE)))) {
     throw new ExportError(`${target} already exists and was not created by JBeam Forge. Rename or remove it, or choose another mod name.`);
   }

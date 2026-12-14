@@ -382,14 +382,19 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
     'beamng:logReport': async ({ vehicle }: { vehicle: string }) => ({ ...vehicleLogReport(await lua<string>('log:read'), vehicle), logTime: Date.now() }),
     // Export → Install: straight into the game's mods folder, mounted at once.
     'export:install': async (bundle: ExportBundle) => {
-      const root = `/mods/unpacked/jbeam_forge_${slugify(bundle.slug)}/`;
+      // Over the copy the desktop app installed, when there is one: with both there the game would mix the two.
+      const slug = slugify(bundle.slug);
+      const marker = 'jbforge-export.json';
+      const [desktops] = await lua<boolean[]>('fs:exists', { paths: [`/mods/unpacked/${slug}/${marker}`] });
+      const root = `/mods/unpacked/${desktops ? slug : `jbeam_forge_${slug}`}/`;
+      const said: ExportBundle['files'][number] = { path: marker, text: JSON.stringify({ generator: 'JBeam Forge', slug, exportedAt: new Date().toISOString() }, null, 2) };
       const bytes = await lua<number>('fs:writeMany', {
-        files: bundle.files.map((f) => ({ path: root + f.path, ...(f.base64 !== undefined ? { base64: f.base64 } : { text: f.text ?? '' }) })),
+        files: [said, ...bundle.files].map((f) => ({ path: root + f.path, ...(f.base64 !== undefined ? { base64: f.base64 } : { text: f.text ?? '' }) })),
         copies: bundle.copies.map((c) => ({ from: c.from, to: root + c.to })),
       });
-      await lua('fs:prune', { root, keep: written(bundle) });
+      await lua('fs:prune', { root, keep: [...written(bundle), marker] });
       await lua('mods:refresh');
-      const clashes = list<string>(await lua<string[]>('mods:clashes', { slug: bundle.slug }));
+      const clashes = list<string>(await lua<string[]>('mods:clashes', { slug: bundle.slug, own: root.split('/').at(-2) }));
       lastExport = root;
       return { path: root, bytes, ...(clashes.length ? { clashes } : {}) };
     },

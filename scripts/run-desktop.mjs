@@ -3455,8 +3455,9 @@ const scenarios = [
       await invoke('settings:update', { beamngInstallDir: realInstall, beamngUserDir: liveUser });
       const slug = (await hook(page, 'projectDoc')).meta.slug;
       const jbeams = () => {
-        const dir = join(liveUser, 'mods', 'unpacked', `jbeam_forge_${slug}`, 'vehicles', slug);
-        return existsSync(dir) ? Math.max(...readdirSync(dir).map((f) => statSync(join(dir, f)).mtimeMs)) : 0;
+        // Its folder: the one JBeam Forge in the game made for this car, or the desktop's own.
+        const dir = [slug, `jbeam_forge_${slug}`].map((n) => join(liveUser, 'mods', 'unpacked', n, 'vehicles', slug)).find(existsSync);
+        return dir ? Math.max(...readdirSync(dir).map((f) => statSync(join(dir, f)).mtimeMs)) : 0;
       };
       const upToDate = async (ms) => {
         for (let i = 0; i < ms / 500; i++) {

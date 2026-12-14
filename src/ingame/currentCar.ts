@@ -30,7 +30,7 @@ import { movedMeshes } from '@shared/systems/meshes';
 import { renameInSections, rowsOf, textOf } from '@shared/systems/sections';
 import type { CheckResult } from '@shared/ingame/checks';
 import type { ContentKind } from '@shared/content/manifest';
-import { carIsCurrent } from './liveCar';
+import { carIsCurrent, useLiveCar } from './liveCar';
 import { linkedGame, useLiveLink } from './liveLink';
 import { startSteps, step, stepsSoFar } from './steps';
 import type { GameBeam, GameLibraryItem, GameVehicle, Maybe, WorldLook } from './platform';
@@ -630,6 +630,11 @@ async function installAndDrive(opts: { spawn?: boolean; stay?: boolean }): Promi
   }
   const bundle = await finalBundle(prepared.bundle, (text) => ui.pushStatus(text, 'info', 4000));
   const r = await call('export:install', bundle);
+  const clashes = r.clashes ?? [];
+  if (clashes.join() !== useLiveCar.getState().clashes.join()) {
+    useLiveCar.setState({ clashes });
+    if (clashes.length) ui.pushStatus(`${clashes.join(', ')} in your mods folder also ${clashes.length === 1 ? 'has' : 'have'} a car named ${bundle.slug}. The game mixes them, so your changes may not show: turn ${clashes.length === 1 ? 'it' : 'them'} off in the game's Mods menu.`, 'danger', 15_000);
+  }
   if ((doc.meta.modKind ?? 'vehicle') !== 'vehicle') {
     ui.pushStatus(`Installed to ${r.path}. Spawn the car it's for and pick it in the parts menu.`, 'success', 9000);
     return true;

@@ -21,6 +21,8 @@ interface LiveCar {
   /** Put every change on the car as it's made. */
   auto: boolean;
   busy: boolean;
+  /** Other mods with a car of the same name: the game mixes them, and changes made here may not show. */
+  clashes: string[];
   setReal: (on: boolean) => void;
   setAuto: (on: boolean) => void;
 }
@@ -34,6 +36,7 @@ export const useLiveCar = create<LiveCar>((set) => ({
   applied: null,
   auto: false,
   busy: false,
+  clashes: [],
   setReal: (real) => set({ real }),
   setAuto: (auto) => {
     set({ auto });
