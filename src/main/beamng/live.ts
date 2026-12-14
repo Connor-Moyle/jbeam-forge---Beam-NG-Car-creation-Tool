@@ -87,11 +87,11 @@ export class LiveLink {
       try {
         return await rename(part, to);
       } catch (err) {
-        if (i >= 20) {
+        if (i >= 60) {
           await rm(part, { force: true });
           throw err;
         }
-        await pause(25);
+        await pause(Math.min(25 + i * 5, 100));
       }
     }
   }

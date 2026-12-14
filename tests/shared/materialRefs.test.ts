@@ -25,6 +25,10 @@ describe('materials a part’s jbeam names that no mesh carries', () => {
     ).toEqual(['scintilla_brakedisc_front_L', 'scintilla_brakedisc_front_R']);
   });
 
+  it('finds what glass and lamps break into', () => {
+    expect(jbeamMaterialRefs([{ flexbodies: [['mesh', '[group]:', 'nonFlexMaterials'], ['screen', ['g'], [], { deformGroup: 'glass', deformMaterialBase: 'bx_glass', deformMaterialDamaged: 'bx_glass_dmg' }], ['lens', ['g'], [], { deformMaterialDamaged: 'invis' }]] }])).toEqual(['bx_glass', 'bx_glass_dmg']);
+  });
+
   it('is empty for parts with neither', () => {
     expect(jbeamMaterialRefs([{ nodes: [['id', 'posX', 'posY', 'posZ']] }, {}])).toEqual([]);
   });

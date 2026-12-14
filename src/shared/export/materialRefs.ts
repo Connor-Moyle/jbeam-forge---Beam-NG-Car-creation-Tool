@@ -4,7 +4,7 @@ import { isJbeamObject, type JbeamObject, type JbeamValue } from '../jbeam/parse
  * Materials a part's jbeam names that no mesh carries: what a glow map switches between (the
  * Pessima's gear indicator shows pessima_gauges, or pessima_gauges_on when lit) and what a mesh's
  * material is swapped for (the Scintilla's four brake discs each get their own, to glow on their
- * own). A borrowed part needs them defined in the mod like any material on its meshes, or the game
+ * own), and what it breaks into. A borrowed part needs them defined in the mod like any material on its meshes, or the game
  * draws the part in its orange "no material".
  */
 export function jbeamMaterialRefs(parts: Iterable<JbeamObject>): string[] {
@@ -12,6 +12,8 @@ export function jbeamMaterialRefs(parts: Iterable<JbeamObject>): string[] {
   const overrides = (v: JbeamValue | undefined) => {
     if (Array.isArray(v)) for (const x of v) overrides(x);
     if (isJbeamObject(v)) {
+      // What glass and lamps turn into when they're hit: without it the 200BX's copy drew broken glass in orange.
+      for (const name of [v.deformMaterialBase, v.deformMaterialDamaged]) if (typeof name === 'string' && name && name !== 'invis') out.add(name);
       const swap = v.materialOverride;
       if (isJbeamObject(swap)) for (const to of Object.values(swap)) if (typeof to === 'string' && to) out.add(to);
       // The game writes it as pairs: [["from", "to"], …].
