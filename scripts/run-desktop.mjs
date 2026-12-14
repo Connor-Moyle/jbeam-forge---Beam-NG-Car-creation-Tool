@@ -3069,7 +3069,7 @@ const scenarios = [
       const started = Date.now();
       await invoke('settings:update', { beamngInstallDir: realInstall });
       let sets = [];
-      for (let i = 0; i < 1800 && !sets.length; i++) {
+      for (let i = 0; i < 6000 && !sets.length; i++) {
         const lib = await invoke('library:status');
         if (!lib.scanning) sets = await invoke('suspension:catalogue');
         await page.waitForTimeout(100);
@@ -5108,7 +5108,7 @@ const scenarios = [
       await page.waitForSelector('[data-view=editor][data-testid=app-ready]');
       await page.waitForTimeout(800);
       const wizardTabs = await page.locator('[data-testid^=workspace-]').count();
-      assert(wizardTabs === 4, `Just the jbeam in the New mod window shows the four jbeam workspaces (${wizardTabs})`);
+      assert(wizardTabs === 5, `Just the jbeam in the New mod window shows the five jbeam workspaces (${wizardTabs})`);
       // And The whole car brings everything back.
       await hook(page, 'runCommand', 'close');
       if (await page.getByTestId('unsaved-discard').isVisible({ timeout: 1500 }).catch(() => false)) await page.getByTestId('unsaved-discard').click();

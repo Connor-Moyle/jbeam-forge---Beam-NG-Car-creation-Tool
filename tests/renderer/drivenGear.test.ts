@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutDrivenCar, withoutPoints } from '../../src/ingame/ownSets';
+import { cutDrivenCar, sayDrag, withoutPoints } from '../../src/ingame/ownSets';
 import type { JbeamObject } from '../../src/shared/jbeam/parse';
 import { gameVehicle, type GameVehicle } from '../../src/ingame/platform';
 
@@ -75,5 +75,14 @@ describe('the driven car’s running gear', () => {
     const parts: Record<string, JbeamObject> = { arm: { nodes: [['id', 'posX', 'posY', 'posZ'], { nodeWeight: 4.6 }, ['f9l', 0.4, 1.1, 0.5], ['rx1l', 0, 1.5, 0.3]] }, other: { beams: [] } };
     expect(withoutPoints(parts, new Set(['f9l', 'f1']))).toEqual(['f9l']);
     expect(parts.arm!.nodes).toEqual([['id', 'posX', 'posY', 'posZ'], { nodeWeight: 4.6 }, ['rx1l', 0, 1.5, 0.3]]);
+  });
+
+  it('its first triangles keep the drag they had in the car, where the part says none', () => {
+    const H = ['id1:', 'id2:', 'id3:'];
+    const parts = { hub: { triangles: [H, ['a', 'b', 'c'], { dragCoef: 5 }, ['b', 'c', 'd']] }, said: { triangles: [H, { dragCoef: 3 }, ['a', 'b', 'c']] }, unknown: { triangles: [H, ['x', 'y', 'z']] } };
+    sayDrag(parts, [['c', 'a', 'b', 'hub', { dragCoef: 0 }], ['a', 'b', 'c', 'said', { dragCoef: 3 }]]);
+    expect(parts.hub.triangles.slice(0, 3)).toEqual([H, { dragCoef: 0 }, ['a', 'b', 'c']]);
+    expect(parts.said.triangles).toHaveLength(3);
+    expect(parts.unknown.triangles).toHaveLength(2);
   });
 });

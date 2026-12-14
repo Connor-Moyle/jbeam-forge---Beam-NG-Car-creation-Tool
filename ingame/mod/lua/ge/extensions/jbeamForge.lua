@@ -137,7 +137,9 @@ local NODE_EXTRAS = {'frictionCoef', 'slidingFrictionCoef', 'nodeMaterial', 'sta
   'exhaustAudioMufflingCoef', 'exhaustAudioGainChange', 'exhaustAudioOpennessCoef', 'afterFireAudioCoef', 'afterFireVisualCoef', 'afterFireVolumeCoef', 'afterFireMufflingCoef',
   -- What the engine wets, burns and heats; what a knock on it sounds like; what a trailer's plug passes on.
   'engineGroup', 'selfIgnition', 'vkTag', 'cargoGroup', 'impactGenericEvent', 'impactMetalEvent', 'impactPlasticEvent', 'breakGenericEvent', 'breakGroupType', 'importElectrics', 'importInputs', 'fixed'}
-local TRI_EXTRAS = {'triangleType', 'groundModel', 'dragCoef', 'liftCoef', 'skinDragCoef', 'stallAngle', 'externalCollisionBias', 'breakGroup'}
+local TRI_EXTRAS = {'triangleType', 'groundModel', 'dragCoef', 'liftCoef', 'skinDragCoef', 'stallAngle', 'externalCollisionBias', 'breakGroup',
+  -- The air in the ATV's floats.
+  'pressureGroup', 'pressurePSI'}
 
 -- A setting that's a list of names (a beam in two break groups at once), as a list; nil for any other table.
 local function namesIn(x)

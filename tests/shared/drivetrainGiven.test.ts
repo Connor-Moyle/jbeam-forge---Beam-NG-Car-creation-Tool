@@ -83,7 +83,7 @@ describe('an axle that has to drive but has no differential', () => {
 describe('a car driven a side at a time (the ATV)', () => {
   const box: Record<string, JbeamObject> = {
     box: {
-      pressureWheels: [W, ['brake_L', 'brake_L', 'brake_L', 'a', 'b'], ['brake_R', 'brake_R', 'brake_R', 'c', 'd']],
+      rotators: [W, ['brake_L', 'brake_L', 'brake_L', 'a', 'b'], ['brake_R', 'brake_R', 'brake_R', 'c', 'd']],
       powertrain: [H, ['cvtGearbox', 'gearbox', 'mainEngine', 1], ['differential', 'differential_F', 'gearbox', 1], ['differential', 'differential_right', 'differential_F', 1], ['differential', 'differential_left', 'differential_F', 2],
         ['shaft', 'driveshaft_right', 'differential_right', 1], ['shaft', 'driveshaft_left', 'differential_left', 1],
         ['shaft', 'brake_R', 'differential_right', 2, { connectedWheel: 'brake_R' }], ['shaft', 'brake_L', 'differential_left', 2, { connectedWheel: 'brake_L' }]],

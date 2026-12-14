@@ -249,10 +249,10 @@ export function ownWheelFittings(
   return out;
 }
 
-export function wheelNames(parts: Readonly<Record<string, JbeamObject>>): string[] {
+export function wheelNames(parts: Readonly<Record<string, JbeamObject>>, sections: readonly string[] = ['pressureWheels', 'hubWheels', 'wheels']): string[] {
   const names = new Set<string>();
   for (const p of Object.values(parts))
-    for (const section of ['pressureWheels', 'hubWheels', 'wheels'] as const) {
+    for (const section of sections) {
       const t = p[section];
       if (!Array.isArray(t)) continue;
       for (const r of readTable(t).records) if (typeof r.values.name === 'string') names.add(r.values.name);

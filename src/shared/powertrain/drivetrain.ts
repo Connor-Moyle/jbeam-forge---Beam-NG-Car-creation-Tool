@@ -352,7 +352,7 @@ export function planDrivetrain(input: { engine: Readonly<Record<string, JbeamObj
     if (!ends.length) return [...rows];
     // What takes power for something other than the wheels: the dump truck's hydraulic pump, which steers it and lifts its bed.
     // And what turns a wheel of its own: the ATV's brake discs sit on its gearbox's shafts, one a side, and steer it.
-    const ownWheels = new Set(input.gearbox ? wheelNames(input.gearbox) : []);
+    const ownWheels = new Set(input.gearbox ? wheelNames(input.gearbox, ['rotators', 'pressureWheels', 'hubWheels', 'wheels']) : []);
     ends = [...ends, ...rows.filter((r) => TAKE_OFF.test(r.type) || (typeof r.options?.connectedWheel === 'string' && ownWheels.has(r.options.connectedWheel)))];
     const keep = new Set<string>();
     for (const todo = ends.map((r) => r.name); todo.length; ) {

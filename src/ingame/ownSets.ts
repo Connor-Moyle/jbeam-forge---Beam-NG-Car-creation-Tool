@@ -351,6 +351,24 @@ export function withoutLeftOver(tree: readonly { part: string; path: string }[],
   return new Set([...parts].filter((p) => !out.has(p)));
 }
 
+/**
+ * A part that doesn't say how much drag its first triangles have takes it from the part the game read before it: none, on a
+ * Sunburst's front hubs. Cut out on its own they'd have the game's usual 100 and slow the car, so it's written down as it was.
+ */
+export function sayDrag(parts: Record<string, JbeamObject>, tris: GameVehicle['tris']): void {
+  for (const [name, body] of Object.entries(parts)) {
+    const table = body.triangles;
+    if (!Array.isArray(table)) continue;
+    const at = table.findIndex((row, i) => i > 0 && (Array.isArray(row) || (isJbeamObject(row) && row.dragCoef !== undefined)));
+    const first = table[at];
+    if (!Array.isArray(first) || first.some((c) => isJbeamObject(c) && c.dragCoef !== undefined)) continue;
+    const ids = first.slice(0, 3).map(String).sort().join(' ');
+    const more = tris.find(([a, b, c, part]) => part === name && [a, b, c].sort().join(' ') === ids)?.[4];
+    const drag = more ? more.dragCoef : undefined;
+    if (typeof drag === 'number') table.splice(1, 0, { dragCoef: drag });
+  }
+}
+
 /** Takes these points out of the parts' own node tables; returns the ones that were there. */
 export function withoutPoints(parts: Record<string, JbeamObject>, points: ReadonlySet<string>): string[] {
   const out = new Set<string>();
@@ -408,6 +426,7 @@ async function cutDrivenGear(lua: Lua, car: GameVehicle, carDaes: readonly DaeDo
   plans.forEach((p, i) => {
     const { parts: set, options } = bodies[i]!;
     const lost = [...withoutPoints(set, bodys), ...(options?.parts ? withoutPoints(options.parts, bodys) : [])];
+    sayDrag(set, car.tris);
     const root = set[p.part];
     const from = placed[i];
     if (root && from) {
