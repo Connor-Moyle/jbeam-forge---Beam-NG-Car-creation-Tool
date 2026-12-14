@@ -80,19 +80,21 @@ export function SoftViewport({ children }: { children?: ReactNode }) {
     startEngineOptionSync();
     view.resize();
     view.frame();
-    if (left && left.slug && left.slug === projectStore.getState().doc?.meta.slug) view.camera = left.camera;
+    const back = !!left?.slug && left.slug === projectStore.getState().doc?.meta.slug;
+    if (back) view.camera = left!.camera;
     const sizes = new ResizeObserver(() => view.resize());
     sizes.observe(host);
     off.push(() => sizes.disconnect());
 
     // What changed decides what is drawn again: the model, or only what lies over it.
-    let had = allMeshes(useSceneStore.getState().sources).length > 0;
+    // Back where it was: the models are read again one by one, and the first to arrive isn't a new car to look at.
+    let had = back || allMeshes(useSceneStore.getState().sources).length > 0;
     off.push(
       useSceneStore.subscribe((s, prev) => {
         if (s.sources !== prev.sources) {
           const has = allMeshes(s.sources).length > 0;
           if (has && !had) view.frame();
-          had = has;
+          had = has || back;
         }
         if (s.frameRequest !== prev.frameRequest) view.frame(s.frameRequest.keys, s.frameRequest.box);
         if (s.sources !== prev.sources || s.hidden !== prev.hidden || s.selection !== prev.selection || s.focus !== prev.focus) view.redraw();

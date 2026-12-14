@@ -615,11 +615,31 @@ export async function testInGame(opts: { spawn?: boolean; stay?: boolean } = {})
   }
 }
 
+/**
+ * The car's models are read again each time the panel comes back (the game takes it down when the car
+ * is swapped). A car put in the game before they're in would go without them, so wait for them.
+ */
+export async function modelsIn(limit = 120_000): Promise<boolean> {
+  const left = () => {
+    const { sources } = useSceneStore.getState();
+    return (projectStore.getState().doc?.sources ?? []).some((s) => !sources[s.id] || sources[s.id]!.status === 'loading');
+  };
+  for (const until = Date.now() + limit; left(); ) {
+    if (Date.now() > until) return false;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return true;
+}
+
 async function installAndDrive(opts: { spawn?: boolean; stay?: boolean }): Promise<boolean> {
   const ui = useUiStore.getState();
   const g = game();
   const doc = projectStore.getState().doc;
   if (!g || !doc) return false;
+  if (!(await modelsIn())) {
+    ui.pushStatus('The car’s models are still being read. Try again in a moment.', 'warning', 8000);
+    return false;
+  }
   await loadFittedSets();
   const prepared = prepareExport();
   if (!prepared) return false;

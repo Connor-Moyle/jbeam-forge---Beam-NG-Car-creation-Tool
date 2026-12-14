@@ -192,3 +192,11 @@ describe('what a part’s points hold', () => {
     expect(tunedSections({ variables: table }, { $other: 1 }).variables).toBe(table);
   });
 });
+
+describe('rows on nodes the car doesn’t have', () => {
+  const car = (more: Record<string, boolean>) => [{ id: 's', label: 'Handbrake', partId: 'p', sections: { props: [['func', 'mesh', 'idRef:', 'idX:', 'idY:'], ['dummy', 'lever', 'sh1', 'sh2', 'sh3', more]] } }] as unknown as Parameters<typeof systemProblems>[0];
+  it('are a problem, unless the game marks them optional', () => {
+    expect(systemProblems(car({}), [], () => false)).toHaveLength(1);
+    expect(systemProblems(car({ optional: true }), [], () => false)).toEqual([]);
+  });
+});

@@ -210,7 +210,8 @@ export function systemProblems(systems: readonly System[], others: readonly Syst
     for (const [name, v] of Object.entries(s.sections)) {
       if (name in OWN_EDITORS) out.push({ id: s.id, text: `${s.label}: ${name} is edited in ${OWN_EDITORS[name]}; it’s left out of the car here.` });
       if (!isTable(v)) continue;
-      const bad = rowsOf(v).rows.filter((r) => Object.entries(r.values).some(([c, x]) => isNodeColumn(c) && (Array.isArray(x) ? x.some((y) => typeof y === 'string' && !hasNode(y)) : typeof x === 'string' && !hasNode(x)))).length;
+      // The game's own cars carry rows for parts that may not be fitted (a manual shifter's), marked optional.
+      const bad = rowsOf(v).rows.filter((r) => r.options.optional !== true && Object.entries(r.values).some(([c, x]) => isNodeColumn(c) && (Array.isArray(x) ? x.some((y) => typeof y === 'string' && !hasNode(y)) : typeof x === 'string' && !hasNode(x)))).length;
       if (bad) out.push({ id: s.id, text: `${s.label}: ${bad} row${bad === 1 ? '' : 's'} of ${name} name${bad === 1 ? 's' : ''} a node that isn’t there; left out of the car.` });
     }
   }

@@ -10,6 +10,7 @@ import { couplersOf, type CouplerKind } from '@shared/systems/couplers';
 import { isNodeColumn, isTable, rowsOf, tableOf, textOf, type Row } from '@shared/systems/sections';
 import { SECTION_NAME, type System } from '@shared/systems/schema';
 import { Button } from '@renderer/ui/components/Button';
+import { Callout } from '@renderer/ui/components/Callout';
 import { CollapsibleSection } from '@renderer/ui/components/CollapsibleSection';
 import { EmptyState } from '@renderer/ui/components/EmptyState';
 import { Field, FieldGroup } from '@renderer/ui/components/Field';
@@ -51,6 +52,11 @@ export function CouplerEditor({ node }: { node: string }) {
   return (
     <FieldGroup title="Coupler">
       <p className={jb.sub}>{c.holds.length ? `${node} grabs ${c.holds.join(', ')}${apart > 0.001 ? `, ${Math.round(apart * 1000)} mm apart as built` : ''}.` : `${node} grabs a node tagged ${c.tag} on another vehicle.`}</p>
+      {apart > 0.05 && (
+        <Callout tone="warning" data-testid="coupler-apart">
+          The game draws coupled nodes together into one spot: {Math.round(apart * 1000)} mm is far, so they may never lock, or bend what’s between them. Use two nodes that sit in the same place, or set Locks within to more than that distance to pull them together.
+        </Callout>
+      )}
       <Field label="Tag" hint="The name both sides share. To tow the game’s trailers, use the tag they have.">
         <Input key={c.tag} defaultValue={c.tag} onBlur={(e) => e.target.value.trim() && set({ tag: e.target.value.trim().slice(0, 80) })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} mono aria-label="Coupler tag" data-testid="coupler-tag" />
       </Field>

@@ -33,6 +33,7 @@ function ReferenceConfigList() {
     if (!file) return;
     const yes = await useDialogStore.getState().askConfirm(`Open ${nameOf(file)}?`, 'The project’s parts and structure become this configuration’s. What both have keeps your changes; what only the one that’s open now has goes. Undo takes it back.', 'Open it', 'primary');
     if (!yes) return;
+    useDialogStore.getState().setConfigsOpen(false);
     setBusy(true);
     try {
       if (await openGameConfig(file)) useConfigUi.getState().show(undefined);
@@ -83,7 +84,10 @@ function InGameConfigs() {
     <FieldGroup title={`${car.name} in the game (${car.configs.length})`}>
       <div className={styles.head} data-testid="game-configs">
         <Select value={picked} onChange={setFile} options={car.configs.map((c) => ({ value: c.file, label: c.name }))} aria-label="The car’s own configuration" className={styles.select} />
-        <Button icon={CarFront} size="sm" variant="primary" onClick={() => void openGameConfigInGame(car.model, picked)} data-testid="game-config-open">
+        <Button icon={CarFront} size="sm" variant="primary" onClick={() => {
+            useDialogStore.getState().setConfigsOpen(false);
+            void openGameConfigInGame(car.model, picked);
+          }} data-testid="game-config-open">
           Open this one
         </Button>
       </div>

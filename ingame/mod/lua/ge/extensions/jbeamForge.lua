@@ -673,16 +673,20 @@ local pendingSpawn = nil
 -- Swapping the car (or the game reading a new mod) takes our screen down. When the car was changed
 -- from the panel and the panel should stay, it comes back as soon as the game has let go of it.
 local comeBack = nil
+local asked = nil -- seconds since we last asked for the screen, and how often we did
 
 local function stayOpen(dt)
-  if not comeBack or pendingSpawn then return end
+  if not comeBack then asked = nil return end
+  if pendingSpawn then return end
   comeBack = comeBack - (dt or 0)
   if comeBack <= 0 then comeBack = nil return end
-  if not M.isShowing() then
-    M.open()
-    -- Once more if that one is taken down too, then leave the player be.
-    comeBack = math.min(comeBack, 2.5)
-  end
+  if asked then asked.t = asked.t + (dt or 0) end
+  if M.isShowing() then return end
+  -- Asked, not yet there: the game's UI is still busy with the new car. Asking on every frame would
+  -- queue a screen change for each and hold it up for many seconds.
+  if asked and (asked.n >= 3 or asked.t < 1.5) then return end
+  asked = {t = 0, n = (asked and asked.n or 0) + 1}
+  M.open()
 end
 
 local function modelAvailable(model)
@@ -706,7 +710,7 @@ channels['vehicle:spawn'] = function(req)
   local opt = {}
   if type(req.config) == 'string' then opt.config = req.config end
   pendingSpawn = {model = req.model, opt = opt, t = 0}
-  comeBack = req.stay and 6 or nil
+  comeBack, asked = req.stay and 8 or nil, nil
   trySpawn(0)
   return nil
 end

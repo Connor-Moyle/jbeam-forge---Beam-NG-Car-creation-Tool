@@ -23,6 +23,7 @@ import { Select } from '@renderer/ui/components/Select';
 import { TabPanel, Tabs } from '@renderer/ui/components/Tabs';
 import { Textarea } from '@renderer/ui/components/Textarea';
 import { addConfig, deleteConfig, exportPcFile, importPcFiles, moveConfig, setDefaultConfig, updateConfig, updateConfigInfo, updateModelInfo, useConfigUi } from './commands';
+import { GameConfigs } from './GameConfigs';
 import styles from './ConfigsManager.module.css';
 
 type Tab = 'list' | 'compare' | 'vehicle';
@@ -156,6 +157,7 @@ export function ConfigsManager({ onClose }: { onClose: () => void }) {
             </div>
             <div className={styles.split}>
               <ScrollArea className={styles.cards}>
+                <GameConfigs />
                 <ul className={styles.grid} data-testid="cm-cards">
                   {list.map((c, i) => {
                     const id = c?.id ?? BASE;
