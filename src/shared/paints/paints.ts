@@ -19,7 +19,7 @@ export interface GamePaint {
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export function paintJson(p: Paint): GamePaint {
-  return { baseColor: [r3(p.color[0]), r3(p.color[1]), r3(p.color[2]), 1], metallic: r3(p.metallic), roughness: r3(p.roughness), clearcoat: r3(p.clearcoat), clearcoatRoughness: r3(p.clearcoatRoughness) };
+  return { baseColor: [r3(p.color[0]), r3(p.color[1]), r3(p.color[2]), r3(p.alpha ?? 1)], metallic: r3(p.metallic), roughness: r3(p.roughness), clearcoat: r3(p.clearcoat), clearcoatRoughness: r3(p.clearcoatRoughness) };
 }
 
 type PaintDoc = Pick<Project, 'paints'>;

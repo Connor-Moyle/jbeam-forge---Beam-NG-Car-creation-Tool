@@ -3569,6 +3569,12 @@ const scenarios = [
       assert(doc?.nodes.length > 50 && doc.beams.length > 100, `the Pigeon imported with its structure (${doc?.nodes.length} nodes, ${doc?.beams.length} beams)`);
       await page.waitForTimeout(2000);
       await shot(page, 'importer-real-pigeon');
+      for (let i = 0; i < 100 && !doc.paints.list.length; i++) {
+        await page.waitForTimeout(200);
+        doc = await hook(page, 'projectDoc');
+      }
+      assert(doc.paints.list.length > 5 && doc.paints.defaults[0], `its factory paints came along (${doc.paints.list.length}, wearing ${doc.paints.defaults.join(', ')})`);
+      assert(doc.features.gameSkins?.some((s) => s.slot === 'paint_design'), `and its paint designs (${JSON.stringify((doc.features.gameSkins ?? []).map((s) => [s.slot, s.fitted, s.choices.length]))})`);
       await page.getByTestId('toolbar-export').click();
       await page.getByTestId('export-dialog').waitFor();
       await shot(page, 'importer-real-export');

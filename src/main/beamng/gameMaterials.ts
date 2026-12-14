@@ -1,6 +1,7 @@
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isJbeamObject, parseJbeam } from '@shared/jbeam/parse';
+import { materialDefs, wantedMaterial } from '@shared/materials/gameDefs';
 import { withZip } from './zip';
 
 /**
@@ -60,13 +61,7 @@ export async function scanGameMaterials(installDir: string): Promise<GameMateria
           const text = (await zip.readBuffer(e.name)).toString('utf8');
           for (const m of materialsIn(text, vehicle)) if (!seen.has(m.name)) seen.set(m.name, m);
           // Each definition as written, for mods that use another car's materials (see below).
-          const { value } = parseJbeam(text);
-          if (isJbeamObject(value))
-            for (const [key, body] of Object.entries(value)) {
-              if (!isJbeamObject(body) || (body.class !== undefined && body.class !== 'Material')) continue;
-              const name = typeof body.mapTo === 'string' && body.mapTo.trim() ? body.mapTo.trim() : key;
-              if (!defs.has(name.toLowerCase())) defs.set(name.toLowerCase(), { vehicle, key, body });
-            }
+          for (const { key, name, body } of materialDefs(e.name, text)) if (!defs.has(name.toLowerCase())) defs.set(name.toLowerCase(), { vehicle, key, body });
         }
       });
     } catch {
@@ -82,15 +77,13 @@ export async function scanGameMaterials(installDir: string): Promise<GameMateria
  * The game's definitions of materials a mod uses that live with another car (the Scintilla's,
  * the BX's). A car only loads the materials in its own folder and vehicles/common, so a mod using
  * a borrowed engine's materials has to carry their definitions (texture paths stay the game's).
- * Common materials are left out: every car has them.
+ * Common materials are left out: every car has them. A material's paint designs come with it.
  */
 export async function gameMaterialDefinitions(installDir: string, names: readonly string[]): Promise<Record<string, unknown>> {
   await scanGameMaterials(installDir);
   const defs = cache.get(installDir)?.defs;
   const out: Record<string, unknown> = {};
-  for (const n of names) {
-    const d = defs?.get(n.toLowerCase());
-    if (d && d.vehicle !== 'common') out[d.key] = d.body;
-  }
+  const wanted = new Set(names.map((n) => n.toLowerCase()));
+  for (const [name, d] of defs ?? []) if (d.vehicle !== 'common' && wantedMaterial(name, wanted)) out[d.key] = d.body;
   return out;
 }

@@ -2,11 +2,13 @@ import type { OptionValue } from '@shared/project/schema';
 import type { EventChannel, ExportBundle, ForgeApi, InvokeChannel, IpcResult, LibraryItem, RecentProject, SuspensionSet } from '@shared/ipc-contract';
 import { vehicleLogReport } from '@shared/beamng/logReport';
 import type { LibraryScript } from '@shared/lua/types';
+import { definitionsOf } from '@shared/materials/gameDefs';
 import type { MaterialDef } from '@shared/materials/schema';
 import type { TaxonomyEntry } from '@shared/taxonomy/schema';
 import { GAME_SETS, setFromFile } from '@shared/content/sets';
 import { measuredFigures } from '@shared/export/performance';
 import type { Tune, TuneFound } from '@shared/ingame/tune';
+import type { LivePaint } from '@shared/ingame/paints';
 import type { GameLatch } from '@shared/ingame/latches';
 import type { ContentKind } from '@shared/content/manifest';
 import { GAME_LIBRARY, ITEM_FILE, mapPaths, readPackMaterial, readPackObject } from '@shared/content/library';
@@ -54,6 +56,9 @@ export interface GameVehicle {
   /** It comes with the game (not a mod's car). */
   official?: boolean;
   config: { file?: string; parts?: Record<string, string>; vars?: Record<string, number>; paints?: unknown };
+  /** Its factory paints by name, and the three it wears. */
+  paints?: Record<string, LivePaint> | [];
+  worn?: LivePaint[];
   jbeamFiles: string[];
   models: string[];
   nodes: { id: string; pos: [number, number, number] | null; weight?: number; part?: string; collision?: boolean; selfCollision?: boolean; loose?: boolean; /** Its first group, which decides what it can touch. */ group?: Maybe<string>; named?: Maybe<boolean>; more?: Maybe<Record<string, OptionValue>> }[];
@@ -324,6 +329,12 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
     'sources:watch': () => undefined,
     'library:status': () => ({ scanning: false, folders: [] }),
     'library:rescan': () => ({ ok: true }),
+    // The car's own original's materials, and those of cars it borrows from: the game only loads a car's own folder's.
+    'beamng:gameMaterialDefs': async ({ names }: { names: string[] }) => {
+      const paths = list<string>(await lua('materials:find', { names }));
+      const texts = list<string | false>(await lua('fs:readMany', { paths }));
+      return definitionsOf(names, paths.flatMap((path, i) => (texts[i] ? [{ path, text: texts[i] }] : [])));
+    },
     'materials:library': () => saved.list(),
     'materials:saveToLibrary': async ({ name, category, def }: { name: string; category: string; def: MaterialDef }) => {
       const id = `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

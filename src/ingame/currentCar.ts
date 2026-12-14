@@ -1,4 +1,5 @@
 import type { OptionValue } from '@shared/project/schema';
+import { paintsFromGame } from '@shared/ingame/paints';
 import { ATTACH, lowCorner } from '@shared/export/occupants';
 import { projectStore } from '@renderer/app/stores/project';
 import { useDialogStore } from '@renderer/app/stores/dialogs';
@@ -543,6 +544,8 @@ async function openDrivenCar(): Promise<void> {
   step('models');
   let shut: string[] = [];
   projectStore.getState().execute({ label: `Bring over ${car.model}`, apply: (d: Project) => void (shut = bringOver(d, currentTaxonomy(), car, inGear, drawn, keysByMesh, carried, seats, files)) });
+  const paints = paintsFromGame(Array.isArray(car.paints) ? {} : (car.paints ?? {}), Array.isArray(car.worn) ? car.worn : []);
+  if (paints.list.length) projectStore.getState().execute({ label: `${car.model}'s paints`, apply: (d: Project) => void (d.paints = paints) });
   if (skins?.length) projectStore.getState().execute({ label: `${car.model}'s paint designs`, apply: (d: Project) => void (d.features.gameSkins = skins) });
   step('structure');
   const fitted = gear ? await fitDrivenGear(gear, car, inGear) : new Set<string>();

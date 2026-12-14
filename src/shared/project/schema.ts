@@ -564,6 +564,8 @@ export const PaintSchema = z.object({
   name: z.string().min(1),
   /** sRGB 0–1. */
   color: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1)]),
+  /** The colour's fourth value, which the game's own paints set (1 when unset). */
+  alpha: z.number().min(0).max(2).optional(),
   metallic: z.number().min(0).max(1),
   roughness: z.number().min(0).max(1),
   clearcoat: z.number().min(0).max(1),

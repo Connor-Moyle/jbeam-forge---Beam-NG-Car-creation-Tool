@@ -595,7 +595,10 @@ export async function finalBundle(prepared: PreparedExport['bundle'], progress: 
   // and the common ones, so their definitions go in this mod's materials file.
   const { gameMaterials, ...bundle } = prepared;
   if (gameMaterials?.length) {
-    const defs = await call('beamng:gameMaterialDefs', { names: gameMaterials }).catch(() => ({}));
+    const defs = await call('beamng:gameMaterialDefs', { names: gameMaterials }).catch((err: unknown) => {
+      logger.warn('the game’s materials could not be read, so this car may come out orange:', err instanceof Error ? err.message : String(err));
+      return {};
+    });
     if (Object.keys(defs).length) bundle.files = bundle.files.map((f) => (f.text !== undefined && f.path.endsWith('/main.materials.json') ? { ...f, text: `${JSON.stringify({ ...defs, ...(JSON.parse(f.text) as object) }, null, 2)}\n` } : f));
   }
   // What the game measured when the car was last put through its tests in JBeam Forge in the game

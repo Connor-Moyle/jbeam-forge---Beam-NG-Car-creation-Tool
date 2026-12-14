@@ -253,6 +253,13 @@ local function currentVehicle()
     tree = {}, -- every slot of the car and what is in it, empty ones too
     flexbodies = {},
   }
+  -- The colours it wears, and those its maker offers.
+  pcall(function()
+    local m = veh:getMetallicPaintData()
+    out.worn = {createVehiclePaint(veh.color, m[1]), createVehiclePaint(veh.colorPalette0, m[2]), createVehiclePaint(veh.colorPalette1, m[3])}
+    local known = core_vehicles.getModel(out.model)
+    out.paints = known and known.model and known.model.paints or nil
+  end)
   local function slots(node, parent, path)
     for slot, child in pairs(type(node.children) == 'table' and node.children or {}) do
       if type(child) == 'table' then
@@ -452,6 +459,36 @@ channels['fs:readMany'] = function(req)
   return out
 end
 
+-- The materials files that define any of these materials or a paint design of one, for a mod to carry
+-- them. Those in vehicles/common are left out: the game loads that folder with every car. The game's
+-- own files come before those of cars made here, which are copies. The list is made once a session.
+local materialFiles = nil
+channels['materials:find'] = function(req)
+  if not materialFiles then
+    materialFiles = {}
+    for _, path in ipairs(FS:findFiles('/vehicles/', '*materials.json', -1, true, false) or {}) do
+      local car = path:match('^/vehicles/([^/]+)/')
+      if car and car ~= 'common' then
+        local ok, found = pcall(jsonReadFile, path)
+        local names = {}
+        for key, def in pairs(ok and type(found) == 'table' and found or {}) do
+          if type(def) == 'table' then names[tostring(def.mapTo or key):lower():gsub('%.skin[_%w]*%..*$', '')] = true end
+        end
+        local ours = FS:fileExists('/mods/unpacked/jbeam_forge_' .. car .. '/jbforge-export.json') or FS:fileExists('/mods/unpacked/' .. car .. '/jbforge-export.json')
+        table.insert(materialFiles, {path = path, names = names, ours = ours and 1 or 0})
+      end
+    end
+    table.sort(materialFiles, function(a, b) return a.ours < b.ours or (a.ours == b.ours and a.path < b.path) end)
+  end
+  local out = {}
+  for _, f in ipairs(materialFiles) do
+    for _, name in ipairs(req.names or {}) do
+      if f.names[tostring(name):lower()] then out[#out + 1] = f.path break end
+    end
+  end
+  return out
+end
+
 -- Take an item out of the library (settings/jbeamForge/library/<kind>/…, put there by the desktop app).
 channels['library:remove'] = function(req)
   local gone = 0
@@ -585,6 +622,7 @@ channels['mods:clashes'] = function(req)
 end
 
 channels['mods:refresh'] = function()
+  materialFiles = nil
   -- A mod folder written while the game runs: let the mod manager mount it.
   if core_modmanager and core_modmanager.initDB then core_modmanager.initDB() end
   return nil

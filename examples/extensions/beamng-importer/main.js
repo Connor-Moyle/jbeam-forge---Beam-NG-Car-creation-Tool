@@ -107,6 +107,7 @@ async function importVehicle() {
 
   const brought = await bringStructure({ label: `Bring over ${niceName}'s structure`, parts, included, parentOf, variables, meshes });
   const { nodes, beams, tris, skipped, ignore } = brought;
+  await bringColours(niceName, info, parts, included, texts, pcName, stock ? join(dirname(picked), 'common.zip') : null);
 
   // ---- keep the files and the spec sheet
   const specs = {};
@@ -125,6 +126,52 @@ async function importVehicle() {
       (skipped.options ? ` ${skipped.options} values that used expressions were left at the part's defaults.` : ''),
     'success',
   );
+}
+
+/** Its factory paints, those this configuration wears, and its paint designs and trims (the game's own materials, by name). */
+async function bringColours(niceName, info, parts, included, texts, pcName, commonZip) {
+  const offered = { ...(info.paints || {}) };
+  const libraries = Object.entries(texts).filter(([rel]) => /\.paintLibrary\.json$/i.test(rel)).map(([, text]) => parseJson(text));
+  if (commonZip && ((info.paintCollections || []).length || (info.libraryPaints || []).length)) {
+    // Most cars only name their paints: the colours are in the game's shared paint library.
+    const root = await forge.files.zipExtract(commonZip, ['vehicles/common/paintLibraries/']).catch(() => null);
+    for (const f of root ? await walk(root, 5).catch(() => []) : []) if (/\.paintLibrary\.json$/i.test(f.name)) libraries.push(parseJson(await forge.files.readText(f.path)));
+  }
+  const known = Object.assign({}, ...libraries.map((l) => (l && l.paints) || {}));
+  const sets = Object.assign({}, ...libraries.map((l) => (l && l.paintCollections) || {}));
+  for (const id of [...(info.libraryPaints || []), ...(info.paintCollections || []).flatMap((c) => (sets[c] && sets[c].paints) || [])]) if (known[id]) offered[known[id].name || id] = known[id];
+  const num = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : 0);
+  const list = Object.entries(offered).filter(([, p]) => p && Array.isArray(p.baseColor) && p.baseColor.length >= 3).sort(([a], [b]) => a.localeCompare(b)).map(([name, p], i) => {
+    const alpha = num(p.baseColor[3] === undefined ? 1 : p.baseColor[3], 2);
+    return { id: `game_${i + 1}`, name, color: p.baseColor.slice(0, 3).map((v) => num(v, 1)), ...(alpha !== 1 ? { alpha } : {}), metallic: num(p.metallic, 1), roughness: num(p.roughness, 1), clearcoat: num(p.clearcoat, 1), clearcoatRoughness: num(p.clearcoatRoughness, 1) };
+  });
+  const said = parseJson(texts[`info_${pcName}.json`]) || {};
+  const worn = said.defaultMultiPaintSetup || {};
+  const defaults = [1, 2, 3].map((n) => {
+    const name = worn[`paint${n}`] || said[`defaultPaintName${n}`] || info[`defaultPaintName${n}`];
+    const hit = list.find((p) => p.name === name);
+    return hit ? hit.id : null;
+  });
+
+  // Each slot of designs the car has, and which the configuration picks.
+  const pc = parseJson(texts[`${pcName}.pc`]) || {};
+  const chosen = pc.parts && typeof pc.parts === 'object' ? pc.parts : pc;
+  const skins = [];
+  for (const row of included.flatMap((n) => slotsOf(parts[n]))) {
+    if (!(row.name === 'paint_design' || /skin_/.test(row.name)) || skins.some((s) => s.slot === row.name)) continue;
+    const choices = Object.entries(parts).flatMap(([part, body]) => {
+      const skin = body.skinName || body.globalSkin;
+      if (typeof skin !== 'string' || !skin || ![].concat(body.slotType || []).includes(row.name)) return [];
+      const colors = [body.default_color, body.default_color_2, body.default_color_3].filter((c) => typeof c === 'string' && c);
+      return [{ part, name: String((body.information || {}).name || part), skin, ...(typeof body.skinType === 'string' && body.skinType ? { skinType: body.skinType } : {}), ...(colors.length ? { colors } : {}) }];
+    });
+    const fitted = chosen[row.name] === undefined ? row.default || '' : chosen[row.name];
+    if (choices.length) skins.push({ slot: row.name, label: String(row.description || row.name).slice(0, 100), fitted: typeof fitted === 'string' ? fitted : '', choices });
+  }
+  const changes = [];
+  if (list.length) changes.push({ op: 'replace', path: '/paints', value: { list, defaults } });
+  if (skins.length) changes.push({ op: 'add', path: '/features/gameSkins', value: skins });
+  if (changes.length) await forge.project.update(`${niceName}'s colours`, changes);
 }
 
 /** Every jbeam part in the car's files, by name. */
@@ -423,8 +470,8 @@ function refNodesOf(list, nodes) {
 /** A part's slots as { name, default } (slots and slots2 layouts). */
 function slotsOf(part) {
   const out = [];
-  for (const row of tableRows(part.slots)) if (typeof row.type === 'string') out.push({ name: row.type, default: typeof row.default === 'string' ? row.default : '' });
-  for (const row of tableRows(part.slots2)) if (typeof row.name === 'string') out.push({ name: row.name, default: typeof row.default === 'string' ? row.default : '' });
+  for (const row of tableRows(part.slots)) if (typeof row.type === 'string') out.push({ name: row.type, default: typeof row.default === 'string' ? row.default : '', description: row.description });
+  for (const row of tableRows(part.slots2)) if (typeof row.name === 'string') out.push({ name: row.name, default: typeof row.default === 'string' ? row.default : '', description: row.description });
   return out;
 }
 

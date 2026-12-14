@@ -138,7 +138,7 @@ function SourceRow({ source }: { source: LoadedSource }) {
 
 type Row =
   | { type: 'part'; node: PartNode; depth: number; open: boolean; hasKids: boolean }
-  | { type: 'category'; key: string; label: string; category: string; count: number; total: number; depth: number; open: boolean }
+  | { type: 'category'; key: string; label: string; category: string; count: number; total: number; depth: number; open: boolean; parts: readonly string[] }
   | { type: 'mesh'; mesh: MeshInfo; depth: number; partId: string | null; ignored: boolean }
   | { type: 'group'; id: string; label: string; count: number; open: boolean };
 
@@ -200,6 +200,7 @@ function PartTree({ query }: { query: string }) {
   // Category groups open by themselves when they hold what you're looking at (search hits, the selection).
   const revealIds = new Set<string>([...revealed, ...(activePart ? [activePart, ...ancestorIds(parts, activePart)] : [])]);
   const holds = (items: TreeItem[]): boolean => items.some((i) => (i.type === 'part' ? revealIds.has(i.node.part.id) || tree.hitPath.has(i.node.part.id) : holds(i.items)));
+  const partsIn = (items: TreeItem[]): string[] => items.flatMap((i) => (i.type === 'part' ? [i.node.part.id] : partsIn(i.items)));
   const infoOf = (p: Part) => groupInfo(tax.entry(p.taxonomyId), p);
   const rows: Row[] = [];
   const walk = (node: PartNode, depth: number) => {
@@ -216,7 +217,7 @@ function PartTree({ query }: { query: string }) {
         continue;
       }
       const open = (query !== '' || holds(item.items)) !== toggled.has(item.key);
-      rows.push({ type: 'category', key: item.key, label: item.label, category: item.category, count: item.count, total: item.total, depth, open });
+      rows.push({ type: 'category', key: item.key, label: item.label, category: item.category, count: item.count, total: item.total, depth, open, parts: partsIn(item.items) });
       if (open) walkItems(item.items, depth + 1);
     }
   };
@@ -443,8 +444,12 @@ function MeshRow({ row, ctx }: { row: Extract<Row, { type: 'mesh' }>; ctx: RowCo
   );
 }
 
-/** A logical group of sibling parts (Doors, Front doors, Glass…). */
+/** A logical group of sibling parts (Doors, Front doors, Glass…): hidden and shown together, with what's on them. */
 function CategoryRow({ row, ctx }: { row: Extract<Row, { type: 'category' }>; ctx: RowContext }) {
+  const hidden = useSceneStore((s) => s.hidden);
+  const setHidden = useSceneStore((s) => s.setHidden);
+  const meshes = [...new Set(row.parts.flatMap((id) => subtreeIds(ctx.parts, id)))].flatMap((id) => ctx.partMeshes.get(id) ?? []);
+  const allHidden = meshes.length > 0 && meshes.every((k) => hidden[k]);
   return (
     <div data-category={row.key} data-testid="scene-category">
       <TreeRow
@@ -459,6 +464,8 @@ function CategoryRow({ row, ctx }: { row: Extract<Row, { type: 'category' }>; ct
           </span>
         }
         count={row.total}
+        muted={allHidden}
+        actions={meshes.length ? <IconButton icon={allHidden ? EyeOff : Eye} label={allHidden ? 'Show' : 'Hide'} size="sm" onClick={() => setHidden(meshes, !allHidden)} /> : undefined}
       />
     </div>
   );

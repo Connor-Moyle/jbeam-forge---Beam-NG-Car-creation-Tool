@@ -88,12 +88,17 @@ export function SoftViewport({ children }: { children?: ReactNode }) {
 
     // What changed decides what is drawn again: the model, or only what lies over it.
     // Back where it was: the models are read again one by one, and the first to arrive isn't a new car to look at.
+    // Until they're all in, each that arrives puts the whole of the car in view, unless the view was moved by hand.
+    let framed: SoftView['camera'] | null = null;
     let had = back || allMeshes(useSceneStore.getState().sources).length > 0;
     off.push(
       useSceneStore.subscribe((s, prev) => {
         if (s.sources !== prev.sources) {
           const has = allMeshes(s.sources).length > 0;
-          if (has && !had) view.frame();
+          if (has && (!had || framed === view.camera)) {
+            view.frame();
+            framed = Object.values(s.sources).some((src) => src.status === 'loading') ? view.camera : null;
+          }
           had = has || back;
         }
         if (s.frameRequest !== prev.frameRequest) view.frame(s.frameRequest.keys, s.frameRequest.box);
