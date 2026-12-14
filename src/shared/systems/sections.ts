@@ -64,6 +64,11 @@ function walkNodes(v: JbeamValue, to: (id: string) => string | null): JbeamValue
   if (!isJbeamObject(v)) return v;
   return Object.fromEntries(
     Object.entries(v).map(([k, x]) => {
+      // A latch names its nodes without the colon.
+      if (k === 'couplerNodes' && isTable(x)) {
+        const { header, rows } = rowsOf(x);
+        return [k, tableOf(header, rows.map((r) => ({ ...r, values: Object.fromEntries(Object.entries(r.values).map(([c, y]) => [c, /^(force)?cid[12]$/i.test(c) && typeof y === 'string' ? (to(y) ?? y) : y])) })))];
+      }
       if (!isNodeColumn(k)) return [k, walkNodes(x, to)];
       if (typeof x === 'string') return [k, to(x) ?? x];
       return [k, Array.isArray(x) ? x.map((y) => (typeof y === 'string' ? (to(y) ?? y) : walkNodes(y, to))) : x];

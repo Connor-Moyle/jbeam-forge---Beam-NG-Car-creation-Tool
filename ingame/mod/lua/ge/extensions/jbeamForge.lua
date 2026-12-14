@@ -265,6 +265,8 @@ local function currentVehicle()
     for _, cam in pairs(type(vdata.cameras) == 'table' and type(vdata.cameras.onboard) == 'table' and vdata.cameras.onboard or {}) do
       if type(cam) == 'table' and type(cam.x) == 'number' and cam.camNodeID then cameras[cam.camNodeID] = true end
     end
+    local dragScale = type(vdata.options) == 'table' and tonumber(vdata.options.scaledragCoef) or nil
+    if dragScale and dragScale <= 0 then dragScale = nil end
     -- The game numbers its groups; what's in the same first one never touches itself.
     local groupNames = {}
     for name, i in pairs(type(vdata.groups) == 'table' and vdata.groups or {}) do groupNames[i] = name end
@@ -303,7 +305,7 @@ local function currentVehicle()
         if t and names[t.id1] and names[t.id2] and names[t.id3] then
           local more = extrasOf(t, TRI_EXTRAS)
           -- Already times the car's own drag scale: that comes over on its own.
-          if type(more) == 'table' and type(more.dragCoef) == 'number' and type(t.scaledragCoef) == 'number' and t.scaledragCoef > 0 then more.dragCoef = more.dragCoef / t.scaledragCoef end
+          if dragScale and type(more) == 'table' and type(more.dragCoef) == 'number' then more.dragCoef = more.dragCoef / dragScale end
           out.tris[#out.tris + 1] = {names[t.id1], names[t.id2], names[t.id3], t.partOrigin or false, more}
         end
       end
@@ -390,8 +392,7 @@ local function currentVehicle()
     end
     if vdata.refNodes and vdata.refNodes[0] then
       local r = vdata.refNodes[0]
-      local scale = type(vdata.options) == 'table' and vdata.options.scaledragCoef
-      if type(scale) == 'number' and scale > 0 then out.dragScale = scale end
+      out.dragScale = dragScale
       out.refNodes = {ref = names[r.ref], back = names[r.back], left = names[r.left], up = names[r.up], leftCorner = names[r.leftCorner], rightCorner = names[r.rightCorner]}
     end
   end

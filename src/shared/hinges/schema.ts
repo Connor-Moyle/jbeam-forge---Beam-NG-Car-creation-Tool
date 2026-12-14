@@ -25,6 +25,8 @@ export const LatchSaidSchema = z.object({
   detachSoundVolume: z.number().nonnegative().optional(),
   /** Metres and metres a second: autoCouplingRadius, autoCouplingLockRadius, autoCouplingSpeed, couplingStartRadius. */
   reach: z.tuple([z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()]).optional(),
+  /** Where else it holds at the same time: a sunroof's other side (the car's node, then the part's). */
+  pairs: z.array(z.object({ nodes: z.tuple([z.string(), z.string()]), strength: z.number().nonnegative() })).max(64).optional(),
 });
 export type LatchSaid = z.infer<typeof LatchSaidSchema>;
 

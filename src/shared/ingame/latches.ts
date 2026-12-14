@@ -41,6 +41,11 @@ export function latchSaid(section: JbeamValue | undefined, nodes: readonly strin
   const row = rows.find((r) => [r.values.cid1, r.values.cid2].every((id) => typeof id === 'string' && nodes.includes(id))) ?? (rows.length === 1 ? rows[0] : undefined);
   const reach = ['autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius'].map((k) => row?.values[k]);
   if (reach.every((x): x is number => typeof x === 'number' && x >= 0)) out.reach = reach as [number, number, number, number];
+  const pairs = rows.flatMap((r) => {
+    const { cid1, cid2, autoCouplingStrength: strength } = r.values;
+    return r !== row && typeof cid1 === 'string' && typeof cid2 === 'string' ? [{ nodes: [cid1, cid2] as [string, string], strength: typeof strength === 'number' && strength >= 0 ? strength : HINGE_DEFAULTS.latchStrength }] : [];
+  });
+  if (pairs.length && pairs.length <= 64) out.pairs = pairs;
   return Object.keys(out).length ? out : undefined;
 }
 
