@@ -16,7 +16,7 @@ const car = () => {
   createPart(doc, tax, { taxonomyId: 'body', id: 'p_body' });
   const at = (x: number, y: number, z: number): [number, number, number] => [x, y, z];
   const points = [at(0.5, -1.2, 0.3), at(-0.5, -1.2, 0.3), at(0.5, -0.6, 0.3), at(-0.5, -0.6, 0.3), at(0.5, -1, 0.8), at(-0.5, -1, 0.8), at(0.5, 1, 0.3), at(-0.5, 1, 0.3)];
-  points.forEach((pos, i) => doc.nodes.push({ id: `b${i}`, pos, weight: 4, partId: 'p_body', asInGame: true }));
+  points.forEach((pos, i) => doc.nodes.push({ id: `b${i}`, pos, weight: 3.2, partId: 'p_body', asInGame: true }));
   for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) doc.beams.push({ id1: `b${i}`, id2: `b${j}`, kind: 'edge', partId: 'p_body', manual: true, options: { beamSpring: 6e6, beamDamp: 100, beamDeform: 1e5, beamStrength: 4e5 } } as never);
   for (const id of ['en', 'e2', 'fs', 'f2']) doc.sources.push({ id, placement: { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 } } as never);
   const fit = (setId: string, sourceId: string) => ({ setId, name: setId, vehicle: 'Car', type: '', sourceId, tuning: {}, edits: emptyEdits() });
@@ -43,7 +43,7 @@ describe('another car’s parts to choose on a copied car', () => {
   it('weighs what it did without them: each reinforces the body itself', () => {
     const { part, ids } = car();
     const body = JSON.stringify(part('test_body').nodes);
-    expect([...body.matchAll(/"nodeWeight":([\d.]+)/g)].every((m) => Number(m[1]) === 4)).toBe(true);
+    expect([...body.matchAll(/"nodeWeight":([\d.]+)/g)].every((m) => Number(m[1]) === 3.2)).toBe(true);
     expect(ids('test_E_e').some((id) => /^b\d/.test(id!))).toBe(false);
     expect(ids('test_E2_e').some((id) => /^b\d/.test(id!))).toBe(true);
   });

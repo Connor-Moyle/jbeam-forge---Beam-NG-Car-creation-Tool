@@ -15,7 +15,7 @@ import { hingeIds } from '../hinges/build';
 import { limiterBound } from '../hinges/geometry';
 import { checkStrap, closingPush, openingPush, popPrecompression, pushPair, strutValues } from '../hinges/struts';
 import { bakeSlotOffsets } from '../suspension/slotPlaces';
-import { definedNodes, definedWeights, scaleSteering, setGroups, standIns, transplantSuspension } from '../suspension/transplant';
+import { definedNodes, definedWeights, GAME_BOLT, scaleSteering, setGroups, standIns, transplantSuspension } from '../suspension/transplant';
 import { trackChange } from '../suspension/track';
 import type { M } from '../mesh/meshEdit';
 import { blockNodes } from '../powertrain/placement';
@@ -621,6 +621,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   const extraSlots: WritableValue[] = [];
   // Parts not built from our structure (the game's sets, plates, the hitch): their beams load our nodes.
   // Each with the slot it fills: alternatives of one slot (the engines, an axle's suspensions) are never on the car together.
+  const onGameCar = bodyNodes.some((n) => n.asInGame);
   const foreign: { slot: string; parts: JbeamObject[]; /** The set's parts by name, and the one that fills the slot. */ all?: Record<string, JbeamObject>; root?: string; /** Held just as on its own car: those nodes carried it there. */ asInGame?: boolean }[] = [];
   const bodyRails = (fullDoc.systems ?? []).flatMap((s) => (isJbeamObject(s.sections.rails) ? Object.keys(s.sections.rails) : []));
   const homeOf = (sourceId: string) => {
@@ -673,7 +674,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const meshTransforms: Record<string, M> = {};
     for (const [key, m] of opts.meshTransforms ?? []) if (key.startsWith(`${sourceId}:`) && !key.includes('/')) meshTransforms[key.slice(sourceId.length + 1)] = m;
     // Every engine shares the e_ node names (only one is fitted at a time), so the gearbox fits whichever is chosen.
-    const moved = transplantSuspension({ parts: data.parts, root: data.root, anchors: data.anchors, offset, allNodes: bodyNodes, partPrefix: `${slug}_${tag}_`, nodePrefix: `${tag.startsWith('E') ? 'e' : tag.startsWith('G') ? 'g' : (axle?.tag ?? tag).toLowerCase()}_`, target, meshNames, tuning, slotRewrites, linkedNodes, fallbackGroup: bodyGroup, held: found.held, home: homeOf(sourceId), track: trackChange(fullDoc, sourceId) ?? undefined, meshTransforms, ownWheels: !!ownWheels });
+    const moved = transplantSuspension({ parts: data.parts, root: data.root, anchors: data.anchors, offset, allNodes: bodyNodes, partPrefix: `${slug}_${tag}_`, nodePrefix: `${tag.startsWith('E') ? 'e' : tag.startsWith('G') ? 'g' : (axle?.tag ?? tag).toLowerCase()}_`, target, meshNames, tuning, slotRewrites, linkedNodes, fallbackGroup: bodyGroup, held: found.held, ...(onGameCar ? { bolt: GAME_BOLT } : {}), home: homeOf(sourceId), track: trackChange(fullDoc, sourceId) ?? undefined, meshTransforms, ownWheels: !!ownWheels });
     const t = { ...moved, parts: overrideParts(moved.parts, fullDoc.systems ?? [], usedBySets) };
     for (const [name, content] of Object.entries(t.parts)) files.push({ file: `${fileNameOf(name)}.jbeam`, part: name, text: serializeJbeam({ [name]: content }), source: { id: sourceId, root: name === t.rootPart, ...(t.asInGame ? { asInGame: true as const } : {}) } });
     foreign.push({ slot: foreignSlot, parts: Object.values(t.parts), all: t.parts, root: t.rootPart, ...(t.asInGame ? { asInGame: true } : {}) });
@@ -1020,7 +1021,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     if (!wanted.size) continue;
     const pull = new Map<string, number>();
     for (const b of outside.flatMap(foreignBeams)) for (const id of [b.id1, b.id2]) if (wanted.has(id)) pull.set(id, (pull.get(id) ?? 0) + b.spring);
-    standIns(t.parts[t.rootPart]!, [...wanted].map(([id, pos]) => ({ id, pos, spring: pull.get(id) ?? 0 })), mountNodes);
+    standIns(t.parts[t.rootPart]!, [...wanted].map(([id, pos]) => ({ id, pos, spring: pull.get(id) ?? 0 })), mountNodes, onGameCar ? GAME_BOLT : undefined);
     rewrite(t.parts, t.rootPart);
   }
   const gameNodes = new Set(foreign.flatMap((f) => f.parts.flatMap((p) => (Array.isArray(p.nodes) ? p.nodes.slice(1) : []).flatMap((r) => (Array.isArray(r) && typeof r[0] === 'string' ? [r[0]] : [])))));

@@ -203,6 +203,8 @@ export interface TransplantInput {
    * beams that would land on it is passed over for the next nearest.
    */
   target: readonly { id: string; pos: V3; weight?: number; /** false: another set's node (an engine's), never bolted to. */ structural?: boolean; /** Barely held by its own car (a point the game only steers by): passed over for a bolt. */ loose?: boolean }[];
+  /** How stiff the bolts onto it are (N/m); a body of the app's own takes the usual. */
+  bolt?: number;
   /** Every node of the new car, whatever part it's on: where the set's props can still hang on its own car's points. */
   allNodes?: readonly { id: string; pos: V3 }[];
   /** Original mesh name → exported mesh name (meshes not exported are dropped from flexbodies). */
@@ -396,7 +398,38 @@ const MOUNT_RIGID_KG = 5;
 const MOUNT_RATIO = 1.5;
 /** ω·Δt a set's own node may reach before it is given weight: a plain 2000 Hz solver fails from 2. */
 const PLAIN_LIMIT = 1.9;
+/**
+ * What a bolt onto a car of the game's is: as stiff as that car's own beams are (1-4 MN/m). Three times that, and its light
+ * points had to be given 200 kg under an engine, 740 under a whole running gear, to stay steady; three of these to a point
+ * give half a millimetre under half a tonne.
+ */
+export const GAME_BOLT = 2_000_000;
 const MOUNT = { beamSpring: 6_000_000, beamDamp: 150, beamDeform: 120_000, beamStrength: 400_000 };
+
+/**
+ * How stiffly a torsion bar holds each of its four points (N/m per N·m/rad of spring): it twists about the line
+ * from the second to the third, so a point on a short lever is pushed back the harder, and the two on the line take
+ * what the outer ones push with.
+ */
+export function barHold(p1: V3, p2: V3, p3: V3, p4: V3): [number, number, number, number] | null {
+  const axis = [0, 1, 2].map((k) => p3[k]! - p2[k]!);
+  const len2 = axis.reduce((s, v) => s + v * v, 0);
+  if (len2 < 1e-8) return null;
+  // How far the angle turns per metre each outer point moves, and how far along the line it stands.
+  const turn = (p: V3) => {
+    const e = [0, 1, 2].map((k) => p[k]! - p2[k]!);
+    const t = e.reduce((s, v, k) => s + v * axis[k]!, 0) / len2;
+    const out = e.map((v, k) => v - t * axis[k]!);
+    const r2 = out.reduce((s, v) => s + v * v, 0);
+    const len = Math.sqrt(len2);
+    if (r2 < 1e-6) return null;
+    return { t, g: [0, 1, 2].map((k) => (axis[(k + 1) % 3]! * out[(k + 2) % 3]! - axis[(k + 2) % 3]! * out[(k + 1) % 3]!) / (len * r2)) };
+  };
+  const [a, b] = [turn(p1), turn(p4)];
+  if (!a || !b) return null;
+  const size = (g: number[]) => g.reduce((s, v) => s + v * v, 0);
+  return [size(a.g), size(a.g.map((v, k) => -(1 - a.t) * v + (1 - b.t) * b.g[k]!)), size(a.g.map((v, k) => -a.t * v + b.t * b.g[k]!)), size(b.g)];
+}
 
 /**
  * Torsion bars between points the track change brought nearer the line they twist about: the bar is eased by the lever
@@ -439,7 +472,7 @@ function easedBars(table: JbeamValue, before: ReadonlyMap<string, V3>, after: Re
  * Points another set hangs on that this one hasn't got, put where they were and bolted to the body: the 200BX's
  * engine sits on its front suspension's subframe, and with a Bolide's front end in there's no subframe to sit on.
  */
-export function standIns(root: JbeamObject, points: readonly { id: string; pos: V3; /** What pulls on it. */ spring: number }[], target: readonly { id: string; pos: V3; weight?: number; structural?: boolean; loose?: boolean }[]): void {
+export function standIns(root: JbeamObject, points: readonly { id: string; pos: V3; /** What pulls on it. */ spring: number }[], target: readonly { id: string; pos: V3; weight?: number; structural?: boolean; loose?: boolean }[], bolt = MOUNT.beamSpring): void {
   const holds = target.filter((t) => t.structural !== false && !t.loose && (t.weight === undefined || Math.sqrt(MOUNT.beamSpring / t.weight) * STABILITY_DT <= MOUNT_RATIO));
   const nodes: JbeamValue[][] = [];
   const beams: JbeamValue[][] = [];
@@ -447,13 +480,13 @@ export function standIns(root: JbeamObject, points: readonly { id: string; pos: 
     const ranked = holds.map((t) => ({ id: t.id, pos: t.pos, d: dist2(p.pos, t.pos) })).sort((a, b) => a.d - b.d);
     const links = mountsHolding(p.pos, ranked, MOUNT_LINKS, MOUNT_LINKS + 1);
     if (!links.length) continue;
-    const load = p.spring + links.length * MOUNT.beamSpring;
+    const load = p.spring + links.length * bolt;
     nodes.push([p.id, ...p.pos, { nodeWeight: Math.max(MOUNT_MIN_KG, Math.ceil(load * (STABILITY_DT / MOUNT_RATIO) ** 2 * 10) / 10), collision: false, selfCollision: false, group: '' }]);
     for (const t of links) beams.push([p.id, t.id]);
   }
   if (!nodes.length) return;
   root.nodes = [...(Array.isArray(root.nodes) ? root.nodes : [['id', 'posX', 'posY', 'posZ']]), ...nodes];
-  root.beams = [...(Array.isArray(root.beams) ? root.beams : [['id1:', 'id2:']]), { ...MOUNT, beamType: '|NORMAL', breakGroup: '', deformGroup: '', optional: false }, ...beams];
+  root.beams = [...(Array.isArray(root.beams) ? root.beams : [['id1:', 'id2:']]), { ...MOUNT, beamSpring: bolt, beamType: '|NORMAL', breakGroup: '', deformGroup: '', optional: false }, ...beams];
 }
 
 /** Distance from p to the plane through a, b and c (∞ when they're in a line). */
@@ -645,6 +678,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     }),
   );
   // Still on its own car: what that car had in no configuration of this one isn't made up here.
+  const bolt = input.bolt ?? MOUNT.beamSpring;
   const home = input.home && !input.track && input.offset.every((x) => Math.abs(x) < 1e-6) ? input.home : undefined;
   // A point of its own car's body that this part states again, to move it (the 200BX's drift steering shifts the
   // rack's two): the same point, by its name. With one of each, nothing held the rack and the wheels turned in.
@@ -723,6 +757,23 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     if (!Array.isArray(body[section])) continue;
     try {
       for (const r of readTable(body[section]).records) {
+        if (section === 'torsionbars') {
+          // A twisting spring holds all four of its points, by how long a lever each is on: the Bolide's rear arms
+          // push on its frame points harder than some of its beams do.
+          const ids = ['id1:', 'id2:', 'id3:', 'id4:'].map((c) => r.values[c]);
+          const at = ids.map((id) => {
+            if (typeof id !== 'string') return undefined;
+            const frame = input.anchors[id];
+            return worldAt.get(id) ?? (frame && add(frame, input.offset));
+          });
+          const spring = coordinate(r.options.spring ?? 0, vars);
+          const hold = spring > 0 && at.every((p) => p !== undefined) ? barHold(at[0]!, at[1]!, at[2]!, at[3]!) : null;
+          hold?.forEach((h, i) => {
+            const id = ids[i] as string;
+            if (!own.has(id)) anchorSpring.set(id, (anchorSpring.get(id) ?? 0) + spring * h);
+          });
+          continue;
+        }
         const k = coordinate(r.options.beamSpring ?? 4_300_000, vars);
         if (!(k > 0)) continue;
         for (const end of [r.values['id1:'], r.values['id2:']]) {
@@ -868,7 +919,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
       took(links.map((t) => t.id));
       for (const t of links) mounts.push([kept, t.id]);
       // Heavy enough for the set's own beams on it and the mount, inside the stability limit.
-      const load = k + links.length * MOUNT.beamSpring;
+      const load = k + links.length * bolt;
       extra.push([kept, at, Math.max(rigid.has(id) ? MOUNT_RIGID_KG : MOUNT_MIN_KG, Math.ceil(load * (STABILITY_DT / MOUNT_RATIO) ** 2 * 10) / 10)]);
       attached[id] = links[0]!.id;
       if (best.d > 0.3 ** 2) warnings.push(`${id} is ${Math.sqrt(best.d).toFixed(2)} m from the body's nearest node (${best.id}): check the fit or the body's structure there.`);
@@ -949,7 +1000,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     // on a 26 MN/m lower arm, given four full bolts as well, shook until the arm broke at spawn
     // (the Bastion's, the ETK I's, the Vivace's). Never less than a bolt that still holds it.
     const room = w * (MOUNT_RATIO / STABILITY_DT) ** 2 - (ownSpring.get(id) ?? 0);
-    const spring = Math.round(Math.min(MOUNT.beamSpring, Math.max(HELD_MIN_SPRING, room / to.length)));
+    const spring = Math.round(Math.min(bolt, Math.max(HELD_MIN_SPRING, room / to.length)));
     heldMounts.push({ node: nodeIds.get(id) ?? id, to, spring });
   }
   if (extra.length && !mounts.length) warnings.push(`The body has no structure yet, so ${extra.length} attachment points were kept on the suspension. Generate the body, then export again.`);
@@ -1121,10 +1172,10 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     const beams = Array.isArray(root.beams) ? root.beams : [['id1:', 'id2:']];
     root.beams = [
       ...beams,
-      { ...MOUNT, beamType: '|NORMAL', breakGroup: '', deformGroup: '' },
+      { ...MOUNT, beamSpring: bolt, beamType: '|NORMAL', breakGroup: '', deformGroup: '' },
       ...mounts.map(([a, b]) => [a, b] as JbeamValue[]),
       ...heldMounts.flatMap((h): JbeamValue[] => [{ beamSpring: h.spring }, ...h.to.map((b) => [h.node, b])]),
-      { beamSpring: MOUNT.beamSpring },
+      { beamSpring: bolt },
     ];
   }
   const rootSlot = firstSlotType(input.parts[input.root]) || input.root;

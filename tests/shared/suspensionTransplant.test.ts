@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { flexMeshes, propMeshes } from '@shared/beamng/cutSets';
 import type { JbeamObject } from '@shared/jbeam/parse';
 import { bakeSlotOffsets } from '../../src/shared/suspension/slotPlaces';
-import { bakeComponents, coordinate, definedNodes, externalNodeRefs, planeDistance, scaleSteering, setGroups, shiftOffset, slender, thickness, transplantSuspension, tuningVariables, type V3 } from '@shared/suspension/transplant';
+import { bakeComponents, barHold, coordinate, definedNodes, externalNodeRefs, planeDistance, scaleSteering, setGroups, shiftOffset, slender, thickness, transplantSuspension, tuningVariables, type V3 } from '@shared/suspension/transplant';
 import { translation } from '@shared/mesh/meshEdit';
 
 const PARTS: Record<string, JbeamObject> = {
@@ -674,6 +674,49 @@ describe('a node its own car’s body also held', () => {
     expect(pairs.filter(([a]) => a === 'f_fx0').map(([, b]) => b).sort()).toEqual(['b1', 'b2', 'b3', 'f_fh5r']);
     const spring = (rows.find((x) => typeof x === 'object' && !Array.isArray(x) && (x as { beamSpring?: number }).beamSpring !== undefined && (x as { beamSpring: number }).beamSpring < 6_000_000) as { beamSpring: number }).beamSpring;
     expect(Math.sqrt((3 * spring) / 0.5) / 2000).toBeLessThanOrEqual(1.5 + 1e-9);
+  });
+});
+
+describe('what a twisting spring pushes with', () => {
+  it('is its spring over the lever squared, and the line it twists about takes the same back', () => {
+    // The lower link of the Bolide's anti-roll bar, 7.5 cm off the line its arm turns about.
+    const [p1, p2, p3, p4]: V3[] = [[0.075, 0.5, 0], [0, 0, 0], [0, 1, 0], [0, 0.5, 0.25]];
+    const h = barHold(p1!, p2!, p3!, p4!)!;
+    expect(h[0]).toBeCloseTo(1 / 0.075 ** 2, 3);
+    expect(h[3]).toBeCloseTo(1 / 0.25 ** 2, 3);
+    // Halfway along: each end takes half of both.
+    expect(h[1]).toBeCloseTo((1 / 0.075 ** 2 + 1 / 0.25 ** 2) / 4, 3);
+    expect(h[2]).toBeCloseTo(h[1], 6);
+    expect(barHold(p1!, p2!, p2!, p4!)).toBeNull();
+  });
+
+  it('counts when a frame point is given its weight', () => {
+    const weightOf = (spring: number) => {
+      const r = transplantSuspension({
+        parts: {
+          s: {
+            slotType: 's',
+            nodes: [['id', 'posX', 'posY', 'posZ'], { nodeWeight: 5 }, ['a1', 0.5, 0.1, 0.3], ['a2', 0.5, 0.3, 0.3]],
+            beams: [['id1:', 'id2:'], { beamSpring: 1_000_000 }, ['x1', 'a1'], ['x2', 'a2']],
+            torsionbars: [['id1:', 'id2:', 'id3:', 'id4:'], { spring, damp: 1 }, ['x1', 'a1', 'a2', 'x2']],
+          },
+        },
+        root: 's',
+        anchors: { x1: [0.4, 0.1, 0.3], x2: [0.5, 0.3, 0.5] },
+        offset: [0, 0, 0],
+        partPrefix: 'm_',
+        nodePrefix: 'f_',
+        target: [{ id: 'b1', pos: [0, 0, 0.3] }, { id: 'b2', pos: [0, 0.6, 0.3] }, { id: 'b3', pos: [0, 0.3, 0.9] }, { id: 'b4', pos: [0.1, 0.3, 0] }],
+        meshNames: {},
+        tuning: {},
+        bolt: 2_000_000,
+      });
+      const row = (r.parts.m_s!.nodes as unknown[]).find((n) => Array.isArray(n) && n[0] === 'f_x1') as [string, number, number, number, { nodeWeight: number }];
+      return row[4].nodeWeight;
+    };
+    // 400,000 N·m/rad on a 10 cm lever is 40 MN/m.
+    expect(weightOf(400_000)).toBeGreaterThan(weightOf(1));
+    expect(Math.sqrt((40e6 + 1e6 + 4 * 2e6) / weightOf(400_000)) / 2000).toBeLessThanOrEqual(1.5 + 1e-9);
   });
 });
 
