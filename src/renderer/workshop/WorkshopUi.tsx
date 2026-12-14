@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CarFront, ChevronLeft, Gamepad2 } from 'lucide-react';
 import type { LibraryStatus, SuspensionSet } from '@shared/ipc-contract';
 import { tuningVariables } from '@shared/suspension/transplant';
 import { call } from '@renderer/diagnostics/ipc';
 import { objectThumbnail } from '@renderer/materials/preview';
 import { useSetData } from '@renderer/suspension/commands';
-import { isInGame } from '@ingame/currentCar';
+import { gameApi, isInGame } from '@ingame/currentCar';
+import type { GameCar } from '@ingame/ownSets';
+import { useSuspensionCatalogue } from '@renderer/suspension/commands';
+import { usePowertrainCatalogue } from '@renderer/powertrain/commands';
 import { useUiStore } from '@renderer/app/stores/ui';
 import { Button } from '@renderer/ui/components/Button';
 import { IconButton } from '@renderer/ui/components/IconButton';
@@ -91,7 +94,7 @@ function NothingYet() {
   if (isInGame())
     return (
       <p className={styles.note} data-testid="workshop-none">
-        Nothing here yet. In the JBeam Forge desktop app, pick the engine, gearbox or suspension you want and press the gamepad button beside it: it is put in the game, and listed here next time you open this.
+        Nothing here yet. Bring in a car&rsquo;s parts below, or in the JBeam Forge desktop app, pick the engine, gearbox or suspension you want and press the gamepad button beside it: it is put in the game, and listed here next time you open this.
       </p>
     );
   const game = status?.folders.find((x) => x.kind === 'beamng');
@@ -108,6 +111,66 @@ function NothingYet() {
         Read the game&rsquo;s parts again
       </Button>
     </div>
+  );
+}
+
+const EVERY = '*';
+
+/** In the game: every suspension, engine and gearbox of a car that isn't being driven, put in this list. */
+function MoreFromTheGame() {
+  const [cars, setCars] = useState<GameCar[]>([]);
+  const [model, setModel] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const stop = useRef(false);
+  useEffect(() => {
+    let live = true;
+    void gameApi()?.cars?.().then((c) => live && setCars(c)).catch(() => undefined);
+    return () => {
+      live = false;
+      stop.current = true;
+    };
+  }, []);
+  if (!cars.length) return null;
+  const take = async () => {
+    const wanted = model === EVERY ? cars : cars.filter((c) => c.model === model);
+    stop.current = false;
+    setBusy('Reading the parts cars share…');
+    try {
+      const got = await gameApi()!.takeSets!(wanted, (car, i) => {
+        if (!stop.current) setBusy(`${car.name}${wanted.length > 1 ? ` (${i + 1} of ${wanted.length})` : ''}…`);
+        return !stop.current;
+      });
+      await Promise.all([useSuspensionCatalogue.getState().load(true), usePowertrainCatalogue.getState().load(true)]);
+      const what = got.added ? `${got.added} more to choose from.` : 'Nothing new: all it has is here already.';
+      useUiStore.getState().pushStatus(got.failed.length ? `${what} Could not be read: ${got.failed.join(', ')}.` : what, got.failed.length ? 'warning' : 'success', 8000);
+    } catch (err) {
+      useUiStore.getState().pushStatus(err instanceof Error ? err.message : String(err), 'danger', 9000);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className={styles.card} data-testid="workshop-more">
+      <strong className={styles.cardTitle}>More from the game</strong>
+      <p className={styles.note}>Bring in every suspension, engine and gearbox a car has, without driving it. A car takes up to half a minute; all of them a good while, once.</p>
+      <div className={styles.tuneRow}>
+        <Select value={model} onChange={setModel} options={[{ value: '', label: 'Choose a car' }, { value: EVERY, label: `Every car (${cars.length})` }, ...cars.map((c) => ({ value: c.model, label: c.name }))]} aria-label="Take parts from" />
+        {busy === null ? (
+          <Button size="sm" disabled={!model} onClick={() => void take()} data-testid="workshop-take">
+            Bring in
+          </Button>
+        ) : (
+          <Button size="sm" variant="ghost" onClick={() => (stop.current = true)}>
+            Stop
+          </Button>
+        )}
+      </div>
+      {busy !== null && (
+        <p className={styles.note} role="status" data-testid="workshop-taking">
+          {busy}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -163,6 +226,7 @@ export function SetPicker({ title, sets, onBack, onFit, details, testId }: { tit
             ))}
           </div>
         )}
+        {!type && isInGame() && <MoreFromTheGame />}
         {type && !brand && (
           <div className={styles.brands}>
             {brands.map((b) => (

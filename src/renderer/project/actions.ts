@@ -142,9 +142,9 @@ function prepareForSave(): { text: string; stamp: string; stateId: number } | nu
 export async function saveProject(): Promise<boolean> {
   const { filePath } = projectStore.getState();
   if (!filePath) return saveProjectAs();
-  const prepared = prepareForSave();
-  if (!prepared) return false;
   try {
+    const prepared = prepareForSave();
+    if (!prepared) return false;
     await call('project:save', { path: filePath, text: prepared.text, thumbnail: captureThumbnail() });
     projectStore.getState().markSaved(filePath, prepared.stateId, (d) => void (d.meta.modifiedAt = prepared.stamp));
     await saveHistory(filePath, prepared.text, prepared.stateId);
@@ -158,9 +158,10 @@ export async function saveProject(): Promise<boolean> {
 
 export async function saveProjectAs(): Promise<boolean> {
   const { doc } = projectStore.getState();
-  const prepared = prepareForSave();
-  if (!doc || !prepared) return false;
   try {
+    // Inside the try: a project that can't be written down says so, in place of a button that does nothing.
+    const prepared = prepareForSave();
+    if (!doc || !prepared) return false;
     const path = await call('project:saveAs', { text: prepared.text, suggestedName: `${doc.meta.slug}.jbforge`, thumbnail: captureThumbnail() });
     if (!path) return false;
     projectStore.getState().markSaved(path, prepared.stateId, (d) => void (d.meta.modifiedAt = prepared.stamp));

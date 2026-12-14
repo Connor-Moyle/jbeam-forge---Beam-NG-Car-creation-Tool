@@ -139,6 +139,27 @@ export function originalMeshNames(meshes: readonly { key: string; name: string }
   return out;
 }
 
+/** What the mod calls each mesh in it. */
+function namesIn(doc: Project, rawMeshes: readonly { key: string; name: string; sourceId: string }[], jbeamOnly = false): Map<string, string> {
+  const allMeshes = jbeamOnly ? rawMeshes : withMeshNames(doc, rawMeshes);
+  const kind = doc.meta.modKind ?? 'vehicle';
+  // A tyre, wheel or panel mod's meshes are its flexbodies: every mesh goes, parts or not.
+  const wheelish = kind === 'tyres' || kind === 'wheels' || kind === 'panel';
+  const { unused } = idleKeys(doc);
+  const ignoredKeys = new Set([...doc.ignoredMeshes, ...unused]);
+  return jbeamOnly
+    ? originalMeshNames(allMeshes, (k) => !!doc.assignments[k] && !ignoredKeys.has(k))
+    : exportMeshNames(wheelish ? { ...doc, assignments: { ...Object.fromEntries(allMeshes.map((m) => [m.key, 'mesh'])), ...doc.assignments } } : { ...doc, ignoredMeshes: [...ignoredKeys] }, allMeshes);
+}
+
+/** The names the open project's meshes have on its car in the game. */
+export function namesInTheMod(): Map<string, string> {
+  const doc = projectStore.getState().doc;
+  if (!doc) return new Map();
+  const guide = doc.meta.modKind === 'panel' ? doc.panel?.guideSourceId : null;
+  return namesIn(doc, Object.values(useSceneStore.getState().sources).filter((s) => s.sourceId !== guide).flatMap((s) => s.meshes));
+}
+
 export function prepareExport(options: ExportOptions = {}): PreparedExport | null {
   const saved = projectStore.getState().doc;
   if (!saved) return null;
@@ -162,13 +183,8 @@ export function prepareExport(options: ExportOptions = {}): PreparedExport | nul
   const jbeamOnly = !!options.jbeamOnly && kind === 'vehicle';
   const rawMeshes = sources.filter((s) => s.sourceId !== guide).flatMap((s) => s.meshes);
   const allMeshes = jbeamOnly ? rawMeshes : withMeshNames(doc, rawMeshes);
-  // A tyre, wheel or panel mod's meshes are its flexbodies: every mesh goes, parts or not.
-  const wheelish = kind === 'tyres' || kind === 'wheels' || kind === 'panel';
-  const { unused } = idleKeys(doc);
-  const ignoredKeys = new Set([...doc.ignoredMeshes, ...unused]);
-  const meshNames = jbeamOnly
-    ? originalMeshNames(allMeshes, (k) => !!doc.assignments[k] && !ignoredKeys.has(k))
-    : exportMeshNames(wheelish ? { ...doc, assignments: { ...Object.fromEntries(allMeshes.map((m) => [m.key, 'mesh'])), ...doc.assignments } } : { ...doc, ignoredMeshes: [...ignoredKeys] }, allMeshes);
+  const meshNames = namesIn(doc, rawMeshes, jbeamOnly);
+  const ignoredKeys = new Set([...doc.ignoredMeshes, ...idleKeys(doc).unused]);
   const exported = allMeshes.filter((m) => meshNames.has(m.key));
 
   // Project materials first; a mesh without any (shouldn't happen after import) keeps its imported one.
@@ -380,12 +396,13 @@ export function prepareExport(options: ExportOptions = {}): PreparedExport | nul
   const pt = doc.powertrain;
   const setData = useSetData.getState().data;
   const devices = (setId: string | undefined) => (setId ? Object.values(setData[setId]?.parts ?? {}).flatMap(powertrainDevices) : []);
-  if (pt?.engine && pt.gearbox) {
-    const engine = devices(pt.engine.setId);
-    const box = devices(pt.gearbox.setId);
-    if (engine.includes('electricMotor') && !engine.includes('combustionEngine') && (box.includes('frictionClutch') || box.includes('dctGearbox')))
-      report.errors.push({ code: 'ELECTRIC_WITH_CLUTCH', message: `${pt.engine.name} is electric, and ${pt.gearbox.name} has a clutch made for a combustion engine: the game can't run the two together. Choose an electric car's gearbox (a single reduction), or no gearbox.` });
-  }
+  for (const engine of pt?.engine && pt.gearbox ? [pt.engine, ...(pt.alternates ?? [])] : [])
+    for (const box of [pt.gearbox!, ...(pt.gearboxes ?? [])]) {
+      const [drives, gears] = [devices(engine.setId), devices(box.setId)];
+      if (!drives.includes('electricMotor') || drives.includes('combustionEngine') || !(gears.includes('frictionClutch') || gears.includes('dctGearbox'))) continue;
+      const both = engine === pt.engine && box === pt.gearbox;
+      (both ? report.errors : report.warnings).push({ code: 'ELECTRIC_WITH_CLUTCH', message: `${engine.name} is electric, and ${box.name} has a clutch made for a combustion engine: the game can't run the two together. ${both ? "Choose an electric car's gearbox (a single reduction), or no gearbox." : "Don't put both in one configuration."}` });
+    }
   // A fitted engine bigger than the car's own engine model, which is the measure of its bay.
   if (pt?.engine) {
     const block = blockBounds(setData[pt.engine.setId]?.parts ?? {}, 'engine');

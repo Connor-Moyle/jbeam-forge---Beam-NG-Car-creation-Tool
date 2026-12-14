@@ -1,4 +1,5 @@
 import { isJbeamObject, type JbeamObject, type JbeamValue } from '../jbeam/parse';
+import { definedNodes, variableDefaults } from '../suspension/transplant';
 import { wheelNames } from '../suspension/wheels';
 
 /**
@@ -672,6 +673,86 @@ export function applyAlternate(parts: Record<string, JbeamObject>, root: string,
     const header = (table[0] as JbeamValue[]).map(String);
     body.powertrain = [...table, ...plan.rows.map((r): JbeamValue => [...header.map((h) => r[standard.indexOf(h)] ?? ''), ...r.slice(4)])];
     changed.add(root);
+  }
+  return [...changed];
+}
+
+const isGearbox = (type: string) => /gearbox$/i.test(type);
+
+/**
+ * Another gearbox the car offers, made to turn what the fitted one does: it keeps what leads from the
+ * engine to its gears (its clutch or converter) and gets the fitted one's line from there to the axles
+ * (transfer case, shafts, final drive), with the settings of those devices. Its own car's line goes,
+ * or the rear axle would wait for a shaft that isn't there. `fitted` has the plan applied already.
+ * Returns the parts changed.
+ */
+export function joinOtherGearbox(fitted: Readonly<Record<string, JbeamObject>>, parts: Record<string, JbeamObject>, root: string): string[] {
+  const unique = (rows: readonly PtRow[]) => [...new Map(rows.map((r) => [r.name, r] as const).reverse()).values()].reverse();
+  const from = unique(powertrainRows(fitted));
+  const here = unique(powertrainRows(parts));
+  const mainOf = (rows: readonly PtRow[]) => rows.find((r) => isGearbox(r.type))?.name ?? gearboxOutput(rows);
+  const main = mainOf(from);
+  const own = mainOf(here);
+  if (!main || !own || !parts[root]) return [];
+  // What the fitted one has after its gears.
+  const line: PtRow[] = [];
+  for (const todo = [main]; todo.length; ) {
+    const name = todo.pop()!;
+    for (const r of from) if (r.input === name && !line.includes(r)) {
+      line.push(r);
+      todo.push(r.name);
+    }
+  }
+  // What this one has up to its gears, with what those steps drive beside the wheels.
+  const keep = new Set<string>();
+  for (let at: string | undefined = own; at !== undefined && !keep.has(at); ) {
+    const name: string = at;
+    keep.add(name);
+    at = here.find((r) => r.name === name)?.input;
+    if (!here.some((r) => r.name === at)) break;
+  }
+  for (const r of here) if (TAKE_OFF.test(r.type) && keep.has(r.input)) keep.add(r.name);
+  const changed = new Set<string>();
+  const lineNames = new Set(line.map((r) => r.name));
+  for (const [part, body] of Object.entries(parts)) {
+    // The settings of devices it no longer has would be read as the new ones'.
+    for (const name of lineNames) if (!keep.has(name) && isJbeamObject(body[name])) {
+      delete body[name];
+      changed.add(part);
+    }
+    const table = body.powertrain;
+    if (!Array.isArray(table) || !Array.isArray(table[0])) continue;
+    const n = table[0].map(String).indexOf('name');
+    const rows = table.filter((row, i) => i === 0 || !Array.isArray(row) || typeof row[n] !== 'string' || keep.has(row[n]));
+    if (rows.length === table.length) continue;
+    changed.add(part);
+    if (rows.slice(1).some(Array.isArray)) body.powertrain = rows;
+    else delete body.powertrain;
+  }
+  // The line's settings may be variables of the fitted one's: as they come to there.
+  const vars = variableDefaults(Object.values(fitted));
+  const nodes = new Set(Object.values(parts).flatMap((p) => [...definedNodes(p).keys()]));
+  const worked = (v: JbeamValue): JbeamValue => {
+    if (typeof v === 'string' && v.startsWith('$=')) return v.replace(/\$(?!components)[A-Za-z_]\w*/g, (name) => String(vars.get(name) ?? name));
+    if (typeof v === 'string' && v.startsWith('$')) return vars.get(v) ?? v;
+    if (Array.isArray(v)) return v.map(worked);
+    if (!isJbeamObject(v)) return v;
+    // Points of the fitted gearbox this one doesn't have.
+    const gone = (x: JbeamValue) => [x].flat().some((id) => typeof id === 'string' && id.startsWith('g_') && !nodes.has(id));
+    return Object.fromEntries(Object.entries(v).filter(([k, x]) => !(/:$/.test(k) && gone(x))).map(([k, x]) => [k, worked(x)]));
+  };
+  const body = parts[root];
+  const standard = ['type', 'name', 'inputName', 'inputIndex'];
+  const added: JbeamValue[][] = [...(main === own || keep.has(main) ? [] : [['shaft', main, own, 1]]), ...line.map((r): JbeamValue[] => [r.type, r.name, r.input, r.index, ...(r.options ? [worked(r.options)] : [])])];
+  if (added.length) {
+    const table = Array.isArray(body.powertrain) && Array.isArray(body.powertrain[0]) ? body.powertrain : [standard];
+    const header = (table[0] as JbeamValue[]).map(String);
+    body.powertrain = [...table, ...added.map((r): JbeamValue => [...header.map((h) => r[standard.indexOf(h)] ?? ''), ...r.slice(4)])];
+    changed.add(root);
+  }
+  for (const name of lineNames) {
+    const settings = Object.assign({}, ...Object.values(fitted).map((p) => (isJbeamObject(p[name]) ? p[name] : {}))) as JbeamObject;
+    if (Object.keys(settings).length) body[name] = worked(settings);
   }
   return [...changed];
 }

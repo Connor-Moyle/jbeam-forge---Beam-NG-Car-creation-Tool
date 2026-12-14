@@ -26,7 +26,7 @@ import { setPlacement } from '@renderer/import/PlacementDialog';
 import { emptyEdits, NODE_ID } from '@shared/project/schema';
 import { setTrack, setWheels } from '@shared/suspension/wheels';
 import { linkedAction, TRIGGER_ACTION, uniqueTriggerId, type Trigger } from '@shared/triggers/schema';
-import { isOccupant, type DrivenCar, type DrivenGear } from './ownSets';
+import { isOccupant, type DrivenCar, type DrivenGear, type GameCar } from './ownSets';
 import { movedMeshes } from '@shared/systems/meshes';
 import { renameInSections, rowsOf, textOf } from '@shared/systems/sections';
 import type { CheckResult } from '@shared/ingame/checks';
@@ -558,6 +558,9 @@ async function openDrivenCar(): Promise<void> {
 }
 
 type Game = {
+  /** In the game only: the desktop app has every car's parts already. */
+  cars?: () => Promise<GameCar[]>;
+  takeSets?: (cars: readonly GameCar[], onCar: (car: GameCar, i: number) => boolean) => Promise<{ added: number; failed: string[] }>;
   /** The game's configurations of the car (`ready`: it's on the map, all of it). */
   configs?: () => Promise<{ model: string; name: string; current: string | null; ready: boolean; configs: { file: string; name: string }[] } | null>;
   look?: (look: WorldLook | null) => Promise<void>;

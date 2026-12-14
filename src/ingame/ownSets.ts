@@ -69,8 +69,10 @@ async function readParts(lua: Lua, files: readonly string[]): Promise<Parts> {
   return { parts, from };
 }
 
-/** Its name and maker, as far as the game's files say (names there are often keys to a translation). */
+/** Its name and maker: as the game's own menus say them, or else as far as its files do (names there are often keys to a translation). */
 async function infoOf(lua: Lua, car: GameVehicle): Promise<CarInfo> {
+  const known = list<GameCar>(await lua('cars:list').catch(() => [])).find((c) => c.model === car.model);
+  if (known) return { name: known.name, brand: known.brand, ...(known.type ? { type: known.type } : {}) };
   try {
     const info = parseJbeam(await lua<string>('fs:read', { path: `${car.dir}info.json` })).value;
     if (isJbeamObject(info)) {
@@ -471,4 +473,45 @@ async function cutDrivenGear(lua: Lua, car: GameVehicle, carDaes: readonly DaeDo
   const brought = new Set(bodies.flatMap((b) => [...Object.keys(b.parts), ...Object.keys(b.options?.parts ?? {})]));
   const has = (n: string) => brought.has(n) || !own.parts.has(n) || roots.some((r) => r.part === n);
   return { sets, parts: withoutLeftOver(car.tree, gearParts(car.tree, cut), has), paths: slotsInSets(car.tree, cut, has) };
+}
+
+/** A car of the game (or of a mod) the pickers can take parts from. */
+export interface GameCar {
+  model: string;
+  dir: string;
+  name: string;
+  brand: string;
+  type: string;
+}
+
+/** The shared parts, read once for as many cars as are asked for in a row. */
+export const readShared = async (lua: Lua): Promise<Parts> => readParts(lua, list<string>(await lua('fs:list', { dir: COMMON, pattern: '*.jbeam', depth: -1 })));
+
+/**
+ * Every suspension, engine and gearbox of a car that isn't being driven, put with the sets the
+ * pickers offer. Those already there stay as they are. Says how many were added.
+ */
+export async function cutCarSets(lua: Lua, car: GameCar, shared: Parts): Promise<number> {
+  const own = await readParts(lua, list<string>(await lua('fs:list', { dir: car.dir, pattern: '*.jbeam', depth: -1 })));
+  const there = new Set(list<string>(await lua('fs:list', { dir: `/${GAME_SETS}/${setFolder(car.model)}/`, pattern: 'set.json', depth: -1 })).map((p) => dirOf(p).replace(/^\/?/, '/')));
+  const dirFor = (part: string) => `/${GAME_SETS}/${setFolder(`${car.model}/${safe(part)}`)}/`;
+  const plans = [...planSets(car.model, { name: car.name, brand: car.brand, ...(car.type ? { type: car.type } : {}) }, own.parts, shared.parts)].filter((p) => p.kind !== 'panel' && !there.has(dirFor(p.part)));
+  if (!plans.length) return 0;
+  const daes = await readDaes(lua, list<string>(await lua('fs:list', { dir: car.dir, pattern: '*.dae', depth: -1 })));
+  const locate = (mesh: string) => daes.find((d) => d.nodes.has(mesh));
+  const needed = [...new Set(plans.flatMap((p) => p.meshes))];
+  const parts = [...new Set(plans.flatMap((p) => p.set.parts as string[]))];
+  // What the sets come with has to be found; other choices' models come when they're in the same files.
+  const on = [...new Set(parts.flatMap((n) => flexMeshes(own.parts.get(n) ?? shared.parts.get(n) ?? {})))].filter((m) => needed.includes(m));
+  if (needed.some((m) => !locate(m))) await openModels(lua, daes, shared, parts.filter((n) => !own.parts.has(n)), () => on.filter((m) => !locate(m)), true);
+  let n = 0;
+  for (const plan of plans) {
+    const dae = subsetDae(meshSources(plan.meshes, locate), plan.shade);
+    if (!dae) continue;
+    const dir = dirFor(plan.part);
+    const setJson = JSON.stringify({ ...plan.set, id: `${car.model}/${safe(plan.part)}`, logo: null }, null, 1);
+    await lua('fs:writeMany', { files: [{ path: dir + plan.meshFile, text: dae }, ...Object.entries(plan.files).map(([file, text]) => ({ path: dir + file, text })), { path: `${dir}set.json`, text: setJson }] });
+    n++;
+  }
+  return n;
 }

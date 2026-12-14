@@ -24,7 +24,8 @@ import { nodesBlockingHinges, nodesTouchingOtherParts, restOfTrim } from './cont
 import { applyDrivelineEdits } from '../powertrain/driveline';
 import { exportableProps, propRow, PROPS_HEADER } from '../props/props';
 import type { PartScripts } from '../lua/export';
-import { applyAlternate, applyDrivetrainToAxle, applyDrivetrainToGearbox, DEFAULT_DRIVETRAIN, planAlternate, planDrivetrain, renameClashingNames, systemDevices } from '../powertrain/drivetrain';
+import { allFitted, fittedGroups } from '../project/fittings';
+import { applyAlternate, applyDrivetrainToAxle, applyDrivetrainToGearbox, DEFAULT_DRIVETRAIN, joinOtherGearbox, planAlternate, planDrivetrain, renameClashingNames, systemDevices } from '../powertrain/drivetrain';
 import { camerasInternalSection } from '../cameras/cameras';
 import { ownOccupantSlot, seatIds, seatOccupantSlot, type Hand } from './occupants';
 import { applyChoices, type SetChoices, type SetOptions } from '../suspension/options';
@@ -184,6 +185,15 @@ export function engineTags(pt: { engine: { sourceId: string; tag?: string | unde
   });
   return out;
 }
+
+/** Each gearbox's tag in exported part names: the first one's is G, the others' G2, G3… (kept once given, like an engine's). */
+export function gearboxTags(pt: { gearbox: { sourceId: string; tag?: string | undefined } | null; gearboxes?: readonly { sourceId: string; tag?: string | undefined }[] | undefined } | undefined): Map<string, string> {
+  const named = engineTags(pt && { engine: pt.gearbox, alternates: pt.gearboxes });
+  return new Map([...named].map(([id, tag]) => [id, tag.replace(/^E/, 'G')]));
+}
+
+/** The slot a car's gearboxes share when it offers more than one. */
+export const gearboxSlotType = (slug: string): string => `${slug}_gearbox`;
 
 export function axleTag(i: number): string {
   return i === 0 ? 'F' : i === 1 ? 'R' : `R${i}`;
@@ -577,7 +587,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   const files: JbeamFile[] = [];
   // Fitted suspensions, engine and gearbox: their project parts are replaced by the game's own jbeam, brought over.
   const pt = fullDoc.powertrain;
-  const fittedSources = [...(fullDoc.axles ?? []).flatMap((a) => (a.fitted ? [a.fitted.sourceId] : [])), ...(pt?.engine ? [pt.engine.sourceId] : []), ...(pt?.gearbox ? [pt.gearbox.sourceId] : [])];
+  const fittedSources = allFitted(fullDoc).map((f) => f.sourceId);
   const fitted = new Set(fittedSources);
   const fromFitted = (k: string) => fitted.has(k.slice(0, k.indexOf(':')));
   const doc: Doc = { ...fullDoc, parts: fullDoc.parts.filter((p) => !SET_KINDS.has(p.taxonomyId) && !isEmptyPart(fullDoc, p)) };
@@ -607,9 +617,18 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   const foreign: { slot: string; parts: JbeamObject[]; /** Held just as on its own car: those nodes carried it there. */ asInGame?: boolean }[] = [];
   const bodyRails = (fullDoc.systems ?? []).flatMap((s) => (isJbeamObject(s.sections.rails) ? Object.keys(s.sections.rails) : []));
   const homeOf = (sourceId: string) => {
-    const home = [...(fullDoc.axles ?? []).flatMap((a) => [a.fitted, ...(a.alternates ?? [])]), pt?.engine, pt?.gearbox].find((f) => f?.sourceId === sourceId)?.home;
-    return home ? { ...home, rails: bodyRails } : undefined;
+    const group = fittedGroups(fullDoc).find((g) => g.some((f) => f.sourceId === sourceId)) ?? [];
+    const it = group.find((f) => f.sourceId === sourceId);
+    if (it?.home) return { ...it.home, rails: bodyRails };
+    // Another of its own car's, where the fitted one sits: its car holds the one as it holds the other. Bolted on
+    // like a stranger, the 200BX's other engines and gearboxes put 98 kg on its body, whichever was in it.
+    const place = (id: string) => JSON.stringify(fullDoc.sources?.find((s) => s.id === id)?.placement.position ?? [0, 0, 0]);
+    const main = group.find((f) => f.home && carOf(f.setId) === carOf(it?.setId ?? '') && place(f.sourceId) === place(sourceId));
+    if (!it || !main?.home) return undefined;
+    const there = new Set([...fullDoc.nodes.map((n) => n.id), ...allFitted(fullDoc).flatMap((f) => (carOf(f.setId) === carOf(it.setId) ? nodesOf(f) : []))]);
+    return { ...main.home, without: Object.keys(data(it.setId)?.anchors ?? {}).filter((id) => !there.has(id)), rails: bodyRails };
   };
+  const carOf = (setId: string) => setId.split('/')[0];
   let foreignSlot = '';
   const data = (setId: string) => opts.suspensions?.[setId];
   // Meshes of a set bound to groups only the original car had ride on our body instead.
@@ -621,7 +640,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   const usedNames = new Set<string>();
   // What of the systems went into a fitted set's own parts: not written again on the car.
   const usedBySets = new Set<string>();
-  const bring = (setId: string, sourceId: string, tag: string, target: readonly { id: string; pos: [number, number, number]; loose?: boolean }[], tuning: Record<string, number>, slotRewrites?: Record<string, { slotType: string; part: string }>, edits?: PowertrainEdits, choices?: SetChoices, driveline?: PowertrainEdits, linkedNodes?: Record<string, string>, axle?: { steer?: number | undefined; used: ReadonlySet<string>; names: Set<string> }) => {
+  const bring = (setId: string, sourceId: string, tag: string, target: readonly { id: string; pos: [number, number, number]; loose?: boolean }[], tuning: Record<string, number>, slotRewrites?: Record<string, { slotType: string; part: string }>, edits?: PowertrainEdits, choices?: SetChoices, driveline?: PowertrainEdits, linkedNodes?: Record<string, string>, axle?: { steer?: number | undefined; used: ReadonlySet<string>; names: Set<string>; /** The axle's own tag: every suspension it can have names its nodes by it. */ tag: string }) => {
     const got = opts.suspensions?.[setId];
     if (!got) return null;
     // An axle beyond the first of its end carries its own copies of its wheels and tyres.
@@ -647,7 +666,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const meshTransforms: Record<string, M> = {};
     for (const [key, m] of opts.meshTransforms ?? []) if (key.startsWith(`${sourceId}:`) && !key.includes('/')) meshTransforms[key.slice(sourceId.length + 1)] = m;
     // Every engine shares the e_ node names (only one is fitted at a time), so the gearbox fits whichever is chosen.
-    const moved = transplantSuspension({ parts: data.parts, root: data.root, anchors: data.anchors, offset, allNodes: bodyNodes, partPrefix: `${slug}_${tag}_`, nodePrefix: `${tag.startsWith('E') ? 'e' : tag.toLowerCase()}_`, target, meshNames, tuning, slotRewrites, linkedNodes, fallbackGroup: bodyGroup, held: found.held, home: homeOf(sourceId), track: trackChange(fullDoc, sourceId) ?? undefined, meshTransforms, ownWheels: !!ownWheels });
+    const moved = transplantSuspension({ parts: data.parts, root: data.root, anchors: data.anchors, offset, allNodes: bodyNodes, partPrefix: `${slug}_${tag}_`, nodePrefix: `${tag.startsWith('E') ? 'e' : tag.startsWith('G') ? 'g' : (axle?.tag ?? tag).toLowerCase()}_`, target, meshNames, tuning, slotRewrites, linkedNodes, fallbackGroup: bodyGroup, held: found.held, home: homeOf(sourceId), track: trackChange(fullDoc, sourceId) ?? undefined, meshTransforms, ownWheels: !!ownWheels });
     const t = { ...moved, parts: overrideParts(moved.parts, fullDoc.systems ?? [], usedBySets) };
     for (const [name, content] of Object.entries(t.parts)) files.push({ file: `${fileNameOf(name)}.jbeam`, part: name, text: serializeJbeam({ [name]: content }), source: { id: sourceId, root: name === t.rootPart } });
     foreign.push({ slot: foreignSlot, parts: Object.values(t.parts), ...(t.asInGame ? { asInGame: true } : {}) });
@@ -669,9 +688,17 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   // Sets of one car know each other's nodes by name, and are joined where that car joins them (its
   // driveshaft runs from the gearbox to the rear differential, its engine sits on the front
   // subframe), not through stand-ins bolted to the body.
-  const carOf = (setId: string) => setId.split('/')[0];
-  const boxSet = pt?.gearbox ? opts.suspensions?.[pt.gearbox.setId] : undefined;
+
   // With the parts chosen for their slots: a transfer case has points the axles hang on as well.
+  function nodesOf(f: { setId: string; choices?: SetChoices | undefined } | null | undefined): string[] {
+    return Object.values(partsOf(f)).flatMap((p) => [...definedNodes(p).keys()]);
+  }
+  // With others to choose in its place, only the points every one of them has are always there; another car's go by the same names without being the same.
+  const alwaysThere = (f: { setId: string; choices?: SetChoices | undefined }, others: readonly { setId: string; choices?: SetChoices | undefined }[] = []): string[] => {
+    if (others.some((o) => carOf(o.setId) !== carOf(f.setId))) return [];
+    const theirs = others.map((o) => new Set(nodesOf(o)));
+    return nodesOf(f).filter((id) => theirs.every((t) => t.has(id)));
+  };
   const partsOf = (f: { setId: string; choices?: SetChoices | undefined } | null | undefined): Record<string, JbeamObject> => {
     const s = f ? opts.suspensions?.[f.setId] : undefined;
     return s ? applyChoices(s, s.options, f?.choices).parts : {};
@@ -682,25 +709,29 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const out: Record<string, string> = {};
     if (mine?.home)
       (fullDoc.axles ?? []).forEach((a, j) => {
-        if (j === i || !a.fitted?.home || a.alternates?.length || carOf(a.fitted.setId) !== carOf(mine.setId)) return;
-        for (const p of Object.values(partsOf(a.fitted))) for (const id of definedNodes(p).keys()) if (!/^[fr]w\d/.test(id)) out[id] ??= `${axleTag(j).toLowerCase()}_${id}`;
+        if (j === i || !a.fitted?.home || carOf(a.fitted.setId) !== carOf(mine.setId)) return;
+        for (const id of alwaysThere(a.fitted, a.alternates)) if (!/^[fr]w\d/.test(id)) out[id] ??= `${axleTag(j).toLowerCase()}_${id}`;
       });
     return out;
   };
-  const boxNodeNames: Record<string, string> = boxSet ? Object.fromEntries(Object.values(partsOf(pt?.gearbox)).flatMap((p) => [...definedNodes(p).keys()].map((id) => [id, `g_${id}`]))) : {};
+  const gearboxes = pt?.gearbox ? [pt.gearbox, ...(pt.gearboxes ?? [])].filter((g) => opts.suspensions?.[g.setId]) : [];
+  // With other gearboxes to choose, only the points every one of them has are always there.
+  const boxNodeNames: Record<string, string> = (() => {
+    const [first, ...rest] = gearboxes.map((g) => new Set(Object.values(partsOf(g)).flatMap((p) => [...definedNodes(p).keys()])));
+    return Object.fromEntries([...(first ?? [])].filter((id) => rest.every((r) => r.has(id))).map((id) => [id, `g_${id}`]));
+  })();
   const ofBox = (setId: string) => (pt?.gearbox && carOf(pt.gearbox.setId) === carOf(setId) ? boxNodeNames : {});
-  // Its engine's, too, whatever they're called (the bus's en1r), when it's the only engine to choose.
-  const engineNodeNames: Record<string, string> = fittedEngine && !pt?.alternates?.length ? Object.fromEntries(Object.values(partsOf(pt?.engine)).flatMap((p) => [...definedNodes(p).keys()].map((id) => [id, `e_${id}`]))) : {};
+  // Its engine's, too, whatever they're called (the bus's en1r).
+  const engineNodeNames: Record<string, string> = fittedEngine && pt?.engine ? Object.fromEntries(alwaysThere(pt.engine, pt.alternates).map((id) => [id, `e_${id}`])) : {};
   const ofEngine = (setId: string) => (pt?.engine && carOf(pt.engine.setId) === carOf(setId) ? engineNodeNames : {});
   const ofAxles = (setId: string) => {
     const out: Record<string, string> = {};
     for (const { index, t } of axleSets) {
       const axle = fullDoc.axles![index]!;
-      // With another suspension to choose for it, those nodes aren't always there.
-      if (!axle.fitted || axle.alternates?.length || carOf(axle.fitted.setId) !== carOf(setId)) continue;
+      if (!axle.fitted || carOf(axle.fitted.setId) !== carOf(setId)) continue;
       const made = new Set(Object.values(t.parts).flatMap((p) => [...definedNodes(p).keys()]));
       const prefix = `${axleTag(index).toLowerCase()}_`;
-      for (const p of Object.values(partsOf(axle.fitted))) for (const id of definedNodes(p).keys()) if (made.has(`${prefix}${id}`)) out[id] ??= `${prefix}${id}`;
+      for (const id of alwaysThere(axle.fitted, axle.alternates)) if (made.has(`${prefix}${id}`)) out[id] ??= `${prefix}${id}`;
     }
     return out;
   };
@@ -709,14 +740,15 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     foreignSlot = `axle:${i}`;
     // This axle's suspensions (one is installed at a time) share names freely; they avoid the earlier axles'.
     const names = new Set<string>();
-    const unique = { steer: axle.steer, used: new Set(usedNames), names };
+    // They share node names as well, as the engines do: what is beamed to one is beamed to the other in its place.
+    const unique = { steer: axle.steer, used: new Set(usedNames), names, tag: axleTag(i) };
     const t = bring(axle.fitted.setId, axle.fitted.sourceId, axleTag(i), mountNodes, axle.tuning, undefined, undefined, axle.fitted.choices, axle.edits, { ...ofOtherAxles(i), ...ofBox(axle.fitted.setId), ...ofEngine(axle.fitted.setId), ...blockOfEngine }, unique);
     if (!t) return;
     axleSets.push({ index: i, t });
     // The other suspensions for this axle fill the same slot: the player (or a configuration) picks one.
     const tags = axleTags(axle, i);
     const others = (axle.alternates ?? []).flatMap((alt) => {
-      const a = bring(alt.setId, alt.sourceId, tags.get(alt.sourceId) ?? `${axleTag(i)}2`, mountNodes, axle.tuning, undefined, undefined, alt.choices, axle.edits, blockOfEngine, unique);
+      const a = bring(alt.setId, alt.sourceId, tags.get(alt.sourceId) ?? `${axleTag(i)}2`, mountNodes, axle.tuning, undefined, undefined, alt.choices, axle.edits, { ...ofOtherAxles(i), ...ofBox(alt.setId), ...ofEngine(alt.setId), ...blockOfEngine }, unique);
       if (a) otherSets.push({ index: i, t: a });
       return a ? [a.rootSlotType] : [];
     });
@@ -742,18 +774,22 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
   // The gearbox plugs into the engine's transmission slot (renamed ahead so the engine can point at it).
   const box = pt?.gearbox ? opts.suspensions?.[pt.gearbox.setId] : undefined;
   const boxSlot = box ? firstSlotType(box.parts[box.root]) || box.root : null;
+  const boxTags = gearboxTags(pt);
+  const boxTag = (pt?.gearbox && boxTags.get(pt.gearbox.sourceId)) ?? 'G';
+  const boxSlotType = gearboxes.length > 1 ? gearboxSlotType(slug) : `${slug}_${boxTag}_${boxSlot}`;
   // Each engine's transmission slot is pointed at our gearbox.
   const rewritesFor = (setId: string) => {
     const engineData = opts.suspensions?.[setId];
     const slots = engineData && boxSlot ? Object.values(engineData.parts).flatMap((p) => slotDefaultsOf(p).filter((r) => /transmission|transaxle|gearbox/i.test(r.type)).map((r) => r.type)) : [];
-    return { slots, rewrites: Object.fromEntries(slots.map((st) => [st, { slotType: `${slug}_G_${boxSlot}`, part: `${slug}_G_${box!.root}` }])) };
+    return { slots, rewrites: Object.fromEntries(slots.map((st) => [st, { slotType: boxSlotType, part: `${slug}_${boxTag}_${box!.root}` }])) };
   };
   const engineTransmissionSlots = pt?.engine ? rewritesFor(pt.engine.setId).slots : [];
   // An engine's mounts often sit on the gearbox's nodes: point them at the gearbox's renamed ones (its prefix is g_).
-  const gearboxNodes: Record<string, string> = engineTransmissionSlots.length && box ? Object.fromEntries(Object.values(partsOf(pt?.gearbox)).flatMap((p) => [...definedNodes(p).keys()].map((id) => [id, `g_${id}`]))) : {};
+  const gearboxNodes: Record<string, string> = engineTransmissionSlots.length && box ? boxNodeNames : {};
   let engineNodes: { id: string; pos: [number, number, number]; weight?: number; structural?: boolean }[] = [];
   let engineParts: Record<string, JbeamObject> | null = null;
   let gearboxParts: Record<string, JbeamObject> | null = null;
+  let otherBoxes: ReturnType<typeof transplantSuspension>[] = [];
   // Every engine that can sit in front of the gearbox (the default and the alternates).
   const engineRevs: RevRange[] = [];
   // The mod's own engine sounds: their sampleName marks become the blends' names in the mod.
@@ -799,7 +835,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
       }
       // The other engines fill the same slot: the player (or a configuration) picks one.
       for (const alt of pt.alternates ?? []) {
-        const a = bring(alt.setId, alt.sourceId, tags.get(alt.sourceId) ?? 'E2', mountNodes, alt.tuning, rewritesFor(alt.setId).rewrites, withBlends(alt.edits), alt.choices, undefined, rewritesFor(alt.setId).slots.length ? gearboxNodes : undefined);
+        const a = bring(alt.setId, alt.sourceId, tags.get(alt.sourceId) ?? 'E2', mountNodes, alt.tuning, rewritesFor(alt.setId).rewrites, withBlends(alt.edits), alt.choices, undefined, { ...ofAxles(alt.setId), ...(rewritesFor(alt.setId).slots.length ? gearboxNodes : {}) });
         if (a) setSlot(a.rootPart, a.parts[a.rootPart]);
         const altRange = a ? engineRevRange(Object.values(a.parts)) : null;
         if (altRange) engineRevs.push(altRange);
@@ -810,15 +846,30 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     // Its beams to its own car's engine block go to the same points of the engine fitted here, by name
     // (by place, a block of another size left them on stand-ins bolted to the body).
     foreignSlot = 'gearbox';
-    const t = bring(pt.gearbox.setId, pt.gearbox.sourceId, 'G', [...engineNodes, ...mountNodes], pt.gearbox.tuning, undefined, pt.gearbox.edits, pt.gearbox.choices, undefined, { ...ofAxles(pt.gearbox.setId), ...ofEngine(pt.gearbox.setId), ...blockOfEngine });
+    const bringBox = (g: NonNullable<typeof pt.gearbox>) => bring(g.setId, g.sourceId, boxTags.get(g.sourceId) ?? 'G', [...engineNodes, ...mountNodes], g.tuning, undefined, g.edits, g.choices, undefined, { ...ofAxles(g.setId), ...ofEngine(g.setId), ...blockOfEngine });
+    const putBack = (parts: Record<string, JbeamObject>, name: string) => {
+      const file = files.find((f) => f.part === name);
+      if (file) file.text = serializeJbeam({ [name]: parts[name]! });
+    };
+    const t = bringBox(pt.gearbox);
+    // The other gearboxes fill the same slot: the player (or a configuration) picks one.
+    const all = [...(t ? [{ g: pt.gearbox, t }] : []), ...gearboxes.slice(1).flatMap((g) => {
+      const other = bringBox(g);
+      return other ? [{ g, t: other }] : [];
+    })];
+    if (all.length > 1)
+      for (const b of all) {
+        b.t.parts[b.t.rootPart]!.slotType = boxSlotType;
+        putBack(b.t.parts, b.t.rootPart);
+      }
     // Without an engine of ours to plug into, the gearbox hangs off the body.
-    if (t && !engineTransmissionSlots.length) extraSlots.push([t.rootSlotType, [t.rootSlotType], [], t.rootPart, 'Transmission']);
+    if (t && !engineTransmissionSlots.length) extraSlots.push([all.length > 1 ? boxSlotType : t.rootSlotType, [all.length > 1 ? boxSlotType : t.rootSlotType], [], t.rootPart, 'Transmission']);
     // Its launch and shift revs were written for its own car's engine: brought into ours' range
     // (a race transaxle behind a bus diesel never let the clutch in). What the modder set stays.
     const revs = engineRevs.length ? { idle: Math.max(...engineRevs.map((r) => r.idle)), limit: Math.min(...engineRevs.map((r) => r.limit)) } : null;
-    if (t && revs) {
-      const keep = new Set(Object.keys(pt.gearbox.edits?.fields ?? {}).map((k) => `${slug}_G_${k}`));
-      const fitted = fitShiftingToEngine(t.parts, t.rootPart, revs, keep);
+    for (const { g, t } of revs ? all : []) {
+      const keep = new Set(Object.keys(g.edits?.fields ?? {}).map((k) => `${slug}_${boxTags.get(g.sourceId) ?? 'G'}_${k}`));
+      const fitted = fitShiftingToEngine(t.parts, t.rootPart, revs!, keep);
       for (const name of fitted.changed) {
         // Changed in place: the drive shafts below and the car's load sums hold on to these parts.
         Object.assign(t.parts[name]!, fitted.parts[name]);
@@ -827,6 +878,7 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
       }
     }
     if (t) gearboxParts = t.parts;
+    otherBoxes = all.slice(1).map((b) => b.t);
   }
   // Drive shafts: join the gearbox to the driven axles' differentials (and drop the rest's rows).
   if (axleSets.length && (engineParts || gearboxParts)) {
@@ -848,6 +900,12 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
       for (const part of applyDrivetrainToGearbox(gearboxParts, plan)) {
         const file = files.find((f) => f.part === part);
         if (file) file.text = serializeJbeam({ [part]: gearboxParts[part]! });
+      }
+    // Whichever gearbox is in turns the same shafts and differentials.
+    for (const other of gearboxParts ? otherBoxes : [])
+      for (const part of joinOtherGearbox(gearboxParts!, other.parts, other.rootPart)) {
+        const file = files.find((f) => f.part === part);
+        if (file) file.text = serializeJbeam({ [part]: other.parts[part]! });
       }
     if (plan.rows) {
       const name = `${slug}_drivetrain`;

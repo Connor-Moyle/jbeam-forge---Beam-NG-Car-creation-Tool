@@ -63,7 +63,7 @@ import { ReadinessDialog } from '@renderer/export/ReadinessDialog';
 import { checkGameVersion } from '@renderer/export/gameVersion';
 import { useWorkspaceBridge } from '@renderer/shell/workspaceBridge';
 import { addSuspensionOption, fitSuspension, setUpAxles } from '@renderer/suspension/commands';
-import { addEngineOption, fitPowertrain } from '@renderer/powertrain/commands';
+import { addPowertrainOption, fitPowertrain } from '@renderer/powertrain/commands';
 import { addFromTemplate } from '@renderer/scripts/commands';
 import { BUILT_IN_TEMPLATES } from '@shared/lua/library';
 import { hingeAll, updateHinge } from '@renderer/hinges/commands';
@@ -163,7 +163,7 @@ function AppEffects() {
             if (!axle) throw new Error(`no axle ${target}`);
             if (target.startsWith('axle:')) await fitSuspension(axle.id, set);
             else await addSuspensionOption(axle.id, set);
-          } else if (target === 'engineOption') await addEngineOption(set);
+          } else if (target === 'engineOption' || target === 'gearboxOption') await addPowertrainOption(target === 'engineOption' ? 'engine' : 'gearbox', set);
           else await fitPowertrain(target as 'engine' | 'gearbox', set);
           return true;
         },

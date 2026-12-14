@@ -558,7 +558,9 @@ export function* planSets(vehicle: string, info: CarInfo, own: ReadonlyMap<strin
     const slotType = firstSlotType(body);
     // Prop meshes too: without them the set's driveshaft and pulleys were missing in the game.
     const meshes = [...new Set(parts.flatMap((p) => [...flexMeshes(find(p)!), ...propMeshes(find(p)!)]))];
-    const key = `${kind}:${meshes.sort().join('|')}:${kind === 'suspension' ? '' : partName}`;
+    // Suspensions that look the same are one, unless they're built differently (the 200BX's drift rear end on the standard one's arms).
+    const built = kind === 'suspension' ? JSON.stringify({ ...body, information: null, slotType: null }) : partName;
+    const key = `${kind}:${meshes.sort().join('|')}:${built}`;
     if (!meshes.length || seen.has(key)) continue;
     seen.add(key);
     const title = partTitle(body, partName);

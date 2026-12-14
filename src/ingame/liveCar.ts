@@ -1,3 +1,4 @@
+import { namesInTheMod } from '@renderer/export/exportFlow';
 import { create } from 'zustand';
 import { projectStore } from '@renderer/app/stores/project';
 import { useSceneStore } from '@renderer/app/stores/scene';
@@ -110,17 +111,26 @@ export function followProject(): () => void {
   });
 }
 
+let worked: { hidden: unknown; sources: unknown; focus: unknown; doc: unknown; view: unknown; out: ReturnType<typeof fades> } | null = null;
+
 /** Which of the car's meshes fade in the game's picture, as Show and the scene tree have them. */
 export function fades(): { faded: string; alpha: number; hide: string[]; show: string[] } {
   const { view } = useUiStore.getState();
   const { hidden, sources, focus } = useSceneStore.getState();
-  const names = projectStore.getState().doc?.meshNames ?? {};
-  // The game's own name on the car it was opened from, ours on the one exported from here.
-  const both = (key: string, name: string) => [name.replace(/\.\d{3}$/, ''), ...(names[key] ? [names[key].name] : [])];
+  const doc = projectStore.getState().doc;
+  if (worked && worked.hidden === hidden && worked.sources === sources && worked.focus === focus && worked.doc === doc && worked.view === view) return worked.out;
+  const ours = namesInTheMod();
   const all = Object.values(sources).flatMap((s) => s.meshes);
-  const hide = all.filter((m) => hidden[m.key]).flatMap((m) => both(m.key, m.name));
+  // The game's own name on the car it was opened from, ours on the one exported from here.
+  const theirs = (m: { name: string }) => m.name.replace(/\.\d{3}$/, '');
+  const named = (meshes: typeof all) => meshes.flatMap((m) => [theirs(m), ours.get(m.key)]).filter((n): n is string => !!n);
+  // Another engine the car offers can have meshes called like the fitted one's: hiding its doesn't hide those.
+  const seen = new Set(all.filter((m) => !hidden[m.key]).map(theirs));
+  const hide = [...new Set([...named(all.filter((m) => hidden[m.key]))])].filter((n) => !seen.has(n));
   const inFocus = focus ? new Set(focus.meshKeys) : null;
-  const show = inFocus ? all.filter((m) => inFocus.has(m.key) && !hidden[m.key]).flatMap((m) => both(m.key, m.name)) : [];
+  const show = inFocus ? named(all.filter((m) => inFocus.has(m.key) && !hidden[m.key])) : [];
   const alpha = !view.mesh ? 0 : view.xray || inFocus ? 0.25 : 1;
-  return { faded: JSON.stringify([alpha, hide, show]), alpha, hide, show: view.mesh ? show : [] };
+  const out = { faded: JSON.stringify([alpha, hide, show]), alpha, hide, show: view.mesh ? show : [] };
+  worked = { hidden, sources, focus, doc, view, out };
+  return out;
 }

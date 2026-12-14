@@ -477,7 +477,7 @@ export const FittedSetSchema = z.object({
   choices: SetChoicesSchema.optional(),
   home: SetHomeSchema.optional(),
   /** An engine's tag in exported part names (fork): E, E2, E3…, kept when engines are reordered so configurations stay valid. */
-  tag: z.string().regex(/^E\d*$/).optional(),
+  tag: z.string().regex(/^[EG]\d*$/).optional(),
   /**
    * An engine's own model (v22): the meshes the engine designer built for it. They ride on the game
    * engine's nodes in place of its meshes, which are set aside.
@@ -492,6 +492,8 @@ export const PowertrainSchema = z.object({
   fuelL: z.number().positive().max(5000).optional(),
   /** More engines (fork): offered in the engine's slot, one chosen per configuration; `engine` is the default. */
   alternates: z.array(FittedSetSchema).optional(),
+  /** More gearboxes: offered in the gearbox's slot, one chosen per configuration; `gearbox` is the default. */
+  gearboxes: z.array(FittedSetSchema).optional(),
   /** How the gearbox reaches the axles (fork): which are driven, and the centre differential for all-wheel drive. Absent = as the axles were. */
   drivetrain: z
     .object({

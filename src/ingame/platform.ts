@@ -15,7 +15,7 @@ import { GAME_LIBRARY, ITEM_FILE, mapPaths, readPackMaterial, readPackObject } f
 import { parseLibraryScript } from '@shared/lua/library/share';
 import type { GameSlot } from '@shared/ingame/runningGear';
 import { gameFile } from './gameFile';
-import { cutDrivenCar, type DrivenCar } from './ownSets';
+import { cutCarSets, cutDrivenCar, readShared, type DrivenCar, type GameCar } from './ownSets';
 import { checksMessage, type CheckResult } from '@shared/ingame/checks';
 import { LAYOUT_VERSION, StoredLayoutSchema } from '@shared/layout-schema';
 import { DEFAULT_SETTINGS, mergeSettings, SettingsPatchSchema, type Settings } from '@shared/settings-schema';
@@ -429,6 +429,22 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
     vehicle: () => lua<GameVehicle | null>('vehicle:current').then(gameVehicle),
     /** The driven car's suspensions, engine and gearbox cut into the set folder the pickers read, and a model of the rest. */
     cutCar: (car: GameVehicle) => cutDrivenCar(lua, car),
+    /** The cars the pickers can take parts from, and each one's suspensions, engines and gearboxes put with the sets. */
+    cars: async () => list<GameCar>(await lua('cars:list')),
+    takeSets: async (cars: readonly GameCar[], onCar: (car: GameCar, i: number) => boolean) => {
+      const shared = await readShared(lua);
+      const out = { added: 0, failed: [] as string[] };
+      for (const [i, car] of cars.entries()) {
+        if (!onCar(car, i)) break;
+        try {
+          out.added += await cutCarSets(lua, car, shared);
+        } catch (err) {
+          console.warn(`${car.model}: its suspensions, engines and gearboxes could not be taken:`, err);
+          out.failed.push(car.name);
+        }
+      }
+      return out;
+    },
     spawn: (model: string, config?: string, stay?: boolean) => lua<void>('vehicle:spawn', { model, ...(config ? { config } : {}), ...(stay ? { stay } : {}) }),
     measure: (model: string, config?: string) => lua<{ model: string; config: string }>('vehicle:measure', { model, ...(config ? { config } : {}) }),
     model: () => lua<string | null>('vehicle:model'),

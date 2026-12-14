@@ -4,7 +4,7 @@ import { pcPaints, type GamePaint } from '../paints/paints';
 import { isGameWheelPart, slotRows } from '../suspension/options';
 import { designName } from '../powertrain/design';
 import { firstSlotType } from '../jbeam/slots';
-import { axleTag, axleTags, bodyPart, engineSlotType, engineTags, isEmptyPart, SET_KINDS, slotTypeOf, variableName, type SuspensionSetData, type TaxonomyLookup } from './jbeam';
+import { axleTag, axleTags, bodyPart, engineSlotType, engineTags, gearboxSlotType, gearboxTags, isEmptyPart, SET_KINDS, slotTypeOf, variableName, type SuspensionSetData, type TaxonomyLookup } from './jbeam';
 
 /**
  * Vehicle configurations (Phase 13): the slots a player can fill, what a
@@ -100,6 +100,25 @@ export function slotChoices(doc: Pick<Project, 'parts'> & Partial<Pick<Project, 
       defaultPart: engines[0]!.name,
       core: false,
       optionPartIds: Object.fromEntries(engines.map((e) => [e.name, e.ids])),
+    });
+  }
+  // And the same for gearboxes.
+  if (pt?.gearbox && pt.gearboxes?.length && sets?.[pt.gearbox.setId] && doc.meta) {
+    const tags = gearboxTags(pt);
+    const boxes = [pt.gearbox, ...pt.gearboxes].flatMap((g) => {
+      const data = sets[g.setId];
+      const ids = [...new Set(Object.entries(doc.assignments ?? {}).flatMap(([k, id]) => (k.startsWith(`${g.sourceId}:`) ? [id] : [])))];
+      return data ? [{ name: `${doc.meta!.slug}_${tags.get(g.sourceId) ?? 'G'}_${data.root}`, label: `${g.vehicle} ${g.name}`, ids }] : [];
+    });
+    axles.push({
+      slotType: gearboxSlotType(doc.meta.slug),
+      label: 'Gearbox',
+      parent: body ? slotTypeOf(parts, body) : null,
+      depth: 1,
+      options: boxes.map((b) => ({ name: b.name, label: b.label })),
+      defaultPart: boxes[0]!.name,
+      core: false,
+      optionPartIds: Object.fromEntries(boxes.map((b) => [b.name, b.ids])),
     });
   }
   const at = body ? out.findIndex((s) => s.core) + 1 : out.length;

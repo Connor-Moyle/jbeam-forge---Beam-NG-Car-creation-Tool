@@ -1,3 +1,4 @@
+import { allFitted } from '@shared/project/fittings';
 import { startPlacing } from '@renderer/scene/placeFitted';
 import type { SetChoices } from '@shared/suspension/options';
 import { emptyEdits } from '@shared/project/schema';
@@ -132,12 +133,8 @@ export const useSetData = create<{ data: Record<string, SuspensionSetData>; /** 
 
 /** Load the jbeam of every suspension, engine and gearbox fitted in the project. */
 export function fittedSetIds(doc: Project | null): string[] {
-  const pt = doc?.powertrain;
   return [
-    ...(doc?.axles ?? []).flatMap((a) => [...(a.fitted ? [a.fitted.setId] : []), ...(a.alternates ?? []).map((s) => s.setId)]),
-    ...(pt?.engine ? [pt.engine.setId] : []),
-    ...(pt?.alternates ?? []).map((a) => a.setId),
-    ...(pt?.gearbox ? [pt.gearbox.setId] : []),
+    ...allFitted(doc).map((f) => f.setId),
     // A body panel mod's stock part.
     ...(doc?.panel ? [doc.panel.setId] : []),
   ];
@@ -374,7 +371,9 @@ async function fitSuspensionSteps(axleId: string, set: SuspensionSet, asOption: 
   const src = projectStore.getState().doc?.sources.find((s) => s.id === sourceId);
   if (src) {
     const p = src.placement;
-    setPlacement(sourceId, { ...p, position: [p.position[0] + carX - at[0]!, p.position[1] + axle.y - at[1]!, p.position[2] + wheelZ - at[2]!] });
+    // Another one of the fitted one's own car stands where that does.
+    const beside = asOption && axle.fitted?.setId.split('/')[0] === set.id.split('/')[0] ? doc.sources.find((s) => s.id === axle.fitted!.sourceId)?.placement.position : undefined;
+    setPlacement(sourceId, { ...p, position: beside ? [...beside] : [p.position[0] + carX - at[0]!, p.position[1] + axle.y - at[1]!, p.position[2] + wheelZ - at[2]!] });
   }
   // The whole set is one part: on export its meshes go with the game's own jbeam for them.
   const keys = (useSceneStore.getState().sources[sourceId]?.meshes ?? []).map((m) => m.key);
@@ -428,8 +427,7 @@ export function fittedMeshTransforms(): Map<string, M> {
   const doc = projectStore.getState().doc;
   const out = new Map<string, M>();
   if (!doc) return out;
-  const ids = new Set(doc.axles.flatMap((a) => [a.fitted, ...(a.alternates ?? [])].flatMap((s) => (s ? [s.sourceId] : []))));
-  for (const s of [doc.powertrain?.engine, doc.powertrain?.gearbox, ...(doc.powertrain?.alternates ?? [])]) if (s?.sourceId) ids.add(s.sourceId);
+  const ids = new Set(allFitted(doc).map((f) => f.sourceId));
   for (const id of ids) {
     for (const m of useSceneStore.getState().sources[id]?.meshes ?? []) {
       const { trackMatrix, editMatrix } = m.geometry.userData as { trackMatrix?: M; editMatrix?: M | null };

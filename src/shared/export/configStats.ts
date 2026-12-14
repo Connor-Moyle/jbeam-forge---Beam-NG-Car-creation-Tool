@@ -3,7 +3,7 @@ import { curvePeaks, effectiveRatios, effectiveTorque, setMass } from '../powert
 import { engineSpecs, gearboxSpecs } from '../powertrain/specs';
 import { DEFAULT_DRIVETRAIN, planDrivetrain, systemDevices } from '../powertrain/drivetrain';
 import { includedParts, partsValue, slotChoices, type PcFile } from './configs';
-import { engineSlotType, engineTags, type SuspensionSetData, type TaxonomyLookup } from './jbeam';
+import { engineSlotType, engineTags, gearboxSlotType, gearboxTags, type SuspensionSetData, type TaxonomyLookup } from './jbeam';
 
 /**
  * What a configuration adds up to (fork), for the configurations manager and
@@ -65,12 +65,14 @@ export function configStats(doc: Doc, tax: TaxonomyLookup, pc: PcFile, sets: Set
     weight += setMass(engineSet.parts);
   }
   let transmission: string | null = null;
-  const boxSet = pt?.gearbox ? sets[pt.gearbox.setId] : undefined;
-  if (pt?.gearbox && boxSet) {
+  const boxTags = gearboxTags(pt);
+  const box = [...(pt?.gearboxes ?? [])].find((g) => sets[g.setId] && pc.parts[gearboxSlotType(doc.meta.slug)] === `${doc.meta.slug}_${boxTags.get(g.sourceId)}_${sets[g.setId]!.root}`) ?? pt?.gearbox;
+  const boxSet = box ? sets[box.setId] : undefined;
+  if (box && boxSet) {
     const root = boxSet.parts[boxSet.root];
     if (root) {
       const specs = gearboxSpecs(root);
-      const gears = pt.gearbox.edits.gearRatios ? effectiveRatios(boxSet.parts, boxSet.root, pt.gearbox.edits, pt.gearbox.tuning, {}).ratios.filter((r) => r > 0).length : specs.gears;
+      const gears = box.edits.gearRatios ? effectiveRatios(boxSet.parts, boxSet.root, box.edits, box.tuning, {}).ratios.filter((r) => r > 0).length : specs.gears;
       transmission = specs.kind === 'CVT' ? 'CVT' : `${gears}-speed ${specs.kind}`;
     }
     weight += setMass(boxSet.parts);
@@ -86,7 +88,7 @@ export function configStats(doc: Doc, tax: TaxonomyLookup, pc: PcFile, sets: Set
   for (const a of fitted) weight += setMass(a.parts);
   let drivetrain: string | null = null;
   if (fitted.length && (engineSet || boxSet)) {
-    const plan = planDrivetrain({ engine: engineSet?.parts ?? null, gearbox: boxSet?.parts ?? null, axles: fitted, body: systemDevices(doc.systems) }, pt?.drivetrain ?? DEFAULT_DRIVETRAIN);
+    const plan = planDrivetrain({ engine: engineSet?.parts ?? null, gearbox: (pt?.gearbox ? sets[pt.gearbox.setId]?.parts : undefined) ?? null, axles: fitted, body: systemDevices(doc.systems) }, pt?.drivetrain ?? DEFAULT_DRIVETRAIN);
     const driven = plan.axles.filter((a) => a.driven);
     drivetrain = !driven.length ? null : driven.length > 1 && driven.some((a) => a.front) && driven.some((a) => !a.front) ? 'AWD' : driven.every((a) => a.front) && fitted.length > 1 ? 'FWD' : 'RWD';
   }

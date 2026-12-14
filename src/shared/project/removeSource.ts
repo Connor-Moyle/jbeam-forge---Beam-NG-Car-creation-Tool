@@ -40,5 +40,7 @@ export function removeSourceFromDoc(d: Project, sourceId: string): void {
     // The next engine becomes the default one.
     d.powertrain.engine = d.powertrain.alternates?.shift() ?? null;
   }
-  if (d.powertrain.gearbox?.sourceId === sourceId) d.powertrain.gearbox = null;
+  if (d.powertrain.gearboxes) d.powertrain.gearboxes = d.powertrain.gearboxes.filter((a) => a.sourceId !== sourceId);
+  // The next gearbox becomes the default one.
+  if (d.powertrain.gearbox?.sourceId === sourceId) d.powertrain.gearbox = d.powertrain.gearboxes?.shift() ?? null;
 }

@@ -17,7 +17,7 @@ import { startImport } from '@renderer/import/importFlow';
 import { assignMaterial, MIME_MATERIAL } from '@renderer/materials/commands';
 import { exitFocus, focusMesh, focusSelection, refreshFocus } from '@renderer/parts/focus';
 import { dragNode, onSimFrame } from '@renderer/sim/simSession';
-import { startEngineOptionSync } from '@renderer/powertrain/commands';
+import { startOptionSync } from '@renderer/powertrain/commands';
 import { moveSelection, previewSelectionMove } from '@renderer/structure/editCommands';
 import { useEditStore } from '@renderer/structure/editStore';
 import { placeTrigger, useTriggerUi } from '@renderer/triggers/commands';
@@ -77,7 +77,7 @@ export function SoftViewport({ children }: { children?: ReactNode }) {
     const view = new SoftView(canvas, host);
     viewRef.current = view;
     const off: (() => void)[] = [];
-    startEngineOptionSync();
+    startOptionSync();
     view.resize();
     view.frame();
     const back = !!left?.slug && left.slug === projectStore.getState().doc?.meta.slug;

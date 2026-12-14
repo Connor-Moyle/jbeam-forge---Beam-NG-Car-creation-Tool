@@ -1,3 +1,4 @@
+import { allFitted } from '@shared/project/fittings';
 import type { Project } from '@shared/project/schema';
 import { useSceneStore } from '@renderer/app/stores/scene';
 import { useUiStore } from '@renderer/app/stores/ui';
@@ -10,12 +11,7 @@ import { useMeshMove } from './meshMove';
  * carried over to the game's nodes).
  */
 export function fittedSourceIds(doc: Pick<Project, 'powertrain' | 'axles'> | null | undefined): Set<string> {
-  const ids = new Set<string>();
-  if (!doc) return ids;
-  const pt = doc.powertrain;
-  for (const s of [pt?.engine, pt?.gearbox, ...(pt?.alternates ?? [])]) if (s?.sourceId) ids.add(s.sourceId);
-  for (const a of doc.axles ?? []) if (a.fitted?.sourceId) ids.add(a.fitted.sourceId);
-  return ids;
+  return new Set(allFitted(doc).map((f) => f.sourceId));
 }
 
 /**

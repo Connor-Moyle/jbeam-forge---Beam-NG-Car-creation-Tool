@@ -304,7 +304,7 @@ describe('jbeam export', () => {
     const files = new Map(buildJbeamFiles(doc, tax, { meshNames: exportMeshNames(doc, meshes), author: 'x', suspensions: sets }).map((f) => [f.part, parsePart(f.text)[1]]));
     // Both suspensions are in the mod under their own names; the body's slot takes either.
     expect(files.has('test_F_car_suspension_F') && files.has('test_F2_car_suspension_F')).toBe(true);
-    expect(readTable(files.get('test_F2_car_suspension_F')!.nodes!).records[0]!.values.id).toBe('f2_fh1l');
+    expect(readTable(files.get('test_F2_car_suspension_F')!.nodes!).records[0]!.values.id).toBe('f_fh1l');
     const body = files.get(bodyPart(doc, tax)!.name)!;
     const slot = readTable(body.slots2!).records.find((r) => r.values.name === 'test_F_car_suspension_F')!;
     expect(slot.values.allowTypes).toEqual(['test_F_car_suspension_F', 'test_F2_car_suspension_F']);

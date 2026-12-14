@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutDrivenCar, sayDrag, withoutPoints } from '../../src/ingame/ownSets';
+import { cutCarSets, cutDrivenCar, readShared, sayDrag, withoutPoints } from '../../src/ingame/ownSets';
 import type { JbeamObject } from '../../src/shared/jbeam/parse';
 import { gameVehicle, type GameVehicle } from '../../src/ingame/platform';
 
@@ -84,5 +84,19 @@ describe('the driven car’s running gear', () => {
     expect(parts.hub.triangles.slice(0, 3)).toEqual([H, { dragCoef: 0 }, ['a', 'b', 'c']]);
     expect(parts.said.triangles).toHaveLength(3);
     expect(parts.unknown.triangles).toHaveLength(2);
+  });
+});
+
+describe('parts taken from a car that isn’t being driven', () => {
+  it('cuts every suspension and engine it has, and leaves those already there', async () => {
+    const { lua, written } = game();
+    const truck = { model: 'truck', dir: '/vehicles/truck/', name: 'Gavril Truck', brand: 'Gavril', type: 'Truck' };
+    expect(await cutCarSets(lua, truck, await readShared(lua))).toBe(2);
+    const sets = [...written].filter(([p]) => p.endsWith('set.json')).map(([p, t]) => [p.split('/').at(-2), (JSON.parse(t) as { kind: string }).kind]);
+    expect(sets.sort()).toEqual([['truck_axle_R', 'suspension'], ['truck_v8', 'engine']]);
+    expect([...written].find(([p]) => /truck_v8.*\.dae$/.test(p))![1]).toContain('name="v8_block"');
+    for (const [p, t] of written) files[p] = t;
+    expect(await cutCarSets(lua, truck, await readShared(lua))).toBe(0);
+    for (const p of written.keys()) delete files[p];
   });
 });

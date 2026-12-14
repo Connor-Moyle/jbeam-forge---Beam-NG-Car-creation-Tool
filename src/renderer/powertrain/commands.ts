@@ -4,8 +4,8 @@ import { Box3, Vector3 } from 'three';
 import { create } from 'zustand';
 import type { SuspensionSet } from '@shared/ipc-contract';
 import { removeSourceFromDoc } from '@shared/project/removeSource';
-import { emptyEdits, type Project } from '@shared/project/schema';
-import { engineTags } from '@shared/export/jbeam';
+import { emptyEdits, type FittedSet, type Project } from '@shared/project/schema';
+import { engineTags, gearboxTags } from '@shared/export/jbeam';
 import { DEFAULT_DRIVETRAIN, type DrivetrainSettings } from '@shared/powertrain/drivetrain';
 import { DEFAULT_DESIGN, designName, displacementOf, editsForDesign, type DesignTarget, type EngineDesign } from '@shared/powertrain/design';
 import { designTarget, MASS_SCALE } from '@shared/powertrain/edits';
@@ -191,10 +191,10 @@ async function fitPowertrainSteps(kind: PowertrainKind, set: SuspensionSet): Pro
   projectStore.getState().execute({
     label: `Fit ${set.vehicleName} ${set.name}`,
     apply: (d) => {
-      const alternates = d.powertrain.alternates;
+      const others = d.powertrain[OTHERS[kind]];
       if (old) removeSourceFromDoc(d, old);
-      // Replacing the default engine keeps the other engines as they were.
-      if (alternates) d.powertrain.alternates = alternates;
+      // Replacing the default one keeps the others as they were.
+      if (others) d.powertrain[OTHERS[kind]] = others;
       d.powertrain[kind] = { setId: set.id, name: set.name, vehicle: set.vehicleName, type: set.type, sourceId, tuning: {}, edits: emptyEdits() };
     },
   });
@@ -202,80 +202,107 @@ async function fitPowertrainSteps(kind: PowertrainKind, set: SuspensionSet): Pro
   startPlacing(sourceId, kind);
 }
 
-/** Adding another engine is one undo step, like fitting one. */
-export function addEngineOption(set: SuspensionSet): Promise<void> {
-  return projectStore.getState().group(`Add engine option ${set.vehicleName} ${set.name}`, () => addEngineOptionSteps(set));
+/** Adding another engine or gearbox is one undo step, like fitting one. */
+export function addPowertrainOption(kind: PowertrainKind, set: SuspensionSet): Promise<void> {
+  return projectStore.getState().group(`Add ${kind} option ${set.vehicleName} ${set.name}`, () => addOptionSteps(kind, set));
+}
+
+const OTHERS = { engine: 'alternates', gearbox: 'gearboxes' } as const;
+
+/**
+ * Where another engine or gearbox goes: one of the same car as the fitted one stands where that does;
+ * any other has the points of its block on the fitted engine's, so either gearbox meets either engine.
+ */
+function optionPlace(kind: PowertrainKind, set: SuspensionSet, main: FittedSet): [number, number, number] | null {
+  const doc = projectStore.getState().doc;
+  const placeOf = (f: FittedSet | null | undefined) => doc?.sources.find((s) => s.id === f?.sourceId)?.placement.position;
+  const data = useSetData.getState().data;
+  const at = placeOf(main);
+  if (at && set.id.split('/')[0] === main.setId.split('/')[0]) return [at[0], at[1], at[2]];
+  const engine = doc?.powertrain.engine;
+  const enginePlace = placeOf(engine);
+  if (!engine || !enginePlace) return null;
+  const parts = data[set.id]?.parts ?? {};
+  const points = kind === 'gearbox' ? (data[set.id]?.anchors ?? {}) : Object.fromEntries(blockNodes(parts));
+  const mated = gearboxMating(blockNodes(data[engine.setId]?.parts ?? {}), enginePlace, points);
+  if (mated) return mated;
+  const [mine, theirs] = [blockBounds(parts, kind), blockBounds(data[main.setId]?.parts ?? {}, kind)];
+  if (!mine || !theirs || !at) return null;
+  return [0, 1, 2].map((k) => at[k]! + (theirs.min[k]! + theirs.max[k]! - mine.min[k]! - mine.max[k]!) / 2) as [number, number, number];
 }
 
 /**
- * Another engine for the car (fork): fitted where the default engine sits,
+ * Another engine or gearbox for the car (fork): fitted where the default one sits,
  * hidden in the viewport, and offered in the same slot so each configuration
  * (and the player, in the parts menu) picks one.
  */
-async function addEngineOptionSteps(set: SuspensionSet): Promise<void> {
+async function addOptionSteps(kind: PowertrainKind, set: SuspensionSet): Promise<void> {
   const doc = projectStore.getState().doc;
-  const main = doc?.powertrain.engine;
+  const main = doc?.powertrain[kind];
   if (!doc || !main) return;
   const staged = await stageImport(set.mesh, 'dae');
   const sourceId = await confirmImport(staged, defaultSettings('dae'), { gameMaterials: true, classify: false });
   if (!sourceId) return;
+  await useSetData.getState().ensure([set.id, main.setId, ...(doc.powertrain.engine ? [doc.powertrain.engine.setId] : [])]);
+  const src = projectStore.getState().doc?.sources.find((s) => s.id === sourceId);
+  const place = optionPlace(kind, set, main);
   const box = boxOf(sourceId);
   const at = boxOf(main.sourceId);
-  const src = projectStore.getState().doc?.sources.find((s) => s.id === sourceId);
-  if (src && !box.isEmpty() && !at.isEmpty()) {
+  if (src && place) setPlacement(sourceId, { ...src.placement, position: place });
+  else if (src && !box.isEmpty() && !at.isEmpty()) {
     const c = box.getCenter(box.min.clone());
     const t = at.getCenter(at.min.clone());
     const p = src.placement;
     setPlacement(sourceId, { ...p, position: [p.position[0] + t.x - c.x, p.position[1] + t.y - c.y, p.position[2] + t.z - c.z] });
   }
   const keys = (useSceneStore.getState().sources[sourceId]?.meshes ?? []).map((m) => m.key);
-  assignToNewPart(keys, { taxonomyId: 'engine_set' });
+  assignToNewPart(keys, { taxonomyId: kind === 'engine' ? 'engine_set' : 'gearbox_set' });
   projectStore.getState().execute({
-    label: `Add engine option ${set.vehicleName} ${set.name}`,
+    label: `Add ${kind} option ${set.vehicleName} ${set.name}`,
     apply: (d) => {
-      d.powertrain.alternates = [...(d.powertrain.alternates ?? []), { setId: set.id, name: set.name, vehicle: set.vehicleName, type: set.type, sourceId, tuning: {}, edits: emptyEdits() }];
-      fixEngineTags(d.powertrain);
+      d.powertrain[OTHERS[kind]] = [...(d.powertrain[OTHERS[kind]] ?? []), { setId: set.id, name: set.name, vehicle: set.vehicleName, type: set.type, sourceId, tuning: {}, edits: emptyEdits() }];
+      fixTags(d.powertrain, kind);
     },
   });
-  // Both engines sit in the same place: show the default one.
+  // Both sit in the same place: show the default one.
   useSceneStore.getState().setHidden(keys, true);
-  await useSetData.getState().ensure([set.id]);
-  useUiStore.getState().pushStatus(`Added the ${set.vehicleName} ${set.name} as another engine. Each configuration picks its engine; it's hidden here while the default one shows.`, 'success', 9000);
+  useUiStore.getState().pushStatus(`Added the ${set.vehicleName} ${set.name} as another ${kind}. Each configuration picks its ${kind}; it's hidden here while the default one shows.`, 'success', 9000);
 }
 
-/** Give every engine its tag for exported part names, where it has none yet. */
-function fixEngineTags(p: Project['powertrain']): void {
-  const tags = engineTags(p);
-  for (const e of [p.engine, ...(p.alternates ?? [])]) if (e && !e.tag) e.tag = tags.get(e.sourceId);
+/** Give every engine (or gearbox) its tag for exported part names, where it has none yet. */
+function fixTags(p: Project['powertrain'], kind: PowertrainKind): void {
+  const tags = kind === 'engine' ? engineTags(p) : gearboxTags(p);
+  for (const e of [p[kind], ...(p[OTHERS[kind]] ?? [])]) if (e && !e.tag) e.tag = tags.get(e.sourceId);
 }
 
-/** Make another engine the default one (the old default becomes an option). */
-export function makeDefaultEngine(sourceId: string): void {
+/** Make another engine or gearbox the default one (the old default becomes an option). */
+export function makeDefaultOption(kind: PowertrainKind, sourceId: string): void {
   const pt = projectStore.getState().doc?.powertrain;
-  const alt = pt?.alternates?.find((a) => a.sourceId === sourceId);
-  if (!pt?.engine || !alt) return;
-  const oldKeys = (useSceneStore.getState().sources[pt.engine.sourceId]?.meshes ?? []).map((m) => m.key);
+  const main = pt?.[kind];
+  const alt = pt?.[OTHERS[kind]]?.find((a) => a.sourceId === sourceId);
+  if (!main || !alt) return;
+  const oldKeys = (useSceneStore.getState().sources[main.sourceId]?.meshes ?? []).map((m) => m.key);
   projectStore.getState().execute({
-    label: `Make ${alt.vehicle} ${alt.name} the default engine`,
+    label: `Make ${alt.vehicle} ${alt.name} the default ${kind}`,
     apply: (d) => {
       const p = d.powertrain;
-      if (!p.engine || !p.alternates) return;
-      const i = p.alternates.findIndex((a) => a.sourceId === sourceId);
-      if (i < 0) return;
-      // Tags travel with the engines, so their part names (and configurations naming them) don't change.
-      fixEngineTags(p);
-      const next = p.alternates[i]!;
-      p.alternates[i] = p.engine;
-      p.engine = next;
+      const [was, others] = [p[kind], p[OTHERS[kind]]];
+      const i = others?.findIndex((a) => a.sourceId === sourceId) ?? -1;
+      if (!was || !others || i < 0) return;
+      // Tags travel with them, so their part names (and configurations naming them) don't change.
+      fixTags(p, kind);
+      const next = others[i]!;
+      others[i] = was;
+      p[kind] = next;
     },
   });
   useSceneStore.getState().setHidden(oldKeys, true);
   useSceneStore.getState().setHidden((useSceneStore.getState().sources[sourceId]?.meshes ?? []).map((m) => m.key), false);
 }
 
-export function removeEngineOption(sourceId: string): void {
+export function removePowertrainOption(kind: PowertrainKind, sourceId: string): void {
   projectStore.getState().execute({
-    label: 'Remove engine option',
+    label: `Remove ${kind} option`,
     apply: (d) => removeSourceFromDoc(d, sourceId),
   });
 }
@@ -288,9 +315,9 @@ export function removePowertrain(kind: PowertrainKind): void {
       if (f) removeSourceFromDoc(d, f.sourceId);
     },
   });
-  // The next engine took its place: show it.
-  const next = projectStore.getState().doc?.powertrain.engine;
-  if (kind === 'engine' && next) useSceneStore.getState().setHidden((useSceneStore.getState().sources[next.sourceId]?.meshes ?? []).map((m) => m.key), false);
+  // The next one took its place: show it.
+  const next = projectStore.getState().doc?.powertrain[kind];
+  if (next) useSceneStore.getState().setHidden((useSceneStore.getState().sources[next.sourceId]?.meshes ?? []).map((m) => m.key), false);
 }
 
 export function setPowertrainTuning(kind: PowertrainKind, name: string, value: number | null): void {
@@ -466,44 +493,49 @@ export function resetPowertrainEdits(kind: PowertrainKind): void {
 
 let optionSyncStarted = false;
 
+/** What sits in one place on the car: the one shown and the others a configuration can pick. */
+function choicesOf(doc: Project): { place: string; main: string; others: string[] }[] {
+  const pt = doc.powertrain;
+  const row = (place: string, main: { sourceId: string } | null | undefined, others: readonly { sourceId: string }[] | undefined) => (main ? [{ place, main: main.sourceId, others: (others ?? []).map((o) => o.sourceId) }] : []);
+  return [...row('engine', pt.engine, pt.alternates), ...row('gearbox', pt.gearbox, pt.gearboxes), ...(doc.axles ?? []).flatMap((a) => row(a.id, a.fitted, a.alternates))];
+}
+
 /**
- * The other engines sit where the default one does: hide each one's meshes
- * when they first load (hiding lives in the scene, not the project, so a
- * reopened project would otherwise show every engine on top of each other).
- * Shown again by "Make default".
+ * The other engines, gearboxes and suspensions sit where the default one does: hide each one's
+ * meshes when they first load (hiding lives in the scene, not the project, so a reopened project
+ * would otherwise show every one on top of each other). One made the default is shown again.
  */
-export function startEngineOptionSync(): void {
+export function startOptionSync(): void {
   if (optionSyncStarted) return;
   optionSyncStarted = true;
   const done = new Set<string>();
-  let shownDefault: string | null = null;
+  const shown = new Map<string, string>();
   const sync = () => {
-    const alts = projectStore.getState().doc?.powertrain.alternates ?? [];
-    const sources = useSceneStore.getState().sources;
-    for (const a of alts) {
-      if (done.has(a.sourceId)) continue;
-      const meshes = sources[a.sourceId]?.meshes;
-      if (!meshes?.length) continue;
-      done.add(a.sourceId);
-      useSceneStore.getState().setHidden(meshes.map((m) => m.key), true);
-    }
-    // A source that became the default again is shown by makeDefaultEngine; forget it so a later swap back hides it.
-    for (const id of [...done]) if (!alts.some((a) => a.sourceId === id)) done.delete(id);
-    // The default engine changed (Make default, or its undo/redo): show the new one.
-    const main = projectStore.getState().doc?.powertrain.engine?.sourceId ?? null;
-    if (main !== shownDefault) {
-      const meshes = main ? sources[main]?.meshes : undefined;
-      if (!main) shownDefault = null;
-      else if (meshes?.length) {
-        shownDefault = main;
-        if (alts.length) useSceneStore.getState().setHidden(meshes.map((m) => m.key), false);
+    const doc = projectStore.getState().doc;
+    const { sources, setHidden } = useSceneStore.getState();
+    // Gone (another project, the panel starting over): its models load again, to be hidden again.
+    for (const id of [...done]) if (!sources[id]?.meshes.length) done.delete(id);
+    for (const { place, main, others } of doc ? choicesOf(doc) : []) {
+      for (const id of others) {
+        const meshes = sources[id]?.meshes;
+        if (done.has(id) || !meshes?.length) continue;
+        done.add(id);
+        setHidden(meshes.map((m) => m.key), true);
       }
+      done.delete(main);
+      // The default one changed (Make default, or its undo/redo): show the new one.
+      const meshes = sources[main]?.meshes;
+      if (shown.get(place) === main || !meshes?.length) continue;
+      shown.set(place, main);
+      if (others.length) setHidden(meshes.map((m) => m.key), false);
     }
   };
   useSceneStore.subscribe((s, prev) => {
     if (s.sources !== prev.sources) sync();
   });
-  projectStore.subscribe(sync);
+  projectStore.subscribe((s, prev) => {
+    if (s.doc !== prev.doc) sync();
+  });
   sync();
 }
 

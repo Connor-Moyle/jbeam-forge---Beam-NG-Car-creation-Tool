@@ -2,13 +2,13 @@ import { projectStore } from '@renderer/app/stores/project';
 import { useSceneStore } from '@renderer/app/stores/scene';
 import { idleMeshes } from '@shared/suspension/fittedMeshes';
 import type { SetChoices } from '@shared/suspension/options';
+import { allFitted } from '@shared/project/fittings';
 import type { Project } from '@shared/project/schema';
 import { useSetData } from './commands';
 
 /** Every fitted set, with what was chosen for its slots. */
 function fittings(doc: Project): { setId: string; sourceId: string; choices?: SetChoices | undefined }[] {
-  const pt = doc.powertrain;
-  return [...doc.axles.flatMap((a) => [...(a.fitted ? [a.fitted] : []), ...(a.alternates ?? [])]), ...[pt.engine, pt.gearbox].filter((x) => x !== null && x !== undefined), ...(pt.alternates ?? [])];
+  return allFitted(doc);
 }
 
 /** The models of fitted sets' optional parts that aren't on the car (hidden), or not in the mod at all (unused). By mesh key. */

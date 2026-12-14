@@ -11,12 +11,13 @@ import { useProjectStore } from '@renderer/app/stores/project';
 import { Button } from '@renderer/ui/components/Button';
 import { ScrollArea } from '@renderer/ui/components/ScrollArea';
 import { SetPicker, TuningView } from '@renderer/workshop/WorkshopUi';
-import { addEngineOption, fitPowertrain, makeDefaultEngine, removeEngineOption, removePowertrain, setFuelCapacity, setPowertrainChoices, setPowertrainTuning, usePowertrainCatalogue, usePowertrainUi, type PowertrainKind } from './commands';
+import { addPowertrainOption, fitPowertrain, makeDefaultOption, removePowertrainOption, removePowertrain, setFuelCapacity, setPowertrainChoices, setPowertrainTuning, usePowertrainCatalogue, usePowertrainUi, type PowertrainKind } from './commands';
 import { useUnits } from '@renderer/settings/useUnits';
 import styles from '@renderer/workshop/Workshop.module.css';
 import { EngineBuilder, GearboxBuilder } from './Builder';
 import { EngineDesigner } from './EngineDesigner';
 import { EngineHero } from './EngineHero';
+import { useSceneStore } from '@renderer/app/stores/scene';
 import { enterEngineStage, leaveEngineStage } from './engineStage';
 import { useOptionalShell } from '@renderer/shell/ShellContext';
 import { DrivetrainCard } from './DrivetrainCard';
@@ -38,23 +39,25 @@ export function PowertrainPanel() {
   const shell = useOptionalShell();
   const onStage = shell?.preset === 'engine';
   const engineSource = powertrain?.engine?.sourceId;
+  // Its model may come after the panel (a project opening, the panel back after the game reloaded the car).
+  const modelHere = useSceneStore((s) => !!engineSource && !!s.sources[engineSource]?.meshes.length);
   useEffect(() => {
     if (!onStage) return;
     enterEngineStage();
     return () => leaveEngineStage();
-  }, [onStage, engineSource]);
+  }, [onStage, engineSource, modelHere]);
 
   // The pickers show even before the catalogue has answered (they say the game's parts are being read).
   if (view && view.page === 'option') {
     return (
       <SetPicker
-        title="Another engine"
-        sets={(sets ?? []).filter((s) => s.kind === 'engine')}
-        testId="engine-option-picker"
+        title={`Another ${view.kind}`}
+        sets={(sets ?? []).filter((s) => s.kind === view.kind)}
+        testId={`${view.kind}-option-picker`}
         onBack={() => usePowertrainUi.getState().show(null)}
-        details={(s) => <EngineLine set={s} />}
+        details={(s) => (view.kind === 'engine' ? <EngineLine set={s} /> : <GearboxLine set={s} />)}
         onFit={async (s) => {
-          await addEngineOption(s);
+          await addPowertrainOption(view.kind, s);
           usePowertrainUi.getState().show(null);
         }}
       />
@@ -86,8 +89,9 @@ export function PowertrainPanel() {
       <ScrollArea className={styles.scroll}>
         <EngineHero />
         <Card kind="engine" fitted={powertrain?.engine ?? null} />
-        {powertrain?.engine && <EngineOptions alternates={powertrain.alternates ?? []} />}
+        {powertrain?.engine && <Options kind="engine" others={powertrain.alternates ?? []} />}
         <Card kind="gearbox" fitted={powertrain?.gearbox ?? null} />
+        {powertrain?.gearbox && <Options kind="gearbox" others={powertrain.gearboxes ?? []} />}
         <DrivetrainCard />
         {powertrain?.engine && (
           <section className={styles.card} data-testid="fuel-card">
@@ -165,13 +169,13 @@ function Card({ kind, fitted }: { kind: PowertrainKind; fitted: FittedSet | null
   );
 }
 
-/** The car's other engines: each configuration (and the player) picks one; the card above is the default. */
-function EngineOptions({ alternates }: { alternates: readonly FittedSet[] }) {
+/** The car's other engines or gearboxes: each configuration (and the player) picks one; the card above is the default. */
+function Options({ kind, others }: { kind: PowertrainKind; others: readonly FittedSet[] }) {
   return (
-    <section className={styles.card} data-testid="engine-options">
-      <strong className={styles.cardTitle}>More engines</strong>
-      <p className={styles.note}>Ship several engines: they share the engine slot, so the game&rsquo;s parts menu offers them and each configuration picks one (Configurations panel). The one above is the default.</p>
-      {alternates.map((a) => (
+    <section className={styles.card} data-testid={`${kind}-options`}>
+      <strong className={styles.cardTitle}>{kind === 'engine' ? 'More engines' : 'More gearboxes'}</strong>
+      <p className={styles.note}>Ship several: they share the {kind} slot, so the game&rsquo;s parts menu offers them and each configuration picks one (Configurations panel). The one above is the default.</p>
+      {others.map((a) => (
         <div key={a.sourceId} className={styles.fitted}>
           <div>
             <div className={styles.cardTitle}>{a.vehicle}</div>
@@ -180,17 +184,17 @@ function EngineOptions({ alternates }: { alternates: readonly FittedSet[] }) {
             </div>
           </div>
           <div className={styles.row}>
-            <Button size="sm" onClick={() => makeDefaultEngine(a.sourceId)} title="Swap it with the default engine (to build or tune it)">
+            <Button size="sm" onClick={() => makeDefaultOption(kind, a.sourceId)} title="Swap it with the default one (to build or tune it)">
               Make default
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => removeEngineOption(a.sourceId)}>
+            <Button size="sm" variant="ghost" onClick={() => removePowertrainOption(kind, a.sourceId)}>
               Remove
             </Button>
           </div>
         </div>
       ))}
-      <Button size="sm" onClick={() => usePowertrainUi.getState().show({ kind: 'engine', page: 'option' })} data-testid="engine-add-option">
-        Add another engine
+      <Button size="sm" onClick={() => usePowertrainUi.getState().show({ kind, page: 'option' })} data-testid={`${kind}-add-option`}>
+        Add another {kind}
       </Button>
     </section>
   );

@@ -636,6 +636,27 @@ end
 
 -- The configurations the game has of the car being driven; of the car it was made from, for a copy
 -- JBeam Forge made.
+-- The cars there are, for taking parts from one without driving it (no props, and no copies of our own).
+channels['cars:list'] = function()
+  local out, named = {}, {}
+  for key in pairs(core_vehicles.getModelsData()) do
+    local model = (core_vehicles.getModel(key) or {}).model or {}
+    local dir = '/vehicles/' .. key .. '/'
+    local kind = model.Type or ''
+    if key ~= 'common' and kind ~= 'Prop' and kind ~= 'Traffic' and kind ~= 'Debug' and not model.isAuxiliary and model.Brand ~= 'JBeam Forge' and FS:directoryExists(dir) then
+      local name = (model.Brand and model.Brand ~= '' and (model.Brand .. ' ') or '') .. (model.Name or key)
+      named[name] = (named[name] or 0) + 1
+      table.insert(out, {model = key, dir = dir, name = name, brand = model.Brand or '', type = kind})
+    end
+  end
+  -- Two of one name (the old and the new Pessima) are told apart by their folders.
+  for _, car in ipairs(out) do
+    if named[car.name] > 1 then car.name = car.name .. ' (' .. car.model .. ')' end
+  end
+  table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
+  return out
+end
+
 channels['vehicle:configs'] = function()
   local veh = getPlayerVehicle(0)
   local key = veh and veh:getJBeamFilename()

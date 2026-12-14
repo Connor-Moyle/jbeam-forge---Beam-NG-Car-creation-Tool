@@ -1,3 +1,4 @@
+import { allFitted } from '@shared/project/fittings';
 import { CompressedTexture, Group, Mesh, type Material, type Texture } from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { BEAMNG_TO_VIEW_ROTATION_X } from '@shared/coords';
@@ -43,9 +44,7 @@ type Exported = ImportedMesh & { group: string };
 
 /** The sources that are parts fitted from the game. */
 function gameSources(): Set<string> {
-  const doc = projectStore.getState().doc;
-  const pt = doc?.powertrain;
-  return new Set([...(doc?.axles ?? []).flatMap((a) => (a.fitted ? [a.fitted.sourceId] : [])), ...(pt?.engine ? [pt.engine.sourceId] : []), ...(pt?.gearbox ? [pt.gearbox.sourceId] : []), ...(pt?.alternates ?? []).map((a) => a.sourceId)]);
+  return new Set(allFitted(projectStore.getState().doc).map((f) => f.sourceId));
 }
 
 /** What an export with these options takes: the meshes, and how many of them are the game's. */

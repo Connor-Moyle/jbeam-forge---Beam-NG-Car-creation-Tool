@@ -586,11 +586,16 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
       return t.slice(1).some((row) => Array.isArray(row) && typeof row[col] === 'string' && /^wheel_[FR](?:_|$)/i.test(row[col]));
     }),
   );
+  // Still on its own car: what that car had in no configuration of this one isn't made up here.
+  const home = input.home && !input.track && input.offset.every((x) => Math.abs(x) < 1e-6) ? input.home : undefined;
+  // A point of its own car's body that this part states again, to move it (the 200BX's drift steering shifts the
+  // rack's two): the same point, by its name. With one of each, nothing held the rack and the wheels turned in.
+  const ofBody = new Set(home ? (input.allNodes ?? []).map((n) => n.id) : []);
   for (const body of Object.values(input.parts))
     for (const id of definedNodes(body).keys()) {
       own.add(id);
       if (takesWheelParts && HUB_NODE.test(id)) continue;
-      nodeIds.set(id, `${input.nodePrefix}${id}`);
+      nodeIds.set(id, ofBody.has(id) ? id : `${input.nodePrefix}${id}`);
     }
   for (const [id, to] of Object.entries(input.linkedNodes ?? {})) if (!nodeIds.has(id)) nodeIds.set(id, to);
   const groups = setGroups(input.parts);
@@ -748,8 +753,6 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
       if (section !== 'beams' || !Array.isArray(v)) collectNodes(v, needed);
       else for (const row of v.slice(1)) if (Array.isArray(row) && !row.some((c) => isJbeamObject(c) && c.optional === true)) collectStrings(row.slice(0, 2), needed);
     }
-  // Still on its own car: what that car had in no configuration of this one isn't made up here.
-  const home = input.home && !input.track && input.offset.every((x) => Math.abs(x) < 1e-6) ? input.home : undefined;
   const without = new Set(home?.without ?? []);
   const left = new Set<string>();
   const attached: Record<string, string> = {};
@@ -863,7 +866,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     const at = setPositions.get(id);
     if (!at || !own.has(id)) continue;
     // Its own car's beams hold it, or this configuration of it held it by none. Bolts only where what held it has been taken away.
-    if (home && (!jointed.has(id) || stillHeld.has(`${input.nodePrefix}${id}`))) continue;
+    if (home && (!jointed.has(id) || stillHeld.has(nodeIds.get(id) ?? id))) continue;
     // Never a hub, nor the carrier it turns in (any node beamed straight to a hub node): what the old
     // car had on those was a bump stop, a sway bar or a half-shaft, and a bolt to the body locks the
     // wheel's travel until something breaks (the Covet's rear hubs were bolted solid).
@@ -888,7 +891,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     // (the Bastion's, the ETK I's, the Vivace's). Never less than a bolt that still holds it.
     const room = w * (MOUNT_RATIO / STABILITY_DT) ** 2 - (ownSpring.get(id) ?? 0);
     const spring = Math.round(Math.min(MOUNT.beamSpring, Math.max(HELD_MIN_SPRING, room / to.length)));
-    heldMounts.push({ node: `${input.nodePrefix}${id}`, to, spring });
+    heldMounts.push({ node: nodeIds.get(id) ?? id, to, spring });
   }
   if (extra.length && !mounts.length) warnings.push(`The body has no structure yet, so ${extra.length} attachment points were kept on the suspension. Generate the body, then export again.`);
 
