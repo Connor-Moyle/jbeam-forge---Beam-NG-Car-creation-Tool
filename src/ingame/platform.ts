@@ -60,7 +60,7 @@ export interface GameVehicle {
   /** [node1, node2, spring, damp, strength, deform, part, type, precompression, long bound, short bound, limit spring, limit damp, break group, its other settings]; false where the game has no value. */
   beams: GameBeam[];
   /** [node1, node2, node3, part] */
-  torsionbars: { ids: string[]; part?: Maybe<string>; spring: number; damp: number; deform?: Maybe<number | 'FLT_MAX'>; strength?: Maybe<number | 'FLT_MAX'>; angle?: Maybe<number> }[];
+  torsionbars: { ids: string[]; part?: Maybe<string>; spring: number; damp: number; deform?: Maybe<number | 'FLT_MAX'>; strength?: Maybe<number | 'FLT_MAX'>; angle?: Maybe<number>; more?: Maybe<Record<string, OptionValue>> }[];
   triggers: { name: string; part?: Maybe<string>; action: string; /** Its other clicks. */ also?: Maybe<Record<string, string>>; pos: [number, number, number]; size: [number, number, number] }[];
   rails: { name: string; part?: Maybe<string>; links: string[]; looped: boolean; capped: boolean; slides: { id: string; part?: Maybe<string>; spring: Maybe<number>; strength?: Maybe<number | 'FLT_MAX'>; tolerance: number; fixed: boolean }[] }[];
   tris: [string, string, string, Maybe<string>?, Maybe<Record<string, OptionValue>>?][];

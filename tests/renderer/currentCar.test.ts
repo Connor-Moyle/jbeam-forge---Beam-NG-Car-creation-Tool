@@ -112,13 +112,13 @@ describe('a car copied from the game', () => {
     const car = gameVehicle({ ...raw, beams: [...raw.beams, ['h1l', 'h7', 5000, 10, false, false, 'covet_hood', 6], ['h1l', 'h7', 0, 150, false, false, 'covet_hood', 0]] } as unknown as GameVehicle)!;
     const doc = createEmptyProject({ name: 'Covet', slug: 'covet_edit' }, '0.21.0');
     const props = [['func', 'mesh', 'idRef:', 'idX:', 'idY:'], ['lowbeam', 'SPOTLIGHT', 'h1l', 'h1r', 'h7'], ['rpm', 'SPOTLIGHT', 'h1l', 'h1r', 'gone']];
-    bringOver(doc, tax, car, new Set(), new Map(), new Map(), [{ part: 'covet_hood', sections: { props, hydros: [['id1:', 'id2:'], ['h1l', 'h7', { inputSource: 'popup' }]], glowMap: { lamp: { on: 'lamp_on' } } } }]);
+    bringOver(doc, tax, car, new Set(), new Map(), new Map(), [{ part: 'covet_hood', sections: { props, hydros: [['id1:', 'id2:'], ['h7', 'h1l', { inputSource: 'popup' }]], glowMap: { lamp: { on: 'lamp_on' } } } }]);
     // The damper between the same two points stays.
     expect(doc.beams.filter((b) => b.id1 === 'h1l' && b.id2 === 'h7').map((b) => b.options?.beamDamp)).toEqual([150]);
     const files = new Map(buildJbeamFiles(doc, tax.classifier, { meshNames: new Map(), author: 'me' }).map((f) => [f.part, (parseJbeam(f.text).value as unknown as Record<string, Record<string, unknown>>)[f.part]!]));
     const lid = files.get(doc.parts.find((p) => p.displayName === 'covet_hood')!.name)!;
     expect(lid.props).toEqual(props.slice(0, 2));
-    expect(lid.hydros).toEqual([['id1:', 'id2:'], ['h1l', 'h7', { inputSource: 'popup' }]]);
+    expect(lid.hydros).toEqual([['id1:', 'id2:'], ['h7', 'h1l', { inputSource: 'popup' }]]);
     expect(lid.glowMap).toEqual({ lamp: { on: 'lamp_on' } });
   });
 

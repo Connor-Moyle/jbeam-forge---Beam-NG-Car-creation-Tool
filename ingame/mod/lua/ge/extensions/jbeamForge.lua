@@ -316,7 +316,8 @@ local function currentVehicle()
     for _, t in pairs(type(vdata.torsionbars) == 'table' and vdata.torsionbars or {}) do
       if type(t) == 'table' and names[t.id1] and names[t.id2] and names[t.id3] and names[t.id4] then
         out.torsionbars[#out.torsionbars + 1] = {ids = {names[t.id1], names[t.id2], names[t.id3], names[t.id4]}, part = t.partOrigin or false, spring = t.spring or 0, damp = t.damp or 0,
-          deform = forceOf(t.deform), strength = forceOf(t.strength), angle = type(t.precompressionAngle) == 'number' and t.precompressionAngle or false}
+          deform = forceOf(t.deform), strength = forceOf(t.strength), angle = type(t.precompressionAngle) == 'number' and t.precompressionAngle or false,
+          more = extrasOf(t, {'spring2', 'damp2', 'precompressionTime', 'breakGroup', 'breakGroupType'})}
       end
     end
     -- And its hinge edge slides on a rail, as a dashboard does on its mounts.

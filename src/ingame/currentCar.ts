@@ -137,7 +137,7 @@ export function beamOptions([, , spring, damp, strength, deform, , type, precomp
 
 export { isInGame } from '@renderer/diagnostics/inGame';
 
-const barOptions = (t: GameVehicle['torsionbars'][number]) => ({ spring: t.spring, damp: t.damp, deform: finite(t.deform) ?? 'FLT_MAX', strength: finite(t.strength) ?? 'FLT_MAX', ...(finite(t.angle) ? { precompressionAngle: finite(t.angle)! } : {}) });
+const barOptions = (t: GameVehicle['torsionbars'][number]) => ({ ...(t.more || {}), spring: t.spring, damp: t.damp, deform: finite(t.deform) ?? 'FLT_MAX', strength: finite(t.strength) ?? 'FLT_MAX', ...(finite(t.angle) ? { precompressionAngle: finite(t.angle)! } : {}) });
 
 /** The beams the rest of the car holds one of its sets with, and the points that set's parts name that the car hasn't got. `asIs`: as the game names things. */
 export function homeOfSet(asIs: Pick<GameVehicle, 'nodes' | 'beams'> & Partial<Pick<GameVehicle, 'tris' | 'torsionbars'>>, inGear: ReadonlySet<string>, set: { parts: Readonly<Record<string, unknown>>; anchors: Readonly<Record<string, unknown>> }, taken: Set<string>): SetHome {
@@ -365,8 +365,8 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
   if (plates.length) d.baseParts = Object.fromEntries(plates.map((r) => [r.slot, r.part]));
   for (const c of carried) {
     const sections = tunedSections(renameInSections(c.sections, (id) => toOwn.get(id) ?? id), saved);
-    const rams = new Set(rowsOf(sections.hydros).rows.map((r) => `${textOf(r.values['id1:'])} ${textOf(r.values['id2:'])}`));
-    if (rams.size) d.beams = d.beams.filter((b) => !ramBeams.has(b) || !rams.has(`${b.id1} ${b.id2}`));
+    const rams = new Set(rowsOf(sections.hydros).rows.map((r) => [textOf(r.values['id1:']), textOf(r.values['id2:'])].sort().join(' ')));
+    if (rams.size) d.beams = d.beams.filter((b) => !ramBeams.has(b) || !rams.has([b.id1, b.id2].sort().join(' ')));
     system(partOf(c.part) ?? body.id, c.part.slice(0, 80), sections);
   }
   if (files.length) d.carFiles = files;
