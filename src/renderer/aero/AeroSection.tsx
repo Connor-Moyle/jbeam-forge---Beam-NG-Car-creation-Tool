@@ -24,13 +24,14 @@ export function AeroSection({ part }: { part: Part }) {
   const aeroView = useUiStore((s) => s.view.aero);
   const toggleView = useUiStore((s) => s.toggleView);
   const mode: AeroMode = settings?.aero?.mode ?? 'auto';
-  const values = partAero(part.taxonomyId, settings);
+  const fromGame = useProjectStore((s) => { const own = s.doc?.nodes.filter((n) => n.partId === part.id); return !!own?.length && own.every((n) => n.asInGame); });
+  const values = partAero(part.taxonomyId, settings, fromGame);
   const custom = settings?.aero?.mode === 'custom' ? settings.aero : null;
   const set = (patch: Partial<{ mode: AeroMode; lift: number; stall: number; drag: number }>) => {
     const base = settings?.aero ?? { mode: 'auto' as AeroMode, ...(values ?? DEFAULT_CUSTOM) };
     updateProxySettings(part.id, { aero: { ...base, ...patch } });
   };
-  const summary = values ? `lift ${values.lift} · drag ${values.drag}` : 'default drag';
+  const summary = values ? `lift ${values.lift} · drag ${values.drag}` : fromGame && mode === 'auto' ? 'as in the game' : 'default drag';
 
   return (
     <CollapsibleSection
@@ -39,10 +40,10 @@ export function AeroSection({ part }: { part: Part }) {
       defaultOpen={!!AUTO_AERO[part.taxonomyId]}
       actions={<span data-testid="aero-summary">{summary}</span>}
     >
-      <Field label="Air" hint={mode === 'auto' && !AUTO_AERO[part.taxonomyId] ? 'This part type pushes air like any panel (the game’s default drag). Pick Custom to make it a wing.' : undefined}>
+      <Field label="Air" hint={mode === 'auto' && fromGame ? 'This part keeps the lift and drag it has in the game. Pick Custom to set your own.' : mode === 'auto' && !AUTO_AERO[part.taxonomyId] ? 'This part type pushes air like any panel (the game’s default drag). Pick Custom to make it a wing.' : undefined}>
         <Select<AeroMode>
           value={mode}
-          onChange={(m) => set(m === 'custom' ? { mode: m, ...(values ?? DEFAULT_CUSTOM) } : { mode: m })}
+          onChange={(m) => set(m === 'custom' ? { mode: m, ...(values ?? AUTO_AERO[part.taxonomyId] ?? DEFAULT_CUSTOM) } : { mode: m })}
           options={(['auto', 'custom', 'none'] as const).map((m) => ({ value: m, label: MODE_LABELS[m] }))}
           data-testid="aero-mode"
         />

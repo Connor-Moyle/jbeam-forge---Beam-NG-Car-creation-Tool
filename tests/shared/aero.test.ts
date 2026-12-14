@@ -7,6 +7,10 @@ describe('part aero', () => {
     expect(partAero('door_fl', undefined)).toBeNull();
     expect(partAero('wing', { aero: { mode: 'auto', lift: 1, stall: 0.3, drag: 1 } })).toEqual(AUTO_AERO.wing);
   });
+  it('Automatic leaves a panel from the game as it is; Custom still changes it', () => {
+    expect(partAero('wing', undefined, true)).toBeNull();
+    expect(partAero('wing', { aero: { mode: 'custom', lift: 20, stall: 0.3, drag: 14 } }, true)).toEqual({ lift: 20, stall: 0.3, drag: 14 });
+  });
   it('Custom uses its own numbers, even on a part type with no aero; None writes nothing', () => {
     expect(partAero('hood', { aero: { mode: 'custom', lift: 20, stall: 0.3, drag: 14 } })).toEqual({ lift: 20, stall: 0.3, drag: 14 });
     expect(partAero('wing', { aero: { mode: 'none', lift: 20, stall: 0.3, drag: 14 } })).toBeNull();

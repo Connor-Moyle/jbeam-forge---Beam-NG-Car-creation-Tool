@@ -38,10 +38,10 @@ export const AERO_PRESETS: { id: string; label: string; values: AeroValues }[] =
   { id: 'smooth', label: 'Smooth panel (little drag)', values: { lift: 0, stall: 0.3, drag: 5 } },
 ];
 
-/** What a part writes: its values, or null for none (Automatic on a kind that doesn't catch air). */
-export function partAero(taxonomyId: string, settings: Pick<PartProxy, 'aero'> | undefined): AeroValues | null {
+/** What a part writes: its values, or null for none (Automatic on a kind that doesn't catch air, or on a panel from the game: `asInGame`, it says its own). */
+export function partAero(taxonomyId: string, settings: Pick<PartProxy, 'aero'> | undefined, asInGame = false): AeroValues | null {
   const a = settings?.aero;
-  if (!a || a.mode === 'auto') return AUTO_AERO[taxonomyId] ?? null;
+  if (!a || a.mode === 'auto') return asInGame ? null : AUTO_AERO[taxonomyId] ?? null;
   if (a.mode === 'none') return null;
   return { lift: a.lift, stall: a.stall, drag: a.drag };
 }

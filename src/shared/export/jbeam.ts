@@ -1102,10 +1102,14 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     const hinge = own ? doc.hinges.find((h) => h.partId === part.id) : undefined;
     const posOf = (id: string) => nodePos.get(id);
     if (beams.length) content.beams = beamsSection(part, beams, preset, settings.attachment, hinge, posOf, partVars, glass, softening, shell, hinge ? ridingNodes(doc, part.id) : [], (id) => gameOwn.has(id));
-    const aero = partAero(part.taxonomyId, settings) ?? undefined;
+    const fromGame = nodes.length > 0 && nodes.every((n) => n.asInGame);
+    const aero = partAero(part.taxonomyId, settings, fromGame) ?? undefined;
+    // Set by hand on a panel from the game: instead of what its triangles said.
+    const wind = fromGame && settings.aero && settings.aero.mode !== 'auto' ? new Set(['liftCoef', 'stallAngle', 'dragCoef']) : null;
+    const blown = wind ? tris.map((t) => (t.options ? { ...t, options: Object.fromEntries(Object.entries(t.options).filter(([k]) => !wind.has(k))) } : t)) : tris;
     // A seat's triangles wrap its mesh's hull, where the occupant sits: they would push the body out.
     // A game car's own are as its makers drew them.
-    if (tris.length && (!occupants.length || nodes.every((n) => n.asInGame))) content.triangles = trianglesSection(tris, slotType, preset, aero && { ...aero, pos: posOf, downforce: partVars.downforce });
+    if (tris.length && (!occupants.length || fromGame)) content.triangles = trianglesSection(blown, slotType, preset, aero && { ...aero, pos: posOf, downforce: partVars.downforce });
     if (hinge && nodes.length) Object.assign(content, hingeSections(doc, part, hinge, nodes));
     const rams = (fullDoc.hydros ?? []).filter((h) => h.partId === part.id && nodePos.has(h.id1) && nodePos.has(h.id2));
     if (rams.length) content.hydros = hydrosSection(rams, softening);

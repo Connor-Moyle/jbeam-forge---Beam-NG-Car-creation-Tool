@@ -363,9 +363,9 @@ export function sayDrag(parts: Record<string, JbeamObject>, tris: GameVehicle['t
     const first = table[at];
     if (!Array.isArray(first) || first.some((c) => isJbeamObject(c) && c.dragCoef !== undefined)) continue;
     const ids = first.slice(0, 3).map(String).sort().join(' ');
-    const more = tris.find(([a, b, c, part]) => part === name && [a, b, c].sort().join(' ') === ids)?.[4];
-    const drag = more ? more.dragCoef : undefined;
-    if (typeof drag === 'number') table.splice(1, 0, { dragCoef: drag });
+    const live = tris.find(([a, b, c, part]) => part === name && [a, b, c].sort().join(' ') === ids);
+    // 100 is what the game takes when nothing has said.
+    if (live) table.splice(1, 0, { dragCoef: live[4] && typeof live[4].dragCoef === 'number' ? live[4].dragCoef : 100 });
   }
 }
 
