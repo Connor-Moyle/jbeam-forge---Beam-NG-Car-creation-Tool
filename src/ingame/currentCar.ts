@@ -1,3 +1,4 @@
+import { openingOf } from '@shared/hinges/schema';
 import type { OptionValue } from '@shared/project/schema';
 import { paintsFromGame } from '@shared/ingame/paints';
 import { ATTACH, lowCorner } from '@shared/export/occupants';
@@ -417,7 +418,7 @@ export function bringOver(d: Project, tax: Taxonomy, asIs: GameVehicle, inGear: 
     const found = recoverHinge(part, latch, d.nodes, d.beams, moving);
     if (found.hinge) {
       found.kinds.forEach((kind, i) => (d.beams[i]!.kind = kind));
-      d.hinges.push({ id: `h_${part.id}`, ...found.hinge, ...said(latch) });
+      d.hinges.push({ id: `h_${part.id}`, ...found.hinge, ...openingOf(latch.name, found.hinge.action), ...said(latch) });
       hinged.add(latch.name);
     } else if (seen.has(latch.id1) && seen.has(latch.id2)) {
       // It opens another way (a truck's bonnet tips forward, a fifth wheel's jaws): the car's own coupler does it, as it is.

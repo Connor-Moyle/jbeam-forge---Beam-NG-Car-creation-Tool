@@ -10,7 +10,7 @@ import { ATTACHMENT_VALUES, BEAM_PRESET_VALUES, type BeamPresetId, type BeamValu
 import { partRole, partSettings, swapSafeParentNodes } from '../proxy/generate';
 import { placeRefNodes, refLean } from '../proxy/derive';
 import { beamPhysics, DEFORM_LIMIT_EXPANSION } from '../proxy/beamValues';
-import { couplerFor, type Hinge, type LatchSaid } from '../hinges/schema';
+import { couplerOf, type Hinge, type LatchSaid } from '../hinges/schema';
 import { hingeIds } from '../hinges/build';
 import { limiterBound } from '../hinges/geometry';
 import { checkStrap, closingPush, openingPush, popPrecompression, pushPair, strutValues } from '../hinges/struts';
@@ -1419,17 +1419,20 @@ function softenForGame(doc: Doc, tax: TaxonomyLookup, ownNodes: (part: Part) => 
 function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly StructNode[]): Record<string, WritableValue> {
   const ids = hingeIds(doc, part.id);
   const out: Record<string, WritableValue> = {};
-  const coupler = couplerFor(hinge.action);
+  const coupler = couplerOf(hinge);
   const kind = latchKindOf(part.taxonomyId);
   const latch = latchEvents(kind, doc.features?.sound?.latch[kind]);
   // A game car's latch keeps its own sounds, unless others were picked.
   const ownSounds = (said: LatchSaid | undefined) => {
-    const { reach: _, pairs: __, ...sounds } = said ?? {};
+    const { reach: _, pairs: __, force: ___, openWhen: ____, ...sounds } = said ?? {};
     return doc.features?.sound?.latch[kind] ? {} : sounds;
   };
   const has = new Set(doc.nodes.map((n) => n.id));
   /** The other places a game car's latch holds at, let go and caught with the first. */
   const pairsOf = (said: LatchSaid | undefined) => (said?.pairs ?? []).filter((p) => p.nodes.every((id) => has.has(id)));
+  /** The two nodes the game pushes between, where it said and they're still there. */
+  const forceAt = (said: { force?: [string, string] } | undefined, otherwise: readonly string[]) => (said?.force?.every((id) => has.has(id)) ? said.force : otherwise);
+  const openWhen = (said: LatchSaid | undefined): Record<string, WritableValue> => (said?.openWhen?.length ? { openForceConditions: [['advancedCouplerControlName', 'requiredStates'], ...said.openWhen.map((w) => [w.latch, w.states])] } : {});
   if (ids.latchPart && ids.latchBody) {
     // Between which nodes the game pushes it open and shut: the latch's own two are in one place.
     const byId = new Map(doc.nodes.map((n) => [n.id, n]));
@@ -1437,7 +1440,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
     const own = nodes.filter((n) => !/(h1|h2|lt|lb)\d*$/.test(n.id) && n.id !== ids.latchPart && n.id !== ids.latchBody);
     const from = pop ? { body: byId.get(pop.id1), part: byId.get(pop.id2) } : pushPair(hinge, own, doc.nodes.filter((n) => n.partId === part.parentPartId));
     // A car opened from the game pushes on the latch itself, as hard and as long as the game does.
-    const force = !hinge.push && from?.body && from.part ? [from.body.id, from.part.id] : [ids.latchBody, ids.latchPart];
+    const force = !hinge.push && from?.body && from.part ? [from.body.id, from.part.id] : [...(hinge.push ? forceAt(hinge.said, [ids.latchBody, ids.latchPart]) : [ids.latchBody, ids.latchPart])];
     const riding = ridingNodes(doc, part.id);
     const push = hinge.push ? { force: hinge.push[0], seconds: hinge.push[1] } : openingPush(hinge, riding, from?.part?.pos ?? hinge.latch);
     const strutBeams = doc.beams.filter((b) => b.partId === part.id && b.kind === 'strut').flatMap((b) => {
@@ -1456,7 +1459,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
       couplerNodes: [
         ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup', 'forceCid1', 'forceCid2'],
         [ids.latchBody, ids.latchPart, hinge.latchStrength, hinge.autoLatch ? (hinge.said?.reach?.[0] ?? 0.01) : 0, ...(hinge.said?.reach?.slice(1) ?? [0.005, 0.2, 0.1]), `${part.name}_latch`, force[0]!, force[1]!],
-        ...pairsOf(hinge.said).map((p) => [...p.nodes, p.strength, hinge.autoLatch ? (hinge.said?.reach?.[0] ?? 0.01) : 0, ...(hinge.said?.reach?.slice(1) ?? [0.005, 0.2, 0.1]), `${part.name}_latch`, ...p.nodes]),
+        ...pairsOf(hinge.said).map((p) => [...p.nodes, p.strength, hinge.autoLatch ? (hinge.said?.reach?.[0] ?? 0.01) : 0, ...(hinge.said?.reach?.slice(1) ?? [0.005, 0.2, 0.1]), `${part.name}_latch`, ...(hinge.push ? forceAt(p, p.nodes) : p.nodes)]),
       ],
       groupType: 'autoCoupling',
       attachSoundVolume: 1,
@@ -1470,6 +1473,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
       openForceDuration: push.seconds,
       closeForceMagnitude: shut.force,
       closeForceDuration: shut.seconds,
+      ...openWhen(hinge.said),
     };
   }
   // Trigger ids: the action for the first outside handle (the stock convention), _int for inside, numbered after that.
@@ -1493,9 +1497,9 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
     out.controller = [...((out.controller as WritableValue[] | undefined) ?? [['fileName']]), ['advancedCouplerControl', { name: m.name }]];
     out[m.name] = {
       couplerNodes: [
-        ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup'],
-        [m.nodes[0], m.nodes[1], m.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`],
-        ...pairsOf(m.said).map((p) => [...p.nodes, p.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`]),
+        ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup', 'forceCid1', 'forceCid2'],
+        [m.nodes[0], m.nodes[1], m.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`, ...forceAt(m.said, m.nodes)],
+        ...pairsOf(m.said).map((p) => [...p.nodes, p.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`, ...forceAt(p, p.nodes)]),
       ],
       groupType: 'autoCoupling',
       attachSoundVolume: 0,
@@ -1509,6 +1513,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
       openForceDuration: m.push[1],
       closeForceMagnitude: m.push[2],
       closeForceDuration: m.push[3],
+      ...openWhen(m.said),
     };
     out.actionsEnabled = [...(out.actionsEnabled), [m.name.replace(/Coupler$/, '')]];
   }

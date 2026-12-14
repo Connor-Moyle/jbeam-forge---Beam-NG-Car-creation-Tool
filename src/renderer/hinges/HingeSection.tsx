@@ -85,7 +85,7 @@ export function HingeSection({ part }: { part: Part }) {
       </div>
       <div className={styles.row}>
         <Field label="Opened by" hint="The game’s key for it; handles trigger the same.">
-          <Select value={hinge.action} onChange={(action) => set({ action }, 'Change hinge action')} options={[...new Set([hinge.action, ...ACTIONS])].map((a) => ({ value: a, label: a }))} aria-label="Opened by" />
+          <Select value={hinge.action} onChange={(action) => set({ action, coupler: undefined }, 'Change hinge action')} options={[...new Set([hinge.action, ...ACTIONS])].map((a) => ({ value: a, label: a }))} aria-label="Opened by" />
         </Field>
       </div>
       <CollapsibleSection id="hinge-line" title="Hinge line" defaultOpen={false}>

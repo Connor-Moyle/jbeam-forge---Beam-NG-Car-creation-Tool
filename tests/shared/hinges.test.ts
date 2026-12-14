@@ -10,7 +10,7 @@ import { generateStructure } from '../../src/shared/proxy/generate';
 import { buildJbeamFiles } from '../../src/shared/export/jbeam';
 import { parseJbeam } from '../../src/shared/jbeam/parse';
 import { dist, edgeHinge, guessHinge, hingeEdge, limiterBound, rotateAbout } from '../../src/shared/hinges/geometry';
-import { HINGE_DEFAULTS, hingeAction, HingeSchema, type Hinge } from '../../src/shared/hinges/schema';
+import { HINGE_DEFAULTS, hingeAction, HingeSchema, type Hinge, openingOf, ownOpenings } from '../../src/shared/hinges/schema';
 import { checkStrap, closingPush, openingMove, openingPush, pushesOpen, strutPlaces, strutValues, weightMoment } from '../../src/shared/hinges/struts';
 import { beamPhysics } from '../../src/shared/proxy/beamValues';
 import { buildHinge } from '../../src/shared/hinges/build';
@@ -127,6 +127,12 @@ describe('hinge geometry', () => {
     expect(hingeAction('door', 'FL')).toEqual({ action: 'door_FL', coupler: 'door_FL_coupler' });
     expect(hingeAction('trunk', null)).toEqual({ action: 'trunk', coupler: 'trunkCoupler' });
     expect(hingeAction('hood', null).action).toBe('hoodRelease');
+    // A game car's catch: one every car has goes by its key, any other by its own name.
+    expect(openingOf('hoodLatchCoupler', 'hoodRelease')).toEqual({ action: 'hoodRelease' });
+    expect(openingOf('trunkCoupler', 'hoodRelease')).toEqual({ action: 'trunk' });
+    expect(openingOf('door_L_coupler', 'door_FL')).toEqual({ action: 'door_FL' });
+    expect(openingOf('hoodLatchL', 'hoodRelease')).toEqual({ action: 'hoodLatchL', coupler: 'hoodLatchL' });
+    expect(ownOpenings([{ action: 'door_FL' }, { action: 'hoodLatchL', coupler: 'hoodLatchL' }])).toEqual([{ action: 'hoodLatchL', coupler: 'hoodLatchL' }]);
   });
 });
 

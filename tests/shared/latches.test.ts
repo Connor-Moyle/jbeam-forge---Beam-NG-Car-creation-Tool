@@ -94,5 +94,11 @@ describe('two doors whose side nobody said', () => {
     // A sunroof holds on both sides.
     expect(latchSaid({ couplerNodes: [...section.couplerNodes, ['d2', 'b2', 40000, 0.02, 0.005, 0.2, 0.2, 'door']] }, ['d1', 'b1'])?.pairs).toEqual([{ nodes: ['d2', 'b2'], strength: 40000 }]);
     expect(latchSaid(undefined, [])).toBeUndefined();
+    // The "nine"'s hood side: pushed between points of its own, and only once the other side is let go.
+    const side = {
+      couplerNodes: [['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup'], ['hrt1r', 'f3ur', 15000, 0.2, 0.005, 0.2, 0.1, 'x', { forceCid1: 'h2rrrrr', forceCid2: 'h2rrrr' }], ['hrt2r', 'f5ur', 15000, 0.2, 0.005, 0.2, 0.1, 'x', { forceCid1: 'f4ur' }]],
+      openForceConditions: [['advancedCouplerControlName', 'requiredStates'], ['hoodLCoupler', ['detached']]],
+    };
+    expect(latchSaid(side, ['f3ur', 'hrt1r'])).toEqual({ reach: [0.2, 0.005, 0.2, 0.1], force: ['h2rrrrr', 'h2rrrr'], openWhen: [{ latch: 'hoodLCoupler', states: ['detached'] }], pairs: [{ nodes: ['hrt2r', 'f5ur'], strength: 15000, force: ['f4ur', 'f5ur'] }] });
   });
 });

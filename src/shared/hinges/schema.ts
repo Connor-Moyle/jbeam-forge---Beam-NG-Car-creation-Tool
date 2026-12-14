@@ -26,7 +26,11 @@ export const LatchSaidSchema = z.object({
   /** Metres and metres a second: autoCouplingRadius, autoCouplingLockRadius, autoCouplingSpeed, couplingStartRadius. */
   reach: z.tuple([z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()]).optional(),
   /** Where else it holds at the same time: a sunroof's other side (the car's node, then the part's). */
-  pairs: z.array(z.object({ nodes: z.tuple([z.string(), z.string()]), strength: z.number().nonnegative() })).max(64).optional(),
+  pairs: z.array(z.object({ nodes: z.tuple([z.string(), z.string()]), strength: z.number().nonnegative(), force: z.tuple([z.string(), z.string()]).optional() })).max(64).optional(),
+  /** Between which two nodes the game pushes it open and pulls it shut (absent = the latch's own). */
+  force: z.tuple([z.string(), z.string()]).optional(),
+  /** It's only pushed open when these other latches are let go ("detached", "broken"): a hood in two halves waits for its other side. */
+  openWhen: z.array(z.object({ latch: z.string().max(100), states: z.array(z.string().max(30)).max(8) })).max(16).optional(),
 });
 export type LatchSaid = z.infer<typeof LatchSaidSchema>;
 
@@ -64,6 +68,8 @@ export const HingeSchema = z.object({
   holdOpen: z.boolean().optional(),
   /** A car opened from the game: its own latch nodes, the car's and the part's (absent = the ones Generate made). */
   latchNodes: z.tuple([z.string(), z.string()]).optional(),
+  /** A car opened from the game: what its catch is called there, when it isn't the usual (the car's own buttons and clicks ask for it by name). */
+  coupler: z.string().regex(/^(?=.*[A-Za-z])[A-Za-z0-9_]+$/).optional(),
   /** On a car opened from the game: its latch's own sounds, and how close it has to be to catch. */
   said: LatchSaidSchema.optional(),
   /** Any more latches it has, each let go on its own (a hood's catch, after its lock): the game's controller and what opens and shuts it. */
@@ -96,12 +102,27 @@ export function couplerFor(action: string): string {
   return `${action}_coupler`;
 }
 
+/** The catch a hinge has: the game's own name for it, or the one that goes with its action. */
+export function couplerOf(hinge: Pick<Hinge, 'action' | 'coupler'>): string {
+  return hinge.coupler ?? couplerFor(hinge.action);
+}
+
+/**
+ * A game car's catch, as a hinge here opens it: with the game's usual ones by the key every car has, with one of its own
+ * (the 1930s cars' two hood sides, the Wendover's) by that name. Named alike, only one of the two sides was caught.
+ */
+export function openingOf(latch: string, action: string): { action: string; coupler?: string } {
+  if (latch === couplerFor(action) || /^door_[LR]_coupler$/.test(latch) || !/^(?=.*[A-Za-z])[A-Za-z0-9_]+$/.test(latch)) return { action };
+  const usual = [...GAME_OPENINGS].find((a) => couplerFor(a) === latch);
+  return usual ? { action: usual } : { action: latch, coupler: latch };
+}
+
 /** The opening actions every car in the game has, each on the coupler `couplerFor` gives it. */
 const GAME_OPENINGS: ReadonlySet<string> = new Set(['door_L', 'door_R', 'door_FL', 'door_FR', 'door_RL', 'door_RR', 'hoodRelease', 'trunk', 'tailgate']);
 
 /** The ones a car has to bring itself (a fuel door, a name of your own): without it a click or a key does nothing. */
-export function ownOpenings(hinges: readonly Pick<Hinge, 'action'>[]): { action: string; coupler: string }[] {
-  return [...new Set(hinges.map((h) => h.action))].filter((a) => a && !GAME_OPENINGS.has(a)).map((action) => ({ action, coupler: couplerFor(action) }));
+export function ownOpenings(hinges: readonly Pick<Hinge, 'action' | 'coupler'>[]): { action: string; coupler: string }[] {
+  return [...new Map(hinges.map((h) => [h.action, couplerOf(h)]))].filter(([a]) => a && !GAME_OPENINGS.has(a)).map(([action, coupler]) => ({ action, coupler }));
 }
 
 /** Default opening angle per kind (degrees). */

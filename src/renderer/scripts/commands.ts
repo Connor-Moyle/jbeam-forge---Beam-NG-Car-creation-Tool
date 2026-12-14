@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { couplerFor } from '@shared/hinges/schema';
+import { couplerOf } from '@shared/hinges/schema';
 import { syncScriptProps, type MeshBounds } from '@shared/lua/animate';
 import { BLANK_SCRIPT, libraryToScript, scriptToLibrary, uniqueScriptName, parseLibraryScript } from '@shared/lua/library/share';
 import { defaultParams, outputName, scriptActions, type ScriptTemplate } from '@shared/lua/templates';
@@ -45,7 +45,7 @@ function meshBounds(key: string): MeshBounds | null {
 
 /** Electrics that are 1 while each door is open (from the car's hinged doors). */
 export function doorSignals(doc: Pick<Project, 'hinges'> | null): string[] {
-  return (doc?.hinges ?? []).filter((h) => /^door/i.test(h.action)).map((h) => `${couplerFor(h.action)}_notAttached`);
+  return (doc?.hinges ?? []).filter((h) => /^door/i.test(h.action)).map((h) => `${couplerOf(h)}_notAttached`);
 }
 
 /** Door settings filled in from the car's own doors. */

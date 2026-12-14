@@ -41,9 +41,23 @@ export function latchSaid(section: JbeamValue | undefined, nodes: readonly strin
   const row = rows.find((r) => [r.values.cid1, r.values.cid2].every((id) => typeof id === 'string' && nodes.includes(id))) ?? (rows.length === 1 ? rows[0] : undefined);
   const reach = ['autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius'].map((k) => row?.values[k]);
   if (reach.every((x): x is number => typeof x === 'number' && x >= 0)) out.reach = reach as [number, number, number, number];
+  // Where the game pushes: either end it says nothing of is the latch's own.
+  const forceOf = (r: (typeof rows)[number] | undefined): { force?: [string, string] } => {
+    const say = (k: string) => r?.values[k] ?? r?.options[k];
+    const [a, b] = [say('forceCid1'), say('forceCid2')];
+    if (typeof a !== 'string' && typeof b !== 'string') return {};
+    const ends = [typeof a === 'string' ? a : r!.values.cid1, typeof b === 'string' ? b : r!.values.cid2];
+    return ends.every((x): x is string => typeof x === 'string') ? { force: ends as [string, string] } : {};
+  };
+  Object.assign(out, forceOf(row));
+  const openWhen = rowsOf(said.openForceConditions).rows.flatMap((r) => {
+    const { advancedCouplerControlName: latch, requiredStates: states } = r.values;
+    return typeof latch === 'string' && Array.isArray(states) ? [{ latch, states: states.filter((s): s is string => typeof s === 'string') }] : [];
+  });
+  if (openWhen.length && openWhen.length <= 16) out.openWhen = openWhen;
   const pairs = rows.flatMap((r) => {
     const { cid1, cid2, autoCouplingStrength: strength } = r.values;
-    return r !== row && typeof cid1 === 'string' && typeof cid2 === 'string' ? [{ nodes: [cid1, cid2] as [string, string], strength: typeof strength === 'number' && strength >= 0 ? strength : HINGE_DEFAULTS.latchStrength }] : [];
+    return r !== row && typeof cid1 === 'string' && typeof cid2 === 'string' ? [{ nodes: [cid1, cid2] as [string, string], strength: typeof strength === 'number' && strength >= 0 ? strength : HINGE_DEFAULTS.latchStrength, ...forceOf(r) }] : [];
   });
   if (pairs.length && pairs.length <= 64) out.pairs = pairs;
   return Object.keys(out).length ? out : undefined;

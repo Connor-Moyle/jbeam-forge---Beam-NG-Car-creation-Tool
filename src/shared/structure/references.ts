@@ -13,7 +13,10 @@ export function followNodes(doc: Doc, to: (id: string) => string): void {
   for (const h of doc.hinges ?? []) {
     if (h.latchNodes) h.latchNodes = [to(h.latchNodes[0]), to(h.latchNodes[1])];
     for (const m of h.moreLatches ?? []) m.nodes = [to(m.nodes[0]), to(m.nodes[1])];
-    for (const said of [h.said, ...(h.moreLatches ?? []).map((m) => m.said)]) for (const p of said?.pairs ?? []) p.nodes = [to(p.nodes[0]), to(p.nodes[1])];
+    for (const said of [h.said, ...(h.moreLatches ?? []).map((m) => m.said)]) {
+      for (const p of said?.pairs ?? []) p.nodes = [to(p.nodes[0]), to(p.nodes[1])];
+      for (const f of [said, ...(said?.pairs ?? [])]) if (f?.force) f.force = [to(f.force[0]), to(f.force[1])];
+    }
   }
   for (const b of doc.beams ?? []) if (typeof b.options?.id3 === 'string') b.options.id3 = to(b.options.id3);
   for (const s of doc.systems ?? []) s.sections = renameInSections(s.sections, to);

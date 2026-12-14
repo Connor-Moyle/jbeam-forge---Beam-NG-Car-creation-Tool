@@ -95,6 +95,16 @@ describe('a car copied from the game', () => {
     expect(hinge!.moreLatches).toEqual([{ name: 'hoodCatchCoupler', nodes: ['h7', 'h4'], strength: 10_000, push: [50, 1.5, 100, 1.5] }]);
   });
 
+  it('a catch the car calls by a name of its own keeps it: its buttons ask for it by that', () => {
+    const car = gameVehicle({ ...raw, latches: [{ name: 'hoodRCoupler', part: 'covet_hood', id1: 'h7', id2: 'h4', strength: 10_000, push: [50, 1.5, 100, 1.5] }] } as unknown as GameVehicle)!;
+    const doc = createEmptyProject({ name: 'Nine', slug: 'nine_edit' }, '0.21.0');
+    bringOver(doc, tax, car, new Set(), new Map(), new Map());
+    expect(doc.hinges[0]).toMatchObject({ action: 'hoodRCoupler', coupler: 'hoodRCoupler' });
+    const lid = buildJbeamFiles(doc, tax.classifier, { meshNames: new Map(), author: 'me' }).map((f) => (parseJbeam(f.text).value as unknown as Record<string, Record<string, unknown>>)[f.part]!).find((p) => p.hoodRCoupler);
+    expect(lid!.controller).toEqual([['fileName'], ['advancedCouplerControl', { name: 'hoodRCoupler' }]]);
+    expect(lid!.hoodLatchCoupler).toBeUndefined();
+  });
+
   it('writes all of it to the mod', () => {
     const { doc } = copy();
     const files = new Map(buildJbeamFiles(doc, tax.classifier, { meshNames: new Map(), author: 'me' }).map((f) => [f.part, (parseJbeam(f.text).value as unknown as Record<string, Record<string, unknown>>)[f.part]!]));
