@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JbeamObject } from '../../src/shared/jbeam/parse';
-import { blockBounds, blockNodes, gearboxMating, setNodeBounds } from '../../src/shared/powertrain/placement';
+import { blockBounds, blockNodes, gearboxMating, underBonnet, setNodeBounds } from '../../src/shared/powertrain/placement';
 
 const N = ['id', 'posX', 'posY', 'posZ'];
 
@@ -41,5 +41,14 @@ describe('where an engine or gearbox set really is', () => {
 
   it('is unknown for a set with no block nodes (placed by its meshes instead)', () => {
     expect(blockBounds({ motor: { mainEngine: {}, nodes: [N, ['m1', 0, 0, 0]] } }, 'engine')).toBeNull();
+  });
+});
+
+describe('an engine from another car under this one’s bonnet', () => {
+  it('comes down to where the car’s own fit, no lower than its sump can go, and never up', () => {
+    expect(underBonnet(1.1, 0.5, 0.95, 0.27)).toBeCloseTo(-0.15);
+    expect(underBonnet(1.1, 0.3, 0.8, 0.27)).toBeCloseTo(-0.03);
+    expect(underBonnet(0.8, 0.5, 0.95, 0.27)).toBe(0);
+    expect(underBonnet(1.1, 0.2, 0.8, 0.27)).toBe(0);
   });
 });

@@ -132,6 +132,18 @@ describe('nodes of a suspension its car’s body also holds', () => {
     expect(borrowedGlows(closure as never, car as never)).toEqual({ disc_FR: glow });
   });
 
+  it('are held where both name them and the set has only a spring on them (the D-Series off-road suspension)', async () => {
+    const { heldByBody } = await import('../../src/shared/beamng/cutSets');
+    const N = ['id', 'posX', 'posY', 'posZ'];
+    const closure = (own: unknown[]) => ({ ifs: { slotType: 'ifs', nodes: [N, ['fs1l', 0.38, -1.5, 0.67], ['fh3l', 0.6, -1.4, 0.2], ['fx1l', 0.2, -1.6, 0.2], ['fx2l', 0.2, -1.2, 0.2]], beams: [['id1:', 'id2:'], { beamSpring: '$spring_F' }, ['fh3l', 'fs1l'], ...own] } });
+    const car = new Map<string, Record<string, unknown>>([
+      ['frame', { slotType: 'frame', nodes: [N, ['f2l', 0.5, -2, 0.4], ['fs1l', 0.47, -1.5, 0.73]], beams: [['id1:', 'id2:'], { beamSpring: 8001000 }, ['fs1l', 'f2l']] }],
+    ]);
+    expect(heldByBody(closure([]) as never, car as never)).toEqual(['fs1l']);
+    // Carried by the set's own arms, it is the set's.
+    expect(heldByBody(closure([{ beamSpring: 4001000 }, ['fs1l', 'fh3l'], ['fs1l', 'fx1l'], ['fs1l', 'fx2l']]) as never, car as never)).toEqual([]);
+  });
+
   it('are not held by a damper: a beam with next to no spring', async () => {
     const { heldByBody } = await import('../../src/shared/beamng/cutSets');
     const closure = { box: { slotType: 'box', nodes: [['id', 'posX', 'posY', 'posZ'], ['em1l', 0.4, -1.4, 0.5], ['tra1', 0.3, -1.2, 0.4]] } };

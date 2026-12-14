@@ -1,7 +1,6 @@
-import { gameText } from '@shared/beamng/gameText';
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isJbeamObject, parseJbeam, type JbeamValue } from '@shared/jbeam/parse';
+import { AUDIO, BLEND, blendSamples, hornsOf, sortHorns, type Horn, type SoundSample } from '@shared/sound/gameSounds';
 import { withZip } from './zip';
 
 /**
@@ -18,17 +17,6 @@ export interface EngineSound {
   zip: string;
   entry: string;
 }
-
-export interface SoundSample {
-  /** Path in the game's file system ("art/sound/…ogg"). */
-  path: string;
-  rpm: number;
-  /** 0 = off load, 1 = on load (when the blend says). */
-  load: number;
-}
-
-const BLEND = /(?:^|\/)art\/sound\/blends\/([^/]+)\.sfxBlend2D\.json$/i;
-const AUDIO = /\.(ogg|wav|flac)$/i;
 
 async function zipsOf(installDir: string): Promise<string[]> {
   const out: string[] = [];
@@ -67,43 +55,6 @@ export async function scanEngineSounds(installDir: string): Promise<EngineSound[
   return list;
 }
 
-/**
- * The samples a blend plays, by rpm and load. Blends list them as rows or
- * objects holding a file path and its rpm (and sometimes a load); anything
- * shaped like that is taken, so small format changes don't break it.
- */
-export function blendSamples(text: string): SoundSample[] {
-  const { value } = parseJbeam(text);
-  const out: SoundSample[] = [];
-  const visit = (v: JbeamValue | undefined, depth: number) => {
-    if (depth > 8 || v === undefined || v === null) return;
-    if (Array.isArray(v)) {
-      const path = v.find((c): c is string => typeof c === 'string' && AUDIO.test(c));
-      const nums = v.filter((c): c is number => typeof c === 'number');
-      const rpm = nums.find((n) => n >= 200 && n <= 25000);
-      if (path && rpm !== undefined) {
-        const load = nums.find((n) => n >= 0 && n <= 1 && n !== rpm);
-        out.push({ path, rpm, load: load ?? 1 });
-        return;
-      }
-      for (const c of v) visit(c, depth + 1);
-      return;
-    }
-    if (isJbeamObject(v)) {
-      const path = Object.values(v).find((c): c is string => typeof c === 'string' && AUDIO.test(c));
-      const rpm = typeof v.rpm === 'number' ? v.rpm : typeof v.RPM === 'number' ? v.RPM : undefined;
-      if (path && rpm !== undefined) {
-        const load = typeof v.load === 'number' ? v.load : 1;
-        out.push({ path, rpm, load });
-        return;
-      }
-      for (const c of Object.values(v)) visit(c, depth + 1);
-    }
-  };
-  visit(value, 0);
-  return out.sort((a, b) => a.load - b.load || a.rpm - b.rpm);
-}
-
 /** A blend's samples (empty when it can't be read). */
 export async function engineSoundSamples(installDir: string, name: string): Promise<SoundSample[]> {
   const found = (await scanEngineSounds(installDir)).find((s) => s.name === name);
@@ -133,13 +84,6 @@ export async function readSoundFile(installDir: string, path: string): Promise<U
   return null;
 }
 
-export interface Horn {
-  /** The part name (soundscape_horn_12). */
-  part: string;
-  /** Its name in the parts menu ("Horn 12 (1988 Pessima)"). */
-  label: string;
-}
-
 /** The game's horns: every soundscape_horn part in the install's vehicles/common zip. */
 export async function scanHorns(installDir: string): Promise<Horn[]> {
   const out: Horn[] = [];
@@ -149,15 +93,9 @@ export async function scanHorns(installDir: string): Promise<Horn[]> {
     await withZip(zip, async (z) => {
       for (const e of await z.entries()) {
         if (!/vehicles\/common\/sounds\/[^/]+\.jbeam$/i.test(e.name)) continue;
-        const { value } = parseJbeam(await z.readText(e.name, 4 * 1024 * 1024));
-        if (!isJbeamObject(value)) continue;
-        for (const [part, body] of Object.entries(value)) {
-          if (!/^soundscape_horn_\d+$/.test(part) || !isJbeamObject(body)) continue;
-          const info = body.information;
-          out.push({ part, label: (isJbeamObject(info) && gameText(info.name)) || part });
-        }
+        out.push(...hornsOf(await z.readText(e.name, 4 * 1024 * 1024)));
       }
     });
   }
-  return out.sort((a, b) => Number(a.part.slice(16)) - Number(b.part.slice(16)));
+  return sortHorns(out);
 }

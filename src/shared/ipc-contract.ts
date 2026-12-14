@@ -32,6 +32,8 @@ export interface SuspensionSet {
   /** "<vehicle>/<part>" */
   id: string;
   kind: 'suspension' | 'engine' | 'gearbox' | 'panel';
+  /** The rule its held points were found by (HELD_RULE); absent before 0.21. */
+  cut?: number;
   /** The root part's slot type (what it plugs into). */
   slotType: string;
   engine?: EngineSpecs;

@@ -9,7 +9,7 @@ import { engineTags, gearboxTags } from '@shared/export/jbeam';
 import { DEFAULT_DRIVETRAIN, type DrivetrainSettings } from '@shared/powertrain/drivetrain';
 import { DEFAULT_DESIGN, designName, displacementOf, editsForDesign, type DesignTarget, type EngineDesign } from '@shared/powertrain/design';
 import { designTarget, MASS_SCALE } from '@shared/powertrain/edits';
-import { blockBounds, blockNodes, gearboxMating, setNodeBounds } from '@shared/powertrain/placement';
+import { blockBounds, blockNodes, gearboxMating, setNodeBounds, underBonnet } from '@shared/powertrain/placement';
 import { engineModel, engineModelObj } from '@shared/powertrain/engineModel';
 import { projectStore } from '@renderer/app/stores/project';
 import { useSceneStore } from '@renderer/app/stores/scene';
@@ -248,7 +248,20 @@ async function addOptionSteps(kind: PowertrainKind, set: SuspensionSet): Promise
   const place = optionPlace(kind, set, main);
   const box = boxOf(sourceId);
   const at = boxOf(main.sourceId);
-  if (src && place) setPlacement(sourceId, { ...src.placement, position: place });
+  if (src && place) {
+    const block = kind === 'engine' && set.id.split('/')[0] !== main.setId.split('/')[0] ? blockBounds(useSetData.getState().data[set.id]?.parts ?? {}, kind) : null;
+    if (block && !box.isEmpty() && !at.isEmpty()) {
+      // As tall as the tallest engine the car has of its own.
+      const own = [main, ...(doc.powertrain.alternates ?? [])].filter((e) => e.setId.split('/')[0] === main.setId.split('/')[0]).map((e) => boxOf(e.sourceId).max.z);
+      const top = box.max.z - src.placement.position[2] + place[2];
+      const lowest = (cornerTargets(sourceId)?.at.FL[2] ?? 0.3) - 0.08;
+      const down = underBonnet(top, block.min[2] + place[2], Math.max(...own), lowest);
+      place[2] += down;
+      const over = top + down - Math.max(...own);
+      if (over > 0.03) useUiStore.getState().pushStatus(`${set.vehicleName} ${set.name} is ${Math.round(over * 100)} cm taller than your car's own engines: it may come through the bonnet`, 'warning', 12000);
+    }
+    setPlacement(sourceId, { ...src.placement, position: place });
+  }
   else if (src && !box.isEmpty() && !at.isEmpty()) {
     const c = box.getCenter(box.min.clone());
     const t = at.getCenter(at.min.clone());

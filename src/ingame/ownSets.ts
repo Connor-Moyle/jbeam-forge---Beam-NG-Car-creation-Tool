@@ -1,5 +1,5 @@
 import { step } from './steps';
-import { declaredSlotTypes, flexMeshes, indexDae, meshSources, planSets, safe, subsetDae, suspensionRoots, type CarInfo, type DaeDoc, type MeshCopy, withWheelExtras } from '@shared/beamng/cutSets';
+import { declaredSlotTypes, flexMeshes, heldByBody, indexDae, meshSources, planSets, safe, subsetDae, suspensionRoots, type CarInfo, type DaeDoc, type MeshCopy, withWheelExtras } from '@shared/beamng/cutSets';
 import { GAME_SETS, setFolder, setFromFile } from '@shared/content/sets';
 import { drivenChoices, gearParts, gearRoots, type GearKind } from '@shared/ingame/runningGear';
 import type { SuspensionSet } from '@shared/ipc-contract';
@@ -500,6 +500,13 @@ async function cutDrivenGear(lua: Lua, car: GameVehicle, carDaes: readonly DaeDo
   const brought = new Set(bodies.flatMap((b) => [...Object.keys(b.parts), ...Object.keys(b.options?.parts ?? {})]));
   const has = (n: string) => brought.has(n) || !own.parts.has(n) || roots.some((r) => r.part === n);
   return { sets, parts: withoutLeftOver(car.tree, gearParts(car.tree, cut), has), paths: slotsInSets(car.tree, cut, has) };
+}
+
+/** The points of a set its car's body held, found again from the car for a set cut by an older version; null where the car can't be read. */
+export async function heldAgain(lua: Lua, set: Pick<SuspensionSet, 'vehicle'>, parts: Record<string, JbeamObject>): Promise<string[] | null> {
+  if (!/^[\w.-]+$/.test(set.vehicle)) return null;
+  const own = await readParts(lua, list<string>(await lua('fs:list', { dir: `/vehicles/${set.vehicle}/`, pattern: '*.jbeam', depth: -1 })));
+  return own.parts.size ? heldByBody(parts, own.parts) : null;
 }
 
 /** A car of the game (or of a mod) the pickers can take parts from. */

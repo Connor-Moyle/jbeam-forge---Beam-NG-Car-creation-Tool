@@ -343,15 +343,11 @@ async function fitSuspensionSteps(axleId: string, set: SuspensionSet, asOption: 
   if (!doc || !axle) return;
   // This end's wheels say where the middle of the car and the wheel centres' height are (the body's
   // box doesn't: a suspension fitted before, with a steering box to one side, is in it).
-  const targets = cornerTargets('');
-  const corners = targets?.at;
-  const [left, right] = axleKind(doc.axles, axle) === 'front' ? [corners?.FL, corners?.FR] : [corners?.RL, corners?.RR];
-  // Without wheels on the car (one opened from the game has none of its own) the suspension it stands on knows better
-  // than a guess from its size: the 200BX's extra ones each went in lower than the last, down to 82 cm too low.
   if (axle.fitted) await useSetData.getState().ensure([axle.fitted.setId]);
-  const holds = axle.fitted && targets?.from !== 'parts' ? wheelLine(useSetData.getState().data[axle.fitted.setId]?.parts ?? {}, doc.sources.find((s) => s.id === axle.fitted!.sourceId)?.placement.position) : null;
-  const carX = holds ? holds[0] : left && right ? (left[0] + right[0]) / 2 : 0;
-  const wheelZ = holds ? holds[2] : left && right ? (left[2] + right[2]) / 2 : 0.3;
+  const corners = cornerTargets('')?.at;
+  const [left, right] = axleKind(doc.axles, axle) === 'front' ? [corners?.FL, corners?.FR] : [corners?.RL, corners?.RR];
+  const carX = left && right ? (left[0] + right[0]) / 2 : 0;
+  const wheelZ = left && right ? (left[2] + right[2]) / 2 : 0.3;
   const old = axle.fitted?.sourceId;
   const staged = await stageImport(set.mesh, 'dae');
   const sourceId = await confirmImport(staged, defaultSettings('dae'), { gameMaterials: true, classify: false });

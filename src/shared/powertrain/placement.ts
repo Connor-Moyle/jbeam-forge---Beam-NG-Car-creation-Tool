@@ -79,3 +79,11 @@ export function blockBounds(parts: Readonly<Record<string, JbeamObject>>, kind: 
     }
   return { min, max };
 }
+
+/**
+ * How far an engine joined to the car's gearbox has to come down to fit under the bonnet the car's own engines fit
+ * under, its block no lower than a sump can go. Never up. The Scintilla's V10 stood 20 cm out of a 200BX's.
+ */
+export function underBonnet(engineTop: number, blockBottom: number, ownTop: number, lowest: number): number {
+  return Math.min(0, Math.max(ownTop - engineTop, lowest - blockBottom));
+}

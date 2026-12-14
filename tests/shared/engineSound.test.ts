@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { JbeamObject } from '../../src/shared/jbeam/parse';
 import { applyPowertrainEdits, cylindersOf, fieldKey, soundConfigs } from '../../src/shared/powertrain/edits';
 import { emptyEdits } from '../../src/shared/project/schema';
-import { blendSamples } from '../../src/main/beamng/engineSounds';
+import { blendSamples } from '../../src/shared/sound/gameSounds';
 import { blendWeights, firingHz } from '../../src/shared/powertrain/revMath';
 
 const parts: Record<string, JbeamObject> = {

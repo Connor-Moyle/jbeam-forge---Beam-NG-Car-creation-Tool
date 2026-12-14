@@ -15,10 +15,13 @@ import { GAME_LIBRARY, ITEM_FILE, mapPaths, readPackMaterial, readPackObject } f
 import { parseLibraryScript } from '@shared/lua/library/share';
 import type { GameSlot } from '@shared/ingame/runningGear';
 import { gameFile } from './gameFile';
-import { cutCarSets, cutDrivenCar, readShared, type DrivenCar, type GameCar } from './ownSets';
+import { cutCarSets, cutDrivenCar, heldAgain, readShared, type DrivenCar, type GameCar } from './ownSets';
 import { checksMessage, type CheckResult } from '@shared/ingame/checks';
 import { LAYOUT_VERSION, StoredLayoutSchema } from '@shared/layout-schema';
 import { DEFAULT_SETTINGS, mergeSettings, SettingsPatchSchema, type Settings } from '@shared/settings-schema';
+import { HELD_RULE } from '@shared/beamng/cutSets';
+import type { JbeamObject } from '@shared/jbeam/parse';
+import { AUDIO, BLEND, blendSamples, hornsOf, sortHorns } from '@shared/sound/gameSounds';
 
 /**
  * JBeam Forge inside BeamNG.drive: the same `window.forge` the desktop app gets from Electron,
@@ -307,6 +310,15 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
       }
       return out;
     },
+    // The game's engine sounds and horns, read where it keeps them.
+    'beamng:engineSounds': async () =>
+      [...new Set(list<string>(await lua('fs:list', { dir: '/art/sound/blends/', pattern: '*.sfxBlend2D.json', depth: -1 })).flatMap((p) => BLEND.exec(p)?.[1] ?? []))].sort((a, b) => a.localeCompare(b)).map((name) => ({ name })),
+    'beamng:soundSamples': async ({ name }: { name: string }) => (/^[\w .-]+$/.test(name) ? blendSamples(await lua<string>('fs:read', { path: `/art/sound/blends/${name}.sfxBlend2D.json` })) : []),
+    'beamng:soundFile': async ({ path }: { path: string }) => (AUDIO.test(path) && !path.includes('..') ? bytesOf(await lua<string>('fs:read', { path: `/${path.replace(/^\/+/, '')}`, binary: true })) : null),
+    'beamng:horns': async () => {
+      const paths = list<string>(await lua('fs:list', { dir: '/vehicles/common/sounds/', pattern: '*.jbeam' }));
+      return sortHorns(list<string | false>(await lua('fs:readMany', { paths })).flatMap((text) => (text ? hornsOf(text) : [])));
+    },
     'tutorial:demoModel': () => ({ path: `${bridge.base}demo-car/demo_car.obj` }),
     // A saved project's models: by the path they were read from, in the game's own folders or the player's.
     'import:locateSource': async (req: { path: string; absolutePath: string }) => {
@@ -385,7 +397,17 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
       const dir = dirOf(set.jbeam);
       const [parts, anchors, options, held] = list<string | false>(await lua('fs:readMany', { paths: ['jbeam.json', 'anchors.json', 'options.json', 'held.json'].map((f) => dir + f) }));
       if (!parts) return null;
-      return { parts: JSON.parse(parts) as unknown, anchors: anchors ? (JSON.parse(anchors) as unknown) : {}, root: set.part, held: held ? (JSON.parse(held) as unknown) : [], ...(options ? { options: JSON.parse(options) as unknown } : {}) };
+      let holds = held ? (JSON.parse(held) as string[]) : [];
+      if (set.cut !== HELD_RULE) {
+        // Cut by an older version: what the car's body held of it is found again, once.
+        const again = await heldAgain(lua, set, JSON.parse(parts) as Record<string, JbeamObject>).catch(() => null);
+        if (again) {
+          holds = again;
+          const file = JSON.parse(await lua<string>('fs:read', { path: `${dir}set.json` })) as Record<string, unknown>;
+          await lua('fs:writeMany', { files: [{ path: `${dir}held.json`, text: JSON.stringify(again) }, { path: `${dir}set.json`, text: JSON.stringify({ ...file, cut: HELD_RULE }) }] });
+        }
+      }
+      return { parts: JSON.parse(parts) as unknown, anchors: anchors ? (JSON.parse(anchors) as unknown) : {}, root: set.part, held: holds, ...(options ? { options: JSON.parse(options) as unknown } : {}) };
     },
     'clipboard:writeText': ({ text }: { text: string }) => lua('os:clipboard', { text }),
     'export:reveal': () => (lastExport ? lua('os:reveal', { path: lastExport }) : undefined),

@@ -374,15 +374,37 @@ const WEAK_SPRING = 20_000;
 /** An exhaust part whose own nodes reach the rest of the car only through beams softer than this hangs from it on rubbers. */
 const HANGER_SPRING = 100_000;
 
+/** Goes up when the rule below changes, so a set cut before gets its held points again (those cut in the game stay for good otherwise). */
+export const HELD_RULE = 1;
+
 export function heldByBody(closure: Record<string, JbeamObject>, carParts: ReadonlyMap<string, JbeamObject>): string[] {
   const own = new Set<string>();
   for (const p of Object.values(closure)) for (const id of definedNodes(p).keys()) own.add(id);
   const setSlots = declaredSlotTypes(Object.values(closure));
   for (const p of Object.values(closure)) for (const t of slotTypesOf(p)) setSlots.add(t);
+  // What the set itself holds a point of its own by: a spring or a damper (its rate a setting) holds nothing in place.
+  const firm = new Map<string, Set<string>>();
+  for (const p of Object.values(closure)) {
+    if (!Array.isArray(p.beams)) continue;
+    try {
+      for (const { values, options } of readTable(p.beams).records) {
+        const [a, b] = [values['id1:'], values['id2:']];
+        if (typeof a !== 'string' || typeof b !== 'string' || (typeof options.beamType === 'string' && options.beamType !== '|NORMAL')) continue;
+        if (options.beamSpring !== undefined && !(typeof options.beamSpring === 'number' && options.beamSpring >= HANGER_SPRING)) continue;
+        firm.set(a, (firm.get(a) ?? new Set()).add(b));
+        firm.set(b, (firm.get(b) ?? new Set()).add(a));
+      }
+    } catch {
+      continue;
+    }
+  }
+  const hanging = (id: string) => (firm.get(id)?.size ?? 0) < 3;
   const held = new Set<string>();
   for (const [name, p] of carParts) {
     if (closure[name] || slotTypesOf(p).some((t) => setSlots.has(t)) || !Array.isArray(p.beams)) continue;
     const defines = definedNodes(p);
+    // A point both state (the D-Series' frame and its off-road suspension, each with its own place for the spring's top)
+    // is held by the body too, where the set has nothing else to hold it: left out, the spring's top swung free.
     // Only what really holds: a plain beam. A bump stop or a limiter (bounded), a support, a hydro or
     // a pressured beam lets the node move, and counting those had moving suspension nodes bolted down.
     // Nor does a beam with next to no spring (an engine mount's damper, 100 N/m beside 260,000).
@@ -400,7 +422,7 @@ export function heldByBody(closure: Record<string, JbeamObject>, carParts: Reado
     const hangs = rows.some((r) => r.exhaust) && toCar.length > 0 && toCar.every((r) => typeof r.spring === 'number' && r.spring < HANGER_SPRING);
     for (const { a, b, spring } of plain) {
       if (typeof spring === 'number' && spring < WEAK_SPRING) continue;
-      for (const [x, y] of [[a, b], [b, a]] as const) if (own.has(x) && !defines.has(x) && !own.has(y) && !(hangs && defines.has(y))) held.add(x);
+      for (const [x, y] of [[a, b], [b, a]] as const) if (own.has(x) && (!defines.has(x) || hanging(x)) && !own.has(y) && !(hangs && defines.has(y))) held.add(x);
     }
   }
   return [...held].sort();
@@ -587,6 +609,7 @@ export function* planSets(vehicle: string, info: CarInfo, own: ReadonlyMap<strin
     const optional = Object.entries(options.parts).filter(([n, b]) => ownWheels.includes(n) || (!isGameWheelPart(b) && !slotTypesOf(b).some((t) => wheelSlot.test(t)))).flatMap(([, b]) => [...flexMeshes(b), ...propMeshes(b)]);
     const set = {
       version: 1,
+      cut: HELD_RULE,
       kind,
       vehicle,
       vehicleName: info.name,

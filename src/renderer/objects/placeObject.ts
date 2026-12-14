@@ -10,6 +10,8 @@ import { assignToNewPart } from '@renderer/parts/commands';
 import { useMeshMove } from '@renderer/scene/meshMove';
 import { IDENTITY_EDIT } from '@shared/mesh/meshEdit';
 import { allFitted } from '@shared/project/fittings';
+import { setWheels } from '@shared/suspension/wheels';
+import { axleKind, useSetData } from '@renderer/suspension/commands';
 
 /**
  * Objects that belong at a wheel (calipers, discs, drums, hubs) ask which
@@ -71,6 +73,17 @@ export function cornerTargets(excludeSource: string): { at: Record<Corner, V3>; 
         const c = box.getCenter(box.min.clone());
         found[corner] = [c.x, c.y, c.z];
       }
+    }
+  }
+  // A car from the game has no wheels of its own here: the suspensions on it say where theirs are.
+  for (const axle of doc.axles) {
+    const f = axle.fitted;
+    const parts = f && f.sourceId !== excludeSource ? useSetData.getState().data[f.setId]?.parts : undefined;
+    if (!f || !parts) continue;
+    const at = doc.sources.find((s) => s.id === f.sourceId)?.placement.position ?? [0, 0, 0];
+    for (const w of setWheels(parts)) {
+      const corner: Corner = `${axleKind(doc.axles, axle) === 'front' ? 'F' : 'R'}${w.side}`;
+      found[corner] ??= [w.centre[0] + at[0], w.centre[1] + at[1], w.centre[2] + at[2]];
     }
   }
   if (CORNERS.every((c) => found[c])) return { at: found as Record<Corner, V3>, from: 'parts' };
