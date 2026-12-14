@@ -1,3 +1,4 @@
+import { couplersOf, openTags } from '@shared/systems/couplers';
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
 import type { Project } from '@shared/project/schema';
 import type { TaxonomyEntry } from '@shared/taxonomy/schema';
@@ -122,6 +123,26 @@ export function structureData(
     beamPositions.push(...a, ...c);
     for (let i = 0; i < 2; i++) beamColors.push(ram.r, ram.g, ram.b);
   }
+  // Couplers (Systems): a star on each node that grabs, a line to what it holds, a smaller star on what is there for another vehicle.
+  const coupled = new Color(resolveToken('accent') || undefined);
+  const part = only ? new Map(doc.nodes.map((n) => [n.id, n.partId])) : null;
+  const line = (a: readonly number[], b: readonly number[]) => {
+    beamPositions.push(a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!);
+    for (let i = 0; i < 2; i++) beamColors.push(coupled.r, coupled.g, coupled.b);
+  };
+  const star = (id: string, size: number) => {
+    const p = pos.get(id);
+    if (!p || (part && !only!.has(part.get(id) ?? ''))) return;
+    for (let k = 0; k < 3; k++) line(p.map((x, i) => (i === k ? x - size : x)), p.map((x, i) => (i === k ? x + size : x)));
+  };
+  for (const c of couplersOf(doc)) {
+    star(c.node, 0.05);
+    for (const id of c.holds) {
+      const [a, b] = [pos.get(c.node), pos.get(id)];
+      if (a && b && (!part || only!.has(part.get(c.node) ?? ''))) line(a, b);
+    }
+  }
+  for (const t of openTags(doc)) star(t.node, 0.03);
   return { nodePositions, nodeColors, beamPositions: new Float32Array(beamPositions), beamColors: new Float32Array(beamColors) };
 }
 

@@ -1,4 +1,5 @@
 import { TRIGGER_PRESETS } from '@shared/triggers/schema';
+import { couplersOf } from '@shared/systems/couplers';
 import { projectStore } from '@renderer/app/stores/project';
 import { triggerActions, triggersOf, useTriggerUi } from '@renderer/triggers/commands';
 import { offerGuide, type Guide, type GuideStep } from '../guide';
@@ -10,7 +11,7 @@ import { offerGuide, type Guide, type GuideStep } from '../guide';
 
 const doc = () => projectStore.getState().doc;
 
-export type WorkspaceLesson = 'triggers' | 'moving' | 'jbeam';
+export type WorkspaceLesson = 'triggers' | 'moving' | 'jbeam' | 'systems';
 
 export function triggersLesson(): Guide {
   const d = doc();
@@ -210,10 +211,62 @@ export function jbeamLesson(): Guide {
   return { id: 'workspace:jbeam', title: 'JBeam workspace', steps };
 }
 
+export function systemsLesson(): Guide {
+  const count = () => couplersOf(doc() ?? { nodes: [] }).length;
+  const start = count();
+  const steps: GuideStep[] = [
+    {
+      id: 'intro',
+      title: 'Systems',
+      body: 'Everything a game car can have that no other workspace edits: couplers, powertrain devices, controllers, fuel and nitrous tanks, rails, winches, thrusters and more. A car opened from the game lists its own here, ready to change.',
+    },
+    {
+      id: 'couplers',
+      title: 'Couplers',
+      target: '[data-testid="systems-couplers"]',
+      body: 'A coupler holds two nodes together until it lets go or breaks: a tow hitch, a fifth wheel, a panel that comes off. In the 3D view each one is a star on the node that grabs, with a line to the node it holds. Door, hood and trunk latches are in Moving parts.',
+    },
+    {
+      id: 'add-coupler',
+      title: 'Make one',
+      target: '[data-testid="systems-add-coupler"]',
+      body: 'Pick two nodes in the 3D view to hold them together, or one for a hitch that takes another vehicle. Then press it.',
+      action: 'Pick one or two nodes and press it (or skip this step).',
+      done: () => count() > start,
+    },
+    {
+      id: 'coupler-settings',
+      title: 'How it holds',
+      target: '[data-testid="coupler-kind"]',
+      body: 'Locked holds until it breaks; welded can’t be undone by a key; free is coupled and let go with the game’s coupler key (L). Under it are its strength, how close the two nodes have to be, and the beams that let it go when they break.',
+      skipIf: () => !count(),
+    },
+    {
+      id: 'fitted',
+      title: 'What the fitted parts brought',
+      target: '[data-testid="systems-fitted"]',
+      body: 'The devices and controllers of the fitted engine, gearbox and suspensions. Press one to change it: your copy takes its place in the car. The cross leaves it out.',
+    },
+    {
+      id: 'add',
+      title: 'Add a device, controller or section',
+      target: '[data-testid="systems-search"]',
+      body: 'Search for what you need. Each starts with working values taken from the game’s cars, and every setting the game knows is offered with its usual range.',
+    },
+    {
+      id: 'done',
+      title: 'Nothing hidden',
+      body: 'Each system can also be edited as jbeam text, and a section the game has that isn’t in the list can be added by name. Problems (a node that’s gone, a device without its input) are shown on the row.',
+    },
+  ];
+  return { id: 'workspace:systems', title: 'Systems', steps };
+}
+
 const LESSONS: Record<WorkspaceLesson, { build: () => Guide; summary: string; title: string }> = {
   triggers: { build: triggersLesson, title: 'Triggers', summary: 'What triggers are, how to add, place and wire one, and what every setting does.' },
   moving: { build: movingLesson, title: 'Moving parts', summary: 'Hinges, animated parts and scripted movement: what each control is and how to set it up.' },
   jbeam: { build: jbeamLesson, title: 'the JBeam workspace', summary: 'Nodes, beams and triangles: the tables, the checks and editing values exactly.' },
+  systems: { build: systemsLesson, title: 'Systems', summary: 'Couplers, powertrain devices, controllers, tanks and the game’s other sections: making, changing and removing them.' },
 };
 
 export function workspaceLesson(which: WorkspaceLesson): Guide {

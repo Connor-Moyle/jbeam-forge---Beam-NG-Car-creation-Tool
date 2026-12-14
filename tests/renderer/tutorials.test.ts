@@ -20,7 +20,7 @@ describe('Help → Tutorials', () => {
 
   it('has one per vehicle script, and the interactive lessons can be started', () => {
     for (const t of BUILT_IN_TEMPLATES) expect(tutorials.some((g) => g.id === `tutorial-script-${t.id}`)).toBe(true);
-    for (const id of ['tutorial-tour', 'tutorial-jbeam', 'tutorial-moving', 'tutorial-triggers']) expect(tutorials.find((g) => g.id === id)?.start).toBeTruthy();
+    for (const id of ['tutorial-tour', 'tutorial-jbeam', 'tutorial-moving', 'tutorial-systems', 'tutorial-triggers']) expect(tutorials.find((g) => g.id === id)?.start).toBeTruthy();
   });
 
   it('ids are unique across guides and tutorials, and every {key:…} is a real shortcut', () => {

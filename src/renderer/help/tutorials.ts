@@ -7,7 +7,7 @@ import { switchWorkspace } from '@renderer/shell/workspaceBridge';
 import type { Guide, GuideGroup } from './guides';
 import { useGuide } from './guide';
 import { scriptLesson } from './lessons/scriptLesson';
-import { jbeamLesson, movingLesson, triggersLesson } from './lessons/workspaceLessons';
+import { jbeamLesson, movingLesson, systemsLesson, triggersLesson } from './lessons/workspaceLessons';
 import { startTutorial, tourSteps } from './tutorial';
 
 /**
@@ -42,7 +42,7 @@ function needsProject(): boolean {
 
 function interactive(): Guide[] {
   const tour = tourSteps();
-  const workspace = (id: 'triggers' | 'moving' | 'jbeam', preset: 'triggers' | 'moving' | 'jbeam', build: () => ReturnType<typeof triggersLesson>, title: string, summary: string): Guide => {
+  const workspace = (id: 'triggers' | 'moving' | 'systems', preset: 'triggers' | 'moving' | 'systems', build: () => ReturnType<typeof triggersLesson>, title: string, summary: string): Guide => {
     const g = build();
     return lessonEntry(`tutorial-${id}`, 'Tutorials: moving parts and controls', title, summary, g.steps, {
       label: 'Start this tutorial',
@@ -70,6 +70,7 @@ function interactive(): Guide[] {
       },
     }),
     workspace('moving', 'moving', movingLesson, 'Doors, hood and trunk (moving parts)', 'Hinges for everything that opens, animated parts (steering wheel, needles, pedals) and scripted movement.'),
+    workspace('systems', 'systems', systemsLesson, 'Systems: couplers, devices and controllers', 'Make, change and remove couplers, powertrain devices, controllers, tanks and the game’s other sections.'),
     workspace('triggers', 'triggers', triggersLesson, 'Triggers: clickable handles and switches', 'Add a trigger, put it on the car, choose what it does, and mirror it to the other side.'),
   ];
 }

@@ -1,5 +1,7 @@
+import { offerWorkspaceLesson, workspaceLesson } from '@renderer/help/lessons/workspaceLessons';
+import { useGuide } from '@renderer/help/guide';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Cpu, FileCode2, Fuel, Link2, Plus, SlidersHorizontal, Table2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Cpu, FileCode2, Fuel, GraduationCap, Link2, Plus, SlidersHorizontal, Table2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useProjectStore } from '@renderer/app/stores/project';
 import { useEditStore } from '@renderer/structure/editStore';
 import { loadFittedSets, useSetData } from '@renderer/suspension/commands';
@@ -56,6 +58,7 @@ export function SystemsPanel() {
   const couplers = useMemo(() => (doc ? couplersOf(doc) : []), [doc]);
   const hitches = useMemo(() => (doc ? openTags(doc) : []), [doc]);
   const fitted = useFitted(doc);
+  useEffect(() => offerWorkspaceLesson('systems'), []);
   const offered = useMemo(() => starters().filter((s) => !q || `${s.label} ${s.id} ${s.about}`.toLowerCase().includes(q)), [q]);
   // Nodes are picked in edit mode: it comes on with the workspace.
   const hasNodes = (doc?.nodes.length ?? 0) > 0;
@@ -92,6 +95,7 @@ export function SystemsPanel() {
         <section data-testid="systems-couplers">
           <header className={own.head}>
             <span className={own.title}>Couplers{couplers.length ? ` (${couplers.length})` : ''}</span>
+            <IconButton size="sm" icon={GraduationCap} label="Tutorial: systems, step by step" onClick={() => useGuide.getState().start(workspaceLesson('systems'))} data-testid="systems-tutorial" />
             <Button size="sm" icon={Plus} disabled={editNodes.length !== 1 && editNodes.length !== 2} onClick={() => newCoupler(editNodes)} title="Pick two nodes in the 3D view to lock together, or one for a hitch" data-testid="systems-add-coupler">
               {editNodes.length === 1 ? 'Make a hitch' : 'Couple nodes'}
             </Button>
