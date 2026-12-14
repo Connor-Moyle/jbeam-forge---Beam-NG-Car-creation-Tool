@@ -1177,10 +1177,13 @@ export function buildJbeamFiles(fullDoc: Doc, tax: TaxonomyLookup, opts: JbeamEx
     if (bodyShell && doc.proxy.refNodes) {
       // The reference nodes were placed on the stock shell: a version without those node names places its own.
       const ids = new Set(nodes.map((n) => n.id));
-      const kept = Object.values(doc.proxy.refNodes).every((id) => ids.has(id)) ? doc.proxy.refNodes : null;
-      const placed = kept && refLean(kept, nodes) <= 5 ? null : placeRefNodes(nodes);
+      const { ref, back, left, up, leftCorner, rightCorner } = doc.proxy.refNodes;
+      // Another part's point will do too: the 200BX's corners are its radiator support's, its up its hatch floor's.
+      const elsewhere = new Set(doc.nodes.filter((n) => n.partId !== body.id && n.partId !== part.id).map((n) => n.id));
+      const kept = [ref, back, left, up, leftCorner, rightCorner].every((id) => ids.has(id) || elsewhere.has(id)) ? doc.proxy.refNodes : null;
+      const placed = kept && refLean(kept, doc.nodes) <= 5 ? null : placeRefNodes(nodes);
       // Placed again as well when they lean: projects from before they were picked by straightness.
-      const r = kept && (!placed || refLean(placed, nodes) >= refLean(kept, nodes)) ? kept : (placed ?? doc.proxy.refNodes);
+      const r = kept && (!placed || refLean(placed, nodes) >= refLean(kept, doc.nodes)) ? kept : (placed ?? doc.proxy.refNodes);
       content.refNodes = [['ref:', 'back:', 'left:', 'up:', 'leftCorner:', 'rightCorner:'], [r.ref, r.back, r.left, r.up, r.leftCorner, r.rightCorner]];
       content.cameraExternal = cameraFor(nodes);
       // A seat's occupant brings the driver's and passengers' views: the stock cars leave those cameras out.

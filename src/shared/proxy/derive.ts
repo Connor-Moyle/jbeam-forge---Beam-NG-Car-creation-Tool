@@ -755,7 +755,7 @@ export function placeRefNodes(body: readonly StructNode[]): { ref: string; back:
   for (const { n, d } of floor) {
     const [b, l, u] = [straight(n, 1, span * 0.25), straight(n, 0, span * 0.2), straight(n, 2, height)];
     if (!b || !l || !u) continue;
-    const cost = b.off + l.off + 0.5 * u.off + 0.3 * (d - floor[0]!.d);
+    const cost = b.off + l.off + u.off + 0.3 * (d - floor[0]!.d);
     if (!axes || cost < axes.cost) axes = { ref: n, back: b.n, left: l.n, up: u.n, cost };
   }
   if (axes && new Set([axes.ref, axes.back, axes.left, axes.up]).size < 4) axes = null;
@@ -771,13 +771,14 @@ export function placeRefNodes(body: readonly StructNode[]): { ref: string; back:
 }
 
 /** How far (degrees) the axes the game takes from these nodes lean from the car's own. */
-export function refLean(r: { ref: string; back: string; left: string }, body: readonly StructNode[]): number {
+export function refLean(r: { ref: string; back: string; left: string; up: string }, body: readonly StructNode[]): number {
   const at = (id: string) => body.find((n) => n.id === id)?.pos;
-  const [ref, back, left] = [at(r.ref), at(r.back), at(r.left)];
-  if (!ref || !back || !left) return 90;
-  const lean = (p: StructNode['pos'], axis: 0 | 1) => {
+  const [ref, back, left, up] = [at(r.ref), at(r.back), at(r.left), at(r.up)];
+  if (!ref || !back || !left || !up) return 90;
+  const lean = (p: StructNode['pos'], axis: 0 | 1 | 2) => {
     const d = [0, 1, 2].map((k) => p[k]! - ref[k]!);
     return (Math.atan2(Math.hypot(...d.filter((_, k) => k !== axis)), d[axis]!) * 180) / Math.PI;
   };
-  return Math.max(lean(back, 1), lean(left, 0));
+  // Up is taken as it stands, from ref to up: a copied 200BX whose up point was 37 cm further back read 21° of it all the time.
+  return Math.max(lean(back, 1), lean(left, 0), lean(up, 2));
 }

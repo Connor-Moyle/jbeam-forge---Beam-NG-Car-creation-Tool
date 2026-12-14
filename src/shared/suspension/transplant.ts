@@ -399,6 +399,43 @@ const PLAIN_LIMIT = 1.9;
 const MOUNT = { beamSpring: 6_000_000, beamDamp: 150, beamDeform: 120_000, beamStrength: 400_000 };
 
 /**
+ * Torsion bars between points the track change brought nearer the line they twist about: the bar is eased by the lever
+ * arm squared, so the point feels what it did. The Bolide's rear arm narrowed by 10 cm had its anti-roll link on a
+ * 7 cm lever instead of 12: three times as stiff there, past what the game's steps hold, and the link snapped at spawn.
+ */
+function easedBars(table: JbeamValue, before: ReadonlyMap<string, V3>, after: ReadonlyMap<string, V3>): JbeamValue {
+  if (!Array.isArray(table)) return table;
+  const lever = (at: ReadonlyMap<string, V3>, id: string, a: string, b: string): number | null => {
+    const [p, u, v] = [at.get(id), at.get(a), at.get(b)];
+    if (!p || !u || !v) return null;
+    const [d, e] = [[0, 1, 2].map((k) => v[k]! - u[k]!), [0, 1, 2].map((k) => p[k]! - u[k]!)];
+    const len = Math.hypot(...d);
+    return len < 1e-6 ? null : Math.hypot(d[1]! * e[2]! - d[2]! * e[1]!, d[2]! * e[0]! - d[0]! * e[2]!, d[0]! * e[1]! - d[1]! * e[0]!) / len;
+  };
+  let running: JbeamObject = {};
+  return table.map((row, i) => {
+    if (isJbeamObject(row)) running = { ...running, ...row };
+    if (i === 0 || !Array.isArray(row)) return row;
+    const ids = row.slice(0, 4);
+    if (!ids.every((x): x is string => typeof x === 'string') || ids.length < 4) return row;
+    const ratios = [ids[0]!, ids[3]!].flatMap((id) => {
+      const [was, now] = [lever(before, id, ids[1]!, ids[2]!), lever(after, id, ids[1]!, ids[2]!)];
+      return was && now !== null && was > 1e-3 ? [now / was] : [];
+    });
+    const by = Math.round(Math.min(1, ...ratios) ** 2 * 1000) / 1000;
+    if (by > 0.97) return row;
+    const own = isJbeamObject(row[4]) ? row[4] : {};
+    const eased: JbeamObject = { ...own };
+    for (const k of ['spring', 'damp']) {
+      const v = own[k] ?? running[k];
+      if (typeof v === 'number') eased[k] = Math.round(v * by * 1e4) / 1e4;
+      else if (typeof v === 'string' && v.startsWith('$')) eased[k] = `$=(${v.replace(/^\$=/, '')})*${by}`;
+    }
+    return [...ids, eased, ...row.slice(isJbeamObject(row[4]) ? 5 : 4)];
+  });
+}
+
+/**
  * Points another set hangs on that this one hasn't got, put where they were and bolted to the body: the 200BX's
  * engine sits on its front suspension's subframe, and with a Bolide's front end in there's no subframe to sit on.
  */
@@ -898,8 +935,9 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
     // rubber mounts, and the bolt broke at spawn.
     if ((onOtherSet.get(id) ?? 0) >= 3) continue;
     const p = add(at, input.offset);
-    const ranked = input.target
-      .filter((t) => t.structural !== false)
+    // Not to a point barely held itself: the D-Series' axle had two bolts on the 200BX's flimsy floor points, torn off at spawn.
+    const firm = input.target.filter((t) => t.structural !== false && !t.loose);
+    const ranked = (firm.length ? firm : input.target.filter((t) => t.structural !== false))
       .map((t) => ({ id: t.id, pos: t.pos, d: spread(dist2(p, t.pos), t.id) }))
       .sort((a, b) => a.d - b.d);
     const near = mountsHolding(p, ranked, MOUNT_LINKS);
@@ -921,6 +959,11 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
   // wrenched it away at spawn and the mount and its bolts broke. It stays a plain mounted node.
   const rails = new Set<string>(home?.rails);
   for (const body of Object.values(input.parts)) if (isJbeamObject(body.rails)) for (const rail of Object.keys(body.rails)) rails.add(rail);
+
+  // The old car's points the set hangs on stay where they were: the arms twist about those.
+  const held = Object.entries(input.anchors).filter(([id]) => !own.has(id));
+  const before = new Map([...held, ...baseAt]);
+  const after = new Map([...held.map(([id, p]) => [id, add(p, input.offset)] as const), ...worldAt]);
 
   const ownSlots = new Set(slotTypes.values());
   const out: Record<string, JbeamObject> = {};
@@ -1025,6 +1068,7 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
           return true;
         });
       } else if (section === 'components') part[section] = renameStrings(renameNodes(value), new Map(Object.entries(input.meshNames)));
+      else if (section === 'torsionbars') part[section] = renameNodes(easedBars(value, before, after));
       else part[section] = renameNodes(value);
     }
     out[partNames.get(name)!] = part;

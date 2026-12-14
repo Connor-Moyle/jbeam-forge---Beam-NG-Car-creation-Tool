@@ -120,6 +120,23 @@ describe('suspension jbeam transplant', () => {
     expect((r2.parts.m_F_car_suspension_F!.nodes as unknown[][]).slice(1).map((n) => n[1])).toEqual([0, -0.75]);
   });
 
+  it('eases a torsion bar whose lever the narrower track shortened, so its point feels what it did', () => {
+    const parts = {
+      car_suspension_F: {
+        slotType: 'car_suspension_F',
+        nodes: [['id', 'posX', 'posY', 'posZ'], ['link', -0.6, -1.2, 0.2], ['arm', -0.6, -1.1, 0.2]],
+        torsionbars: [['id1:', 'id2:', 'id3:', 'id4:'], { spring: 300000, damp: 0.5 }, ['link', 'in1', 'in2', 'arm'], { spring: '$=$arb*2' }, ['link', 'in1', 'in2', 'arm', { vkTag: 'x' }]],
+      },
+    } as unknown as Record<string, JbeamObject>;
+    const bars = (d: number) => {
+      const r = transplantSuspension({ parts, root: 'car_suspension_F', anchors: { in1: [-0.4, -1, 0.2], in2: [-0.4, -1.4, 0.2] }, offset: [0, 0, 0], partPrefix: 'm_', nodePrefix: 'f_', target: [], meshNames: {}, tuning: {}, track: { half: 0.75, d, centre: 0 } });
+      return (r.parts.m_car_suspension_F!.torsionbars as unknown[][]).filter((x): x is unknown[] => Array.isArray(x)).slice(1).map((row): unknown => row[4]);
+    };
+    // The lever goes from 20 cm to 10: a quarter of the spring.
+    expect(bars(-0.1)).toEqual([{ spring: 75000, damp: 0.125 }, { vkTag: 'x', spring: '$=($arb*2)*0.25', damp: 0.125 }]);
+    expect(bars(0)).toEqual([undefined, { vkTag: 'x' }]);
+  });
+
   it('nodes follow the meshes the user moved on their own; a node shared by two moved meshes takes their mean', () => {
     const parts: Record<string, JbeamObject> = {
       s: {

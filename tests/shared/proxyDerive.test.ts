@@ -190,7 +190,7 @@ describe('refNodes', () => {
     const r = placeRefNodes(rows)!;
     expect(refLean(r, rows)).toBeLessThan(2);
     expect([r.ref, r.left, r.up]).toEqual(['c2', 'sill', 'roof2']);
-    expect(refLean({ ref: 'c1', back: 'c3', left: 'side' }, rows)).toBeGreaterThan(20);
+    expect(refLean({ ref: 'c1', back: 'c3', left: 'side', up: r.up }, rows)).toBeGreaterThan(20);
   });
 });
 

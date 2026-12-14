@@ -19,7 +19,7 @@ import { cornerTargets } from '@renderer/objects/placeObject';
 import { assignToNewPart } from '@renderer/parts/commands';
 import { IDENTITY_EDIT, IDENTITY_MATRIX, isIdentityTransform, mirroredName, multiply, type M } from '@shared/mesh/meshEdit';
 import { correctOldTracks } from '@shared/suspension/track';
-import { ownWheelFittings, setTrack, setWheels } from '@shared/suspension/wheels';
+import { ownWheelFittings, setTrack, setWheels, wheelLine } from '@shared/suspension/wheels';
 import { bakeSlotOffsets } from '@shared/suspension/slotPlaces';
 import { axleTags, SET_KINDS } from '@shared/export/jbeam';
 import type { JbeamObject } from '@shared/jbeam/parse';
@@ -343,10 +343,15 @@ async function fitSuspensionSteps(axleId: string, set: SuspensionSet, asOption: 
   if (!doc || !axle) return;
   // This end's wheels say where the middle of the car and the wheel centres' height are (the body's
   // box doesn't: a suspension fitted before, with a steering box to one side, is in it).
-  const corners = cornerTargets('')?.at;
+  const targets = cornerTargets('');
+  const corners = targets?.at;
   const [left, right] = axleKind(doc.axles, axle) === 'front' ? [corners?.FL, corners?.FR] : [corners?.RL, corners?.RR];
-  const carX = left && right ? (left[0] + right[0]) / 2 : 0;
-  const wheelZ = left && right ? (left[2] + right[2]) / 2 : 0.3;
+  // Without wheels on the car (one opened from the game has none of its own) the suspension it stands on knows better
+  // than a guess from its size: the 200BX's extra ones each went in lower than the last, down to 82 cm too low.
+  if (axle.fitted) await useSetData.getState().ensure([axle.fitted.setId]);
+  const holds = axle.fitted && targets?.from !== 'parts' ? wheelLine(useSetData.getState().data[axle.fitted.setId]?.parts ?? {}, doc.sources.find((s) => s.id === axle.fitted!.sourceId)?.placement.position) : null;
+  const carX = holds ? holds[0] : left && right ? (left[0] + right[0]) / 2 : 0;
+  const wheelZ = holds ? holds[2] : left && right ? (left[2] + right[2]) / 2 : 0.3;
   const old = axle.fitted?.sourceId;
   const staged = await stageImport(set.mesh, 'dae');
   const sourceId = await confirmImport(staged, defaultSettings('dae'), { gameMaterials: true, classify: false });
@@ -356,14 +361,9 @@ async function fitSuspensionSteps(axleId: string, set: SuspensionSet, asOption: 
   // The set's wheel centres, from its jbeam (where the game builds the wheels), go onto the axle
   // line: the same for every set, whatever its meshes are called and however far its springs,
   // arms or driveshaft reach. Only a set with no wheels of its own is placed by its meshes.
-  const wheels = setWheels(useSetData.getState().data[set.id]?.parts ?? {});
   const native = setTrack(useSetData.getState().data[set.id]?.parts ?? {});
-  let at: number[];
-  if (wheels.length) {
-    const mean = (i: number) => wheels.reduce((s, w) => s + w.centre[i]!, 0) / wheels.length;
-    // One side only (half a set): its wheel mirrors about the set's own centre line.
-    at = [wheels.length > 1 ? mean(0) : 0, mean(1), mean(2)];
-  } else {
+  let at: number[] | null = wheelLine(useSetData.getState().data[set.id]?.parts ?? {});
+  if (!at) {
     let hubs = boxOfSource(sourceId, /hub|knuckle|upright/i);
     if (hubs.isEmpty()) hubs = all;
     at = [(all.min.x + all.max.x) / 2, (hubs.min.y + hubs.max.y) / 2, (hubs.min.z + hubs.max.z) / 2];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { JbeamObject } from '@shared/jbeam/parse';
 import { correctOldTracks } from '@shared/suspension/track';
-import { setTrack, setWheels } from '@shared/suspension/wheels';
+import { setTrack, setWheels, wheelLine } from '@shared/suspension/wheels';
 
 describe('where a fitted suspension holds its wheels', () => {
   const hub: JbeamObject = {
@@ -36,6 +36,20 @@ describe('where a fitted suspension holds its wheels', () => {
 
   it('finds nothing in a set without hubs', () => {
     expect(setWheels({ a: { slotType: 'a', nodes: [['id', 'posX', 'posY', 'posZ'], ['fx1', 0, 0, 0]] } })).toEqual([]);
+  });
+});
+
+describe('where a fitted suspension stands on the car', () => {
+  it('is the middle between its wheels, moved as the set is: what the next one is put level with', () => {
+    const hub = (z: number) => ({
+      h: {
+        nodes: [['id', 'posX', 'posY', 'posZ'], ['a1', -0.5, 1.2, z], ['a2', -0.7, 1.2, z], ['b1', 0.5, 1.2, z], ['b2', 0.7, 1.2, z]],
+        pressureWheels: [['name', 'hubGroup', 'group', 'node1:', 'node2:', 'nodeS', 'nodeArm:', 'wheelDir'], ['RR', 'wheel_RR', 'tire_RR', 'a2', 'a1', 9999, 'a1', -1], ['RL', 'wheel_RL', 'tire_RL', 'b2', 'b1', 9999, 'b1', 1]],
+      },
+    }) as unknown as Record<string, JbeamObject>;
+    const at = wheelLine(hub(0.325), [0.1, 0.05, 0.02])!;
+    expect(at.map((v) => Math.round(v * 1000) / 1000)).toEqual([0.1, 1.25, 0.345]);
+    expect(wheelLine({})).toBeNull();
   });
 });
 

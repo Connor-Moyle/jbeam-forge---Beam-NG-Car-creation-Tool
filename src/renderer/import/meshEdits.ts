@@ -98,7 +98,10 @@ export function applyTrackMoves(meshes: readonly ImportedMesh[], change: TrackCh
   const boxes = meshes.map((m) => {
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
     const b = m.geometry.boundingBox ?? new Box3();
-    return { key: m.key, min: [b.min.x, b.min.y, b.min.z] as [number, number, number], max: [b.max.x, b.max.y, b.max.z] as [number, number, number] };
+    const at = m.geometry.getAttribute('position');
+    let inner = Infinity;
+    for (let i = 0; at && i < at.count; i++) inner = Math.min(inner, Math.abs(at.getX(i) - change.centre));
+    return { key: m.key, ...(Number.isFinite(inner) ? { inner } : {}), min: [b.min.x, b.min.y, b.min.z] as [number, number, number], max: [b.max.x, b.max.y, b.max.z] as [number, number, number] };
   });
   const moves = new Map(trackMoves(boxes, change).map((mv) => [mv.key, trackMatrix(mv)]));
   return meshes.map((m) => {

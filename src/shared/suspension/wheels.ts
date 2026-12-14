@@ -45,6 +45,18 @@ const SINGLE_HUB = 0.095;
 /** What a track measured with the old guess is short by. */
 export const OLD_TRACK_SHORT = HUB_INNER + HUB_OUTER - 0.3;
 
+/**
+ * Where a fitted set holds its axle: the middle between its wheels, and their height, where it stands on the car.
+ * Null for one with no wheels of its own.
+ */
+export function wheelLine(parts: Record<string, JbeamObject>, placement: readonly number[] = [0, 0, 0]): V3 | null {
+  const wheels = setWheels(parts);
+  if (!wheels.length) return null;
+  const mean = (i: number) => wheels.reduce((s, w) => s + w.centre[i]!, 0) / wheels.length;
+  // One side only (half a set): its wheel mirrors about the set's own centre line.
+  return [(wheels.length > 1 ? mean(0) : 0) + (placement[0] ?? 0), mean(1) + (placement[1] ?? 0), mean(2) + (placement[2] ?? 0)];
+}
+
 /** Wheel slots' nodeOffset by end (F, R): where the game puts the wheel parts' hub nodes. */
 function wheelSlotOffsets(parts: Record<string, JbeamObject>): Map<string, V3> {
   const vars = variableDefaults(Object.values(parts));

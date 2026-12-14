@@ -9,6 +9,7 @@ import { setPlacement } from '@renderer/import/PlacementDialog';
 import { assignToNewPart } from '@renderer/parts/commands';
 import { useMeshMove } from '@renderer/scene/meshMove';
 import { IDENTITY_EDIT } from '@shared/mesh/meshEdit';
+import { allFitted } from '@shared/project/fittings';
 
 /**
  * Objects that belong at a wheel (calipers, discs, drums, hubs) ask which
@@ -37,10 +38,10 @@ export const usePlaceUi = create<{ item: ObjectItem | null; ask: (item: ObjectIt
 
 const WHEEL_KINDS = ['hub', 'brake_disc', 'brake_drum', 'wheel', 'tire'];
 
-function boxOf(keys: ReadonlySet<string>, exclude?: string): Box3 {
+function boxOf(keys: ReadonlySet<string>, exclude?: string, without?: ReadonlySet<string>): Box3 {
   const box = new Box3();
   for (const src of Object.values(useSceneStore.getState().sources)) {
-    if (src.sourceId === exclude) continue;
+    if (src.sourceId === exclude || without?.has(src.sourceId)) continue;
     for (const m of src.meshes) {
       if (!keys.has(m.key) && keys.size) continue;
       if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
@@ -74,7 +75,9 @@ export function cornerTargets(excludeSource: string): { at: Record<Corner, V3>; 
   }
   if (CORNERS.every((c) => found[c])) return { at: found as Record<Corner, V3>, from: 'parts' };
   // Estimate from the body: axles at ~18% / ~80% of the length, wheels just inside the sides.
-  const body = boxOf(new Set(), excludeSource);
+  // Not of what is fitted to it: a long-travel suspension hanging below made the next wheel guess lower still.
+  const fitted = new Set(allFitted(doc).map((f) => f.sourceId));
+  const body = boxOf(new Set(), excludeSource, fitted);
   if (body.isEmpty()) return null;
   const len = body.max.y - body.min.y;
   const half = (body.max.x - body.min.x) / 2;

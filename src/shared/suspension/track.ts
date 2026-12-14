@@ -22,6 +22,8 @@ export interface MeshBox {
   key: string;
   min: V3;
   max: V3;
+  /** How near the centre line it comes at all. The game draws the left and the right arm as one mesh: across the line, with nothing there. */
+  inner?: number;
 }
 
 /** A move or a resize along the car's X about `pivot`. */
@@ -84,13 +86,24 @@ export function trackMoves(meshes: readonly MeshBox[], { half, d, centre }: Trac
   if (Math.abs(d) < 1e-4 || half <= 0) return out;
   const none: V3 = [0, 0, 0];
   const one: V3 = [1, 1, 1];
+  // The arms, from their pivot out: a bar that ends partway along one goes out (or in) as far as the arm does there.
+  // Moved the whole way, the Bolide's ended 25 mm from the arm's pivot and tore off at spawn.
+  let arm: [number, number] | null = null;
+  for (const m of meshes) {
+    const [a, b] = [m.min[0] - centre, m.max[0] - centre];
+    const inner = m.inner ?? (a < -CROSS && b > CROSS ? 0 : Math.min(Math.abs(a), Math.abs(b)));
+    const outer = Math.max(Math.abs(a), Math.abs(b));
+    if (inner < CROSS) continue;
+    if (outer >= 0.6 * half && inner < 0.5 * half && (!arm || inner > arm[0])) arm = [inner, outer];
+  }
   for (const m of meshes) {
     const [x0, x1] = [m.min[0] - centre, m.max[0] - centre];
     const [cy, cz] = [(m.min[1] + m.max[1]) / 2, (m.min[2] + m.max[2]) / 2];
     if (x0 < -CROSS && x1 > CROSS) {
       // Across the centre line: a sway bar or beam axle stretches, a subframe or rack stays.
       const reach = Math.min(-x0, x1);
-      if (reach >= 0.6 * half) out.push({ key: m.key, pivot: [centre, cy, cz], translate: none, scale: [(reach + d) / reach, 1, 1] });
+      const by = arm ? d * Math.min(1, Math.max(0, (reach - arm[0]) / (arm[1] - arm[0]))) : d;
+      if (reach >= 0.6 * half) out.push({ key: m.key, pivot: [centre, cy, cz], translate: none, scale: [(reach + by) / reach, 1, 1] });
       continue;
     }
     const side = (x0 + x1) / 2 < 0 ? -1 : 1;
