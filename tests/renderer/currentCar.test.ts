@@ -103,6 +103,13 @@ describe('a car copied from the game', () => {
     const lid = buildJbeamFiles(doc, tax.classifier, { meshNames: new Map(), author: 'me' }).map((f) => (parseJbeam(f.text).value as unknown as Record<string, Record<string, unknown>>)[f.part]!).find((p) => p.hoodRCoupler);
     expect(lid!.controller).toEqual([['fileName'], ['advancedCouplerControl', { name: 'hoodRCoupler' }]]);
     expect(lid!.hoodLatchCoupler).toBeUndefined();
+    // Listed, and pushed, from the node the game lists first.
+    const asSaid = createEmptyProject({ name: 'Nine', slug: 'nine_edit' }, '0.21.0');
+    bringOver(asSaid, tax, car, new Set(), new Map(), new Map(), [{ part: 'covet_hood', sections: { hoodRCoupler: { couplerNodes: [['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius'], ['h7', 'h4', 10_000, 0.01, 0.005, 0.2, 0.1]] } } }]);
+    const rows = (section: unknown) => ((section as { couplerNodes: unknown[][] }).couplerNodes[1]!);
+    const written = buildJbeamFiles(asSaid, tax.classifier, { meshNames: new Map(), author: 'me' }).map((f) => (parseJbeam(f.text).value as unknown as Record<string, Record<string, unknown>>)[f.part]!).find((p) => p.hoodRCoupler)!;
+    expect(rows(written.hoodRCoupler).slice(0, 2)).toEqual(['h7', 'h4']);
+    expect(rows(written.hoodRCoupler).slice(8)).toEqual(['h7', 'h4']);
   });
 
   it('writes all of it to the mod', () => {

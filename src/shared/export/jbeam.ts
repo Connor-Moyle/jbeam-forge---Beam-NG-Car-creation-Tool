@@ -1432,7 +1432,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
   const pairsOf = (said: LatchSaid | undefined) => (said?.pairs ?? []).filter((p) => p.nodes.every((id) => has.has(id)));
   /** The two nodes the game pushes between, where it said and they're still there. */
   const forceAt = (said: { force?: [string, string] } | undefined, otherwise: readonly string[]) => (said?.force?.every((id) => has.has(id)) ? said.force : otherwise);
-  /** As the game lists the two: it looks for the catch from the first. */
+  /** As the game lists the two: it looks for the catch from the first, and pushes on that side. */
   const inOrder = (said: LatchSaid | undefined, [a, b]: readonly [string, string]): [string, string] => (said?.first === b ? [b, a] : [a, b]);
   const openWhen = (said: LatchSaid | undefined): Record<string, WritableValue> => (said?.openWhen?.length ? { openForceConditions: [['advancedCouplerControlName', 'requiredStates'], ...said.openWhen.map((w) => [w.latch, w.states])] } : {});
   if (ids.latchPart && ids.latchBody) {
@@ -1442,7 +1442,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
     const own = nodes.filter((n) => !/(h1|h2|lt|lb)\d*$/.test(n.id) && n.id !== ids.latchPart && n.id !== ids.latchBody);
     const from = pop ? { body: byId.get(pop.id1), part: byId.get(pop.id2) } : pushPair(hinge, own, doc.nodes.filter((n) => n.partId === part.parentPartId));
     // A car opened from the game pushes on the latch itself, as hard and as long as the game does.
-    const force = !hinge.push && from?.body && from.part ? [from.body.id, from.part.id] : [...(hinge.push ? forceAt(hinge.said, [ids.latchBody, ids.latchPart]) : [ids.latchBody, ids.latchPart])];
+    const force = !hinge.push && from?.body && from.part ? [from.body.id, from.part.id] : [...(hinge.push ? forceAt(hinge.said, inOrder(hinge.said, [ids.latchBody, ids.latchPart])) : [ids.latchBody, ids.latchPart])];
     const riding = ridingNodes(doc, part.id);
     const push = hinge.push ? { force: hinge.push[0], seconds: hinge.push[1] } : openingPush(hinge, riding, from?.part?.pos ?? hinge.latch);
     const strutBeams = doc.beams.filter((b) => b.partId === part.id && b.kind === 'strut').flatMap((b) => {
@@ -1500,7 +1500,7 @@ function hingeSections(doc: Doc, part: Part, hinge: Hinge, nodes: readonly Struc
     out[m.name] = {
       couplerNodes: [
         ['cid1', 'cid2', 'autoCouplingStrength', 'autoCouplingRadius', 'autoCouplingLockRadius', 'autoCouplingSpeed', 'couplingStartRadius', 'breakGroup', 'forceCid1', 'forceCid2'],
-        [...inOrder(m.said, m.nodes), m.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`, ...forceAt(m.said, m.nodes)],
+        [...inOrder(m.said, m.nodes), m.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`, ...forceAt(m.said, inOrder(m.said, m.nodes))],
         ...pairsOf(m.said).map((p) => [...p.nodes, p.strength, ...(m.said?.reach ?? [0.01, 0.005, 0.2, 0.1]), `${part.name}_latch`, ...forceAt(p, p.nodes)]),
       ],
       groupType: 'autoCoupling',
