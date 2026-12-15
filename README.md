@@ -486,7 +486,6 @@ Search for what you want and it starts with working values from the game's cars.
 ### Forge inside BeamNG (F10)
 Forge also runs inside the game, the way the World Editor does on F11. Install it once from **Settings → BeamNG.drive → JBeam Forge in the game** (it updates itself whenever the app does), start the game, get in a car and press **F10**.
 
-![Forge open over the game](docs/images/ingame.png)
 
 Or by hand: download `jbeam_forge_ingame.zip` from [Releases](../../releases/latest) and put it in your BeamNG `mods` folder, still zipped.
 
