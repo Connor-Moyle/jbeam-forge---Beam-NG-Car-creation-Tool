@@ -36,3 +36,23 @@ Projects (`.jbforge`) from every earlier version open in the new one:
 Settings and layouts upgrade by themselves: settings are merged field by field
 over the defaults (a field the app no longer knows is dropped, a new one takes
 its default), and a layout the app can't use falls back to the workspace's default.
+
+## The BeamNG Repository
+
+The in-game version is also on the [BeamNG Repository](https://www.beamng.com/resources/).
+Every release has `jbeam_forge_repo.zip` beside the other downloads, made by
+`npm run build:ingame` for the Repository's
+[rules](https://beamng.com/game/support/policies/modding-guidelines/): nothing loose at the
+top of the zip (the version is in `scripts/jbeamForge/`), no practice car (it's a real car's
+shape), the libraries' licences in `licenses.txt`, and no warnings of its own in the game's log.
+
+1. Check it in the game as the Repository installs it:
+   `node scripts/dev/game-test.mjs --user=artifacts/beamng-user --ingame=release/jbeam_forge_repo.zip`
+   (it goes in `mods/repo/`). Only the game's own error lines may be in the log.
+2. On the mod's Repository page: **Post resource update**, the same zip name
+   (`jbeam_forge_repo.zip`, never renamed, or the Repository can't replace it), the new
+   version number, and a short list of the changes.
+3. The page's text is `docs/releases/repository/overview.bbcode`.
+
+The desktop app sees a copy from the Repository (`mods/repo/jbeam_forge_repo.zip`), leaves it
+in charge, and takes its own copy out so the game doesn't load two.

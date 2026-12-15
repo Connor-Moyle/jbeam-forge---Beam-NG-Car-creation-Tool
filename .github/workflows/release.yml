@@ -67,6 +67,7 @@ jobs:
           path: |
             release/*.exe
             release/jbeam_forge_ingame.zip
+            release/jbeam_forge_repo.zip
           if-no-files-found: error
 
   linux:
@@ -118,5 +119,6 @@ jobs:
             "dist/JBeam-Forge-$version.AppImage" \
             "dist/jbeam-forge_${version}_amd64.deb" \
             "dist/jbeam_forge_ingame.zip#JBeam Forge in BeamNG.drive (mod zip)" \
+            "dist/jbeam_forge_repo.zip#JBeam Forge in BeamNG.drive (for the BeamNG Repository)" \
             "tools/blender/jbeam_forge_blender.py#JBeam Forge for Blender (add-on)" \
             --target "$GITHUB_SHA" --title "$title" --notes-file notes.md "$kind"

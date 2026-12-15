@@ -5,6 +5,13 @@ import { describe, expect, it } from 'vitest';
 const mod = join(import.meta.dirname, '..', '..', 'ingame', 'mod');
 
 describe('the mod’s game side', () => {
+  it('marks its extension to stay loaded before loading it, so the game logs no warning about it', () => {
+    const script = readFileSync(join(mod, 'scripts/jbeamForge/modScript.lua'), 'utf8');
+    const set = script.indexOf("setExtensionUnloadMode('jbeamForge', 'manual')");
+    expect(set).toBeGreaterThanOrEqual(0);
+    expect(set).toBeLessThan(script.indexOf("extensions.load('jbeamForge')"));
+  });
+
   it('puts F10 in the map the game never switches off, as F11 and Esc are', () => {
     const actions = JSON.parse(readFileSync(join(mod, 'lua/ge/extensions/core/input/actions/jbeamForge.json'), 'utf8'));
     // "MenuIndependent" actions each get a map that 0.40 turns off outside its menus: F10 did nothing.

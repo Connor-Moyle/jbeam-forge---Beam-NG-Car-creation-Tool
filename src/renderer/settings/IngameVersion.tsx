@@ -15,11 +15,13 @@ import styles from './SettingsModal.module.css';
 const describe = (s: IngameStatus) =>
   !s.modsDir
     ? 'BeamNG’s user folder wasn’t found'
-    : !s.installed
-      ? 'Not installed in the game'
-      : s.updateAvailable
-        ? `Version ${s.installed} installed; ${s.bundled} is ready to install`
-        : `Version ${s.installed} installed${s.unpacked ? ' (unpacked)' : ''}`;
+    : s.repository
+      ? `Version ${s.installed} installed from the BeamNG Repository, which keeps it up to date`
+      : !s.installed
+        ? 'Not installed in the game'
+        : s.updateAvailable
+          ? `Version ${s.installed} installed; ${s.bundled} is ready to install`
+          : `Version ${s.installed} installed${s.unpacked ? ' (unpacked)' : ''}`;
 
 const HINT = 'Press F10 while driving to open JBeam Forge inside BeamNG.drive, on the car you’re in. It comes with this app and updates with it.';
 
@@ -30,6 +32,10 @@ export async function syncIngameOnStartup(): Promise<void> {
     const s = await call('ingame:status', undefined);
     if (!s.updateAvailable) return;
     const r = await call('ingame:install', undefined);
+    if (r.repository) {
+      useUiStore.getState().pushStatus(`The game has JBeam Forge ${r.installed} from the BeamNG Repository, so the copy this app put there was taken out.`, 'info', 8000);
+      return;
+    }
     useUiStore.getState().pushStatus(`Updated JBeam Forge in BeamNG.drive to ${r.installed}. Press F10 in the game to open it.`, 'success', 8000);
   } catch (err) {
     useUiStore.getState().pushStatus(`JBeam Forge in BeamNG.drive couldn’t be updated: ${err instanceof Error ? err.message : String(err)}`, 'warning', 10000);
@@ -56,7 +62,7 @@ export function IngameVersion({ compact = false, rowClass, noteClass }: { compac
       .catch((err: Error) => useUiStore.getState().pushStatus(err.message, 'danger', 10000))
       .finally(() => setBusy(false));
   };
-  const canInstall = !!status.modsDir && !!status.bundled && (!status.installed || status.updateAvailable);
+  const canInstall = !status.repository && !!status.modsDir && !!status.bundled && (!status.installed || status.updateAvailable);
   const button = canInstall && (
     <Button icon={Gamepad2} variant="primary" size={compact ? 'sm' : undefined} onClick={install} disabled={busy} data-testid="ingame-install">
       {busy ? 'Installing…' : status.installed ? 'Update' : 'Install'}

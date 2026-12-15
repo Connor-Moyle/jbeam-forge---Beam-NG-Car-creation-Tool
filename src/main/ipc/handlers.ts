@@ -1,5 +1,5 @@
 import { app, BrowserWindow, clipboard, shell } from 'electron';
-import { INGAME_ZIP, ingameStatus, installIngame, sameZip } from '../beamng/ingame';
+import { INGAME_ZIP, ingameStatus, installIngame, newer, sameZip } from '../beamng/ingame';
 import { LIVE_CHANNELS } from '@shared/ingame/live';
 import { gameRuns, launchArgs, launchGame, LiveLink } from '../beamng/live';
 import { sendEvent } from './register';
@@ -286,7 +286,11 @@ export function registerIpcHandlers(services: HandlerServices): void {
     const userDir = dirname(mods);
     const running = await gameRuns();
     const now = await ingameStatus(ingameZip(), mods);
-    if (now.bundled && (!now.installed || now.updateAvailable || (!now.unpacked && !running && !(await sameZip(ingameZip(), join(mods, INGAME_ZIP)))))) {
+    if (now.repository) {
+      // The Repository's copy answers for the game; it has to be as new as this app.
+      if (newer(now.bundled, now.installed)) throw new Error(`The game has JBeam Forge ${now.installed} from the BeamNG Repository, older than this app (${now.bundled}). Update it in the game's Repository page, then press the button again.`);
+      if (now.updateAvailable) await installIngame(ingameZip(), mods);
+    } else if (now.bundled && (!now.installed || now.updateAvailable || (!now.unpacked && !running && !(await sameZip(ingameZip(), join(mods, INGAME_ZIP)))))) {
       if (running) throw new Error(`BeamNG.drive is running without this version of JBeam Forge in it. Close the game, then press the button again: it is put in and the game starts.`);
       await mkdir(mods, { recursive: true });
       await installIngame(ingameZip(), mods);

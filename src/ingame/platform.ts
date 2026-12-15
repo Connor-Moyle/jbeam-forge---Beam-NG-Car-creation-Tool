@@ -319,7 +319,12 @@ export function createGameForge(bridge: GameBridge): ForgeApi & { ingame: true; 
       const paths = list<string>(await lua('fs:list', { dir: '/vehicles/common/sounds/', pattern: '*.jbeam' }));
       return sortHorns(list<string | false>(await lua('fs:readMany', { paths })).flatMap((text) => (text ? hornsOf(text) : [])));
     },
-    'tutorial:demoModel': () => ({ path: `${bridge.base}demo-car/demo_car.obj` }),
+    // The BeamNG Repository's version leaves the practice car out (a real car's shape isn't allowed there).
+    'tutorial:demoModel': async () => {
+      const [there] = list<boolean>(await lua('fs:exists', { paths: ['/ui/ui-vue/mods/jbeamForge/demo-car/demo_car.obj'] }));
+      if (!there) throw new Error('The practice car isn’t in the BeamNG Repository’s version of JBeam Forge. Take the tour in the desktop app, or open your own car and use the written tutorials.');
+      return { path: `${bridge.base}demo-car/demo_car.obj` };
+    },
     // A saved project's models: by the path they were read from, in the game's own folders or the player's.
     'import:locateSource': async (req: { path: string; absolutePath: string }) => {
       const tries = [...new Set([req.absolutePath, req.path].map((p) => p.replace(/\\/g, '/')))].filter((p) => p.startsWith('/') && !p.includes('..'));

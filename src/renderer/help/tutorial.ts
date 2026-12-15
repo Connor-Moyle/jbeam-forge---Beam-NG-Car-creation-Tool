@@ -5,6 +5,7 @@ import { rlog } from '@renderer/diagnostics/logger';
 import { projectStore } from '@renderer/app/stores/project';
 import { useSettingsStore } from '@renderer/app/stores/settings';
 import { useDialogStore } from '@renderer/app/stores/dialogs';
+import { useUiStore } from '@renderer/app/stores/ui';
 import { newProject } from '@renderer/project/actions';
 import { confirmImport } from '@renderer/import/importFlow';
 import { defaultSettings, stageImport } from '@renderer/import/pipeline';
@@ -241,6 +242,13 @@ function markSeen(): void {
 /** Open the practice car and start at the first step. */
 export async function startTutorial(): Promise<void> {
   useDialogStore.getState().setHelpOpen(false);
+  let model: string;
+  try {
+    model = (await call('tutorial:demoModel')).path;
+  } catch (err) {
+    useUiStore.getState().pushStatus(err instanceof Error ? err.message : String(err), 'warning', 10000);
+    return;
+  }
   if (
     !(await newProject({
       name: 'Practice car',
@@ -252,8 +260,7 @@ export async function startTutorial(): Promise<void> {
   const created = projectStore.getState().doc?.meta.createdAt ?? null;
   useTour.getState().set({ step: 0, practice: created });
   try {
-    const { path } = await call('tutorial:demoModel');
-    const staged = await stageImport(path, 'obj');
+    const staged = await stageImport(model, 'obj');
     await confirmImport(staged, defaultSettings('obj'), { classify: false });
   } catch (err) {
     logger.error('practice car failed:', err instanceof Error ? err.message : String(err));

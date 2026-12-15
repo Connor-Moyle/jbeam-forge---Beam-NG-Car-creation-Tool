@@ -19,6 +19,8 @@ export interface IngameStatus {
   /** An unpacked copy (mods/unpacked/jbeam_forge) is what's installed. */
   unpacked: boolean;
   updateAvailable: boolean;
+  /** Installed from the BeamNG Repository (mods/repo/jbeam_forge_repo.zip), which keeps it up to date. */
+  repository: boolean;
 }
 
 export interface BeamngDetection {

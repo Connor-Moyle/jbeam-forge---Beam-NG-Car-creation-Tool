@@ -2,7 +2,8 @@
 /**
  * Build JBeam Forge for inside BeamNG.drive and assemble the mod:
  *
- *   npm run build:ingame        → release/ingame/jbeam_forge/ (unpacked) and release/jbeam_forge_ingame.zip
+ *   npm run build:ingame        → release/ingame/jbeam_forge/ (unpacked), release/jbeam_forge_ingame.zip
+ *                                 and release/jbeam_forge_repo.zip (for the BeamNG Repository)
  *
  * The mod: the game side (ingame/mod: Lua, the F10 key, the screen's Vue wrapper), the app's
  * screens built as one module (vite.ingame.config.ts → forge.mjs, forge.css and its workers) and
@@ -38,13 +39,31 @@ const walk = (dir) => {
   }
 };
 walk(out);
+/** Zip `entries` ([file on disk, path in the zip]) to `zipPath`. */
+const zipUp = (zipPath, entries) =>
+  new Promise((resolve, reject) => {
+    const zip = new yazl.ZipFile();
+    for (const [file, name] of entries) zip.addFile(file, name);
+    zip.end();
+    zip.outputStream.pipe(createWriteStream(zipPath)).on('close', resolve).on('error', reject);
+  });
+const inZip = (f) => relative(out, f).split('\\').join('/');
+const report = (zipPath, count) => console.log(`${count} files → ${relative(ROOT, zipPath)} (${(statSync(zipPath).size / 1e6).toFixed(1)} MB)`);
+
 const zipPath = join(ROOT, 'release', 'jbeam_forge_ingame.zip');
-await new Promise((resolve, reject) => {
-  const zip = new yazl.ZipFile();
-  for (const f of files) zip.addFile(f, relative(out, f).split('\\').join('/'));
-  zip.end();
-  zip.outputStream.pipe(createWriteStream(zipPath)).on('close', resolve).on('error', reject);
-});
-const size = statSync(zipPath).size;
-console.log(`JBeam Forge for the game: ${files.length} files → ${relative(ROOT, zipPath)} (${(size / 1e6).toFixed(1)} MB)`);
+await zipUp(zipPath, files.map((f) => [f, inZip(f)]));
+report(zipPath, files.length);
+
+// For the BeamNG Repository (its rules: https://beamng.com/game/support/policies/modding-guidelines/).
+// The same mod, less the practice car (a real car's shape, which the Repository doesn't take; the tour
+// says so in the game) and with nothing loose at the top: the version goes under scripts/.
+// Keep the name: the Repository replaces a mod by its zip name.
+const repoPath = join(ROOT, 'release', 'jbeam_forge_repo.zip');
+const repo = files
+  .map((f) => [f, inZip(f)])
+  .filter(([, name]) => !name.startsWith('ui/ui-vue/mods/jbeamForge/demo-car/'))
+  .map(([f, name]) => [f, name === 'jbeamforge-version.json' ? 'scripts/jbeamForge/jbeamforge-version.json' : name]);
+if (repo.some(([, name]) => !name.includes('/'))) throw new Error('the Repository zip has a loose file at its top');
+await zipUp(repoPath, repo);
+report(repoPath, repo.length);
 if (!existsSync(join(ui, 'forge.mjs'))) throw new Error('forge.mjs missing from the mod');

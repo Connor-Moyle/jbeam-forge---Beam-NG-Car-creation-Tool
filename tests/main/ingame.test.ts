@@ -14,9 +14,9 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-async function modZip(path: string, version: string) {
+async function modZip(path: string, version: string, versionFile = 'jbeamforge-version.json') {
   const zip = new ZipFile();
-  zip.addBuffer(Buffer.from(JSON.stringify({ version })), 'jbeamforge-version.json');
+  zip.addBuffer(Buffer.from(JSON.stringify({ version })), versionFile);
   zip.addBuffer(Buffer.from('-- lua'), 'lua/ge/extensions/jbeamForge.lua');
   zip.end();
   await new Promise<void>((res, rej) => zip.outputStream.pipe(createWriteStream(path)).on('close', () => res()).on('error', rej));
@@ -51,5 +51,20 @@ describe('JBeam Forge in the game', () => {
     const bundled = join(dir, 'bundled.zip');
     await modZip(bundled, '0.16.0');
     expect(await ingameStatus(bundled, null)).toMatchObject({ installed: null, updateAvailable: false });
+  });
+
+  it('leaves a copy from the BeamNG Repository in charge, and takes its own out so the game loads one', async () => {
+    const bundled = join(dir, 'bundled.zip');
+    const mods = join(dir, 'mods');
+    await mkdir(join(mods, 'repo'), { recursive: true });
+    await modZip(bundled, '0.21.0');
+    await modZip(join(mods, 'repo', 'jbeam_forge_repo.zip'), '0.21.0', 'scripts/jbeamForge/jbeamforge-version.json');
+    await modZip(join(mods, 'jbeam_forge.zip'), '0.20.1');
+
+    expect(await ingameStatus(bundled, mods)).toMatchObject({ installed: '0.21.0', repository: true, updateAvailable: true });
+    const after = await installIngame(bundled, mods);
+    expect(after).toMatchObject({ installed: '0.21.0', repository: true, updateAvailable: false });
+    expect(existsSync(join(mods, 'jbeam_forge.zip'))).toBe(false);
+    expect(existsSync(join(mods, 'repo', 'jbeam_forge_repo.zip'))).toBe(true);
   });
 });

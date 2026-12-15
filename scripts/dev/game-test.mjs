@@ -8,7 +8,7 @@
  *   node scripts/dev/game-test.mjs [--vehicle-mod=<folder with vehicles/ or a .zip>] [--vehicle=practice_car]
  *        [--config=vehicles/practice_car/default.pc] [--ingame=release/jbeam_forge_ingame.zip] [--level=gridmap_v2]
  *        [--timeout=600] [--out=artifacts/game-test] [--measure]
- *        [--user=<separate user folder>] [--drive]
+ *        [--user=<separate user folder>] [--drive] [--steps=current-car,export,drive]
  *
  * --measure: run each car through the game's own performance tests (0-100, top speed, braking,
  * off-road) on the autotest map and report the figures.
@@ -175,8 +175,12 @@ async function main() {
     }
 
     // 2. The builds under test.
-    cpSync(ingame, join(mods, 'jbeam_forge_ingame.zip'));
-    installed.push(join(mods, 'jbeam_forge_ingame.zip'));
+    // The BeamNG Repository's build goes where the Repository puts it: mods/repo/, by its own name.
+    const ingameTo = basename(ingame) === 'jbeam_forge_repo.zip' ? join(mods, 'repo', 'jbeam_forge_repo.zip') : join(mods, 'jbeam_forge_ingame.zip');
+    if (existsSync(ingameTo)) moveAside(ingameTo);
+    mkdirSync(join(ingameTo, '..'), { recursive: true });
+    cpSync(ingame, ingameTo);
+    installed.push(ingameTo);
     if (vehicleMod) {
       const src = resolve(vehicleMod);
       const to = src.toLowerCase().endsWith('.zip') ? join(mods, `jbeam_forge_test_${basename(src)}`) : join(mods, 'unpacked', `jbeam_forge_test_${vehicle ?? (batch ? 'batch' : 'vehicle')}`);
@@ -187,7 +191,7 @@ async function main() {
 
     // 3. The self-test plan, then the game.
     rmSync(join(store, 'selftest-result.json'), { force: true });
-    writeFileSync(join(store, 'selftest.json'), JSON.stringify({ level, steps: [], ...(measure ? { measure: true } : {}), ...(drive ? { drive: true } : {}), ...(vehicle ? { vehicle } : {}), ...(config ? { config } : {}), ...(batch ? { vehicles: batch.map(batchEntry) } : {}) }));
+    writeFileSync(join(store, 'selftest.json'), JSON.stringify({ level, steps: arg('steps') ? arg('steps').split(',') : [], ...(measure ? { measure: true } : {}), ...(drive ? { drive: true } : {}), ...(vehicle ? { vehicle } : {}), ...(config ? { config } : {}), ...(batch ? { vehicles: batch.map(batchEntry) } : {}) }));
     say(`starting BeamNG.drive (${level}${vehicle ? `, ${vehicle}` : ''})`);
     const game = spawn(exe, gameArgs, { cwd: install, detached: true, stdio: 'ignore' });
     game.unref();

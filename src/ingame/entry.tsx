@@ -8,6 +8,7 @@ import { installGlobalHandlers } from '@renderer/diagnostics/globalHandlers';
 import { configureRendererLogging } from '@renderer/diagnostics/logger';
 import { createGameForge, type GameBridge } from './platform';
 import { runSelftest } from './selftest';
+import { quietThree } from './quietThree';
 
 /**
  * JBeam Forge inside BeamNG.drive: the desktop app's screens, mounted into the game's own UI by
@@ -15,6 +16,7 @@ import { runSelftest } from './selftest';
  * Returns how to take it down again (F10, or leaving the screen).
  */
 export function mountForge(host: HTMLElement, bridge: GameBridge): () => void {
+  quietThree();
   const forge = createGameForge(bridge);
   Object.defineProperty(window, 'forge', { value: forge, configurable: true, writable: false });
   configureRendererLogging(false);
@@ -36,3 +38,4 @@ export function mountForge(host: HTMLElement, bridge: GameBridge): () => void {
     host.classList.remove('jbeam-forge-root');
   };
 }
+

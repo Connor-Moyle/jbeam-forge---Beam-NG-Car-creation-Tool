@@ -11,6 +11,13 @@ import { withZip } from './zip';
 
 export const INGAME_ZIP = 'jbeam_forge.zip';
 const VERSION_FILE = 'jbeamforge-version.json';
+/**
+ * The BeamNG Repository's version (scripts/build-ingame.mjs → jbeam_forge_repo.zip): the game puts
+ * it in mods/repo/ and keeps it up to date itself. It carries its version under scripts/, as the
+ * Repository wants nothing loose at the top of a mod.
+ */
+export const REPO_ZIP = 'jbeam_forge_repo.zip';
+export const REPO_VERSION_FILE = 'scripts/jbeamForge/jbeamforge-version.json';
 
 async function exists(p: string): Promise<boolean> {
   return stat(p).then(
@@ -29,10 +36,10 @@ const versionOf = (text: string): string | null => {
 };
 
 /** The version inside an in-game zip (null when it has none or can't be read). */
-export async function zipVersion(path: string): Promise<string | null> {
+export async function zipVersion(path: string, file = VERSION_FILE): Promise<string | null> {
   if (!(await exists(path))) return null;
   try {
-    return await withZip(path, async (zip) => versionOf((await zip.readBuffer(VERSION_FILE, 64 * 1024)).toString('utf8')));
+    return await withZip(path, async (zip) => versionOf((await zip.readBuffer(file, 64 * 1024)).toString('utf8')));
   } catch {
     return null;
   }
@@ -56,16 +63,35 @@ export function newer(a: string | null, b: string | null): boolean {
 
 export async function ingameStatus(bundledZip: string, modsDir: string | null): Promise<IngameStatus> {
   const bundled = await zipVersion(bundledZip);
-  if (!modsDir) return { bundled, installed: null, modsDir: null, unpacked: false, updateAvailable: false };
+  if (!modsDir) return { bundled, installed: null, modsDir: null, unpacked: false, updateAvailable: false, repository: false };
+  // Installed from the Repository: that copy is the one the game loads, and the Repository updates it.
+  // A copy of this app's beside it would load twice, so the only thing to do is take that one out.
+  const repoZip = join(modsDir, 'repo', REPO_ZIP);
+  if (await exists(repoZip)) {
+    const ours = (await exists(join(modsDir, INGAME_ZIP))) || (await exists(join(modsDir, 'unpacked', 'jbeam_forge', VERSION_FILE)));
+    return { bundled, installed: (await zipVersion(repoZip, REPO_VERSION_FILE)) ?? '?', modsDir, unpacked: false, updateAvailable: ours, repository: true };
+  }
   const zipped = await zipVersion(join(modsDir, INGAME_ZIP));
   const unpackedFile = join(modsDir, 'unpacked', 'jbeam_forge', VERSION_FILE);
   const unpacked = await exists(unpackedFile);
   const installed = zipped ?? (unpacked ? versionOf(await readFile(unpackedFile, 'utf8').catch(() => '')) : null);
-  return { bundled, installed, modsDir, unpacked, updateAvailable: !!installed && newer(bundled, installed) };
+  return { bundled, installed, modsDir, unpacked, updateAvailable: !!installed && newer(bundled, installed), repository: false };
+}
+
+/** Take out the copies this app put in the game (mods/jbeam_forge.zip, mods/unpacked/jbeam_forge). */
+async function removeOurs(modsDir: string): Promise<void> {
+  await rm(join(modsDir, INGAME_ZIP), { force: true });
+  const unpacked = join(modsDir, 'unpacked', 'jbeam_forge');
+  if (await exists(join(unpacked, VERSION_FILE))) await rm(unpacked, { recursive: true, force: true });
 }
 
 /** Put the bundled in-game version in the mods folder (replacing an older one). */
 export async function installIngame(bundledZip: string, modsDir: string): Promise<IngameStatus> {
+  // The Repository's copy is in charge: leave it, and take ours out so the game loads one.
+  if (await exists(join(modsDir, 'repo', REPO_ZIP))) {
+    await removeOurs(modsDir);
+    return ingameStatus(bundledZip, modsDir);
+  }
   if (!(await exists(bundledZip))) throw new Error('This copy of JBeam Forge doesn’t include the in-game version (build it with npm run build:ingame).');
   const dest = join(modsDir, INGAME_ZIP);
   const part = `${dest}.part`;
