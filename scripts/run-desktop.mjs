@@ -4199,7 +4199,13 @@ const scenarios = [
           }
           return out;
         });
-      const before = await widths();
+      // Skipping the tour can switch workspace a moment later (seen on Linux: the Wheels layout came up), so ask again until it holds.
+      let before = await widths();
+      for (let i = 0; i < 10 && !before.Properties; i++) {
+        await hook(page, 'applyPreset', 'modelling');
+        await page.waitForTimeout(600);
+        before = await widths();
+      }
       assert(before.Scene && before.Viewport && before.Properties, `the three panels are there (${JSON.stringify(before)})`);
       await page.locator('.dv-tab', { hasText: 'Properties' }).locator('.dv-default-tab-action').click();
       await page.waitForTimeout(600);
