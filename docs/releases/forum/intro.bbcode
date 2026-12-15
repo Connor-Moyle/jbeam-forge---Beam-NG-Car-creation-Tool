@@ -19,46 +19,189 @@ Hey all. I got sick of the gap between "I've got a nice model of a car" and "I'v
 
 
 [SIZE=5][B]What it does[/B][/SIZE]
-[SPOILER="Model, parts and materials"]
+Everything it can do, sorted by where it is in the app. Click a heading to open it.
+
+[SPOILER="Bringing in a model"]
 [LIST]
-[*]Import DAE, FBX, OBJ, glTF and STL, or an Assetto Corsa car.
-[*]Sorts your meshes into parts by name, and splits merged models.
-[*]Full material editor, the game's own materials, paints, a paint studio, vinyls and a Skin studio.
-[*]Save the model again in Blender and the app reloads it.
+[*]Imports DAE, FBX, OBJ, glTF/GLB and STL.
+[*][B]Start from a game car:[/B] open any of BeamNG's cars (or a car mod zip) with its jbeam and slots, one configuration at a time, and change whatever you like.
+[*][B]Import from mod folder[/B] reads an existing mod back into a project. Anything exported from Forge comes back fully editable.
+[*]Assetto Corsa cars import too. A CMS 2021 importer comes as an example extension, and you can write your own.
+[*][B]Live model:[/B] save the model again in Blender and Forge reloads it, keeping your parts, materials and structure.
+[*][B]Blueprint underlay:[/B] side, top and front reference pictures, scaled with two clicks.
+[/LIST]
+[/SPOILER]
+[SPOILER="Sorting the parts"]
+[LIST]
+[*]Works out what every mesh is from its name and builds a proper tree from the body down: doors under the body, glass, handles and mirrors under their door.
+[*]Fix anything it gets wrong with drop-downs, or drag parts around the tree. Search, click in the 3D view to find a part in the tree, part counts per branch.
+[*][B]Mesh splitting[/B] for models that come in as one lump: split by connected pieces in one click, paint, lasso or box select faces, flood fill up to an angle, or drag a plane through it and cut. Your UVs and materials stay intact and it can be undone.
+[*]Per part: display name, price, description, mass, slot, parent, construction material and variants.
 [/LIST]
 [IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/classify.png[/IMG]
-[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/materials.png[/IMG]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/tree.png[/IMG]
 [/SPOILER]
-[SPOILER="Nodes, beams and testing"]
+[SPOILER="Generating nodes and beams"]
 [LIST]
-[*]Generates the structure for every part, laid out like the game's own cars.
-[*]Edit nodes, beams and triangles by hand or in tables, with checks.
-[*]Hinges, latches, hydraulics, triggers, aero, couplers.
-[*]A physics sandbox, then the real game with Live.
+[*]Builds a low-poly shell for each part and turns it into nodes, beams and collision triangles.
+[*]Each kind of part gets a sensible shape: simplified panels, shrink-wrapped engines and gearboxes, boxes and cylinders for arms and shafts. Change any of them.
+[*]Detail slider with live node, triangle and beam counts, minimum feature size, shell offset, and bracing from none to heavy.
+[*][B]Symmetry:[/B] builds one half and mirrors it, so left and right match exactly.
+[*][B]BeamNG-style rows:[/B] lays the nodes out the way the game's own cars are built. Grids on flat panels, rows along bumpers and fenders, rings round the body, and rigidifier nodes inside each panel so it doesn't droop.
+[*]Cleans up after itself: welds duplicates, removes slivers, splits beams that are too long and collapses ones that are too short.
+[*]Places the four refNodes for you, and uses the frame if a truck has no body shell.
+[*]Regenerating a part keeps any nodes you moved by hand.
+[/LIST]
+[/SPOILER]
+[SPOILER="Editing nodes, beams and triangles"]
+[LIST]
+[*][B]Select:[/B] click, box, lasso, connected, whole part, invert. Save selections as named sets.
+[*][B]Move:[/B] gizmo, exact numbers or arrow keys, snap to grid or to the mesh. Symmetry is on by default and you can break a pair apart.
+[*][B]Soft-move:[/B] move a node and everything nearby comes along, easing off with distance. The fastest way to shape a panel.
+[*][B]Topology:[/B] add nodes on a surface, a plane or a beam's middle, merge and delete nodes, draw chains of beams, add, delete and flip triangles.
+[*][B]Properties:[/B] weight, name, friction, node material and collision per node, beam presets with per-beam overrides, edit lots at once. Renaming a node fixes every reference to it.
+[*][B]Bulk tools:[/B] scale, rotate, align and spread nodes evenly.
+[*][B]JBeam workspace:[/B] tables of every node, beam and triangle with exact values and every jbeam property, logical renaming, bulk edits and checks.
+[*][B]Live jbeam preview:[/B] the real jbeam text for the selected part, updating as you edit.
+[*][B]Focus mode:[/B] double-click a part (or F) and everything else fades, and the inspector becomes that part's page.
+[*]Undo keeps 1,000 steps by default and survives saving and reopening.
+[*]Mass and balance overlay (centre of gravity, weight split, mass heatmap), camera bookmarks, X-ray, a measuring tool, Ctrl+K command palette, and a shortcut sheet.
 [/LIST]
 [IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/edit.png[/IMG]
-[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/hinge.png[/IMG]
+[/SPOILER]
+[SPOILER="Testing: the sandbox and the real game"]
+[LIST]
+[*][B]Checks before you run anything:[/B] orphan and barely-connected nodes, bits not joined to the rest, zero-length and duplicate beams, and nodes that are going to explode ("node dl4r is 0.2 kg with ~4M beams, add mass or soften").
+[*][B]Physics sandbox[/B] at 2000 Hz with the same springs and damping the export writes. Grab and drag nodes, gravity on and off, open doors by hand, slow-mo.
+[*]One-click tests: settle with a sag heatmap, 1 m drop, 20° corner drop, suspension drop with ride height per corner, hinge swing, attachment yank, and side pole, wall and 40% offset crashes with a stress heatmap.
+[*]Broken beams and unstable nodes are listed. Click one to jump to it.
+[*][B]Live:[/B] starts the real game on a flat map (or Gridmap, the test track or the desert) with your car in it. Press Apply, or tick Update as I change, and the car in the game changes.
+[*]The Testing workspace runs checks on the real car (doors and lids, rams, 1 m drop, skidpad, 50 km/h pole) and tunes springs, dampers, spring length, engine torque and gravity while you drive.
+[/LIST]
+The sandbox isn't BeamNG's solver. It's very good at telling you if the structure is stable and breaks in the right places. How it drives and crashes gets finished in the game, which is what Live is for.
 [IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/sandbox.png[/IMG]
 [/SPOILER]
-[SPOILER="Suspension, engines and sound"]
+[SPOILER="Materials, paint and skins"]
 [LIST]
-[*]Every suspension, engine and gearbox in the game, fitted to your car with its jbeam.
-[*]Design your own engine, with its own curve, 3D model and sound.
-[*]Several of each on one car, picked in the game's parts menu.
+[*]Proper PBR preview (metallic, roughness, clearcoat, normal, AO, emissive), and views for each channel and a UV checker.
+[*]Material editor with a picker for every texture slot (PNG, JPG, DDS). Drag a material onto a mesh or a tree row.
+[*][B]Merge[/B] finds Chrome, Chrome.001 and Chrome_02 and makes them one.
+[*]Library of 30-odd presets, your own saved materials, and .jbmat files to share them.
+[*]The game's own glass, chrome, rubber, number plates and so on by name, and a wheel picker for the game's wheels.
+[*]Three paint slots that work with the game's paint picker, and a paint studio.
+[*][B]Skin studio:[/B] unwraps the body like a skin template, saves PNG/SVG templates to paint, and turns the painted one into a paint design in the game. Vinyls and livery templates too.
+[*]UV islands, auto-unwrap, box, planar and cylinder projection, and AO baking.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/materials.png[/IMG]
+[/SPOILER]
+[SPOILER="Doors, hinges and moving parts"]
+[LIST]
+[*][B]Hinge wizard:[/B] click the door, hood or boot. Forge finds the hinge line, it swings open and shut in the 3D view so you can see it's right, then click the latch and the handles.
+[*][B]Hinge editor:[/B] the hinge line as numbers, buttons to lean, tilt and twist it, how far it opens, latch strength, pop-open force and strength presets so a door stops at its end instead of bouncing. Hood from the front, gull-wing, whatever.
+[*][B]Hydraulics:[/B] pick two nodes and they become a ram. Presets from the game's rams (steering, tipper, crane arm, strut), driven by steering, throttle, brake, clutch, handbrake or keys of their own.
+[*][B]Animated props:[/B] steering wheel, pedals, shifter, wipers, gauge needles (speedo, tacho, fuel, temp), fans and pulleys, wheel-speed bits. Click the pivot and axis and drag the slider to check it.
+[*][B]Cameras:[/B] driver, passenger, bonnet, roof, bumpers or your own, with a preview from each.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/hinge.png[/IMG]
+[/SPOILER]
+[SPOILER="Suspension and wheels"]
+[LIST]
+[*][B]Any suspension from the game's cars,[/B] fitted to yours with its jbeam, drift and long-travel ones included.
+[*]Or build it from your own meshes (arms, hubs, coilovers, shafts), or from kits: MacPherson, double wishbone, solid axle with coils or leaf springs. Mix them; a checklist per corner shows what's from where.
+[*]Spring and damping, ride height, travel, caster, camber, toe, track width, steering lock and ratio, anti-roll bars, tyre size and pressure. Comfort, Sport, Drift, Rally and Race presets.
+[*][B]Springs for this car's weight:[/B] it tells you when a game suspension is sprung for a much heavier or lighter car, and fixes it with one button.
+[*]Several suspensions per axle to pick between in the parts menu, and each configuration can have its own.
+[*][B]As many axles as you want:[/B] tandems, twin-steer trucks with a steering range per axle, 8x8s.
+[*][B]Wheels:[/B] every wheel in the game that fits the hubs, by size, brand and price.
+[*]Brakes per axle (disc or drum, size, bias, handbrake, heat, ABS), steering racks, and subframes that can break away in a big crash.
 [/LIST]
 [IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/suspension.png[/IMG]
+[/SPOILER]
+[SPOILER="Engines and drivetrain"]
+[LIST]
+[*][B]Any engine or gearbox from the game,[/B] or your own from the engine designer. Several of each on one car, picked in the parts menu. An engine that sits too high is lowered for you.
+[*][B]Engine designer:[/B] inline 3 to V12, boxer, rotary or diesel. Drag the torque curve on the dyno chart and watch the power update. Turbo with spool and wastegate shown on the chart, or a supercharger. Its own 3D model.
+[*]Gearboxes: manual, auto, sequential, DCT and CVT, with a speed-per-gear chart from your tyre size. Clutch and torque converter.
+[*]FWD, RWD, AWD and 4WD, transfer cases with low range, and diffs with every setting plus Open, Welded, 1.5-way, 2-way, Viscous and Torsen presets.
+[*]Electric motors with their own dyno chart and regen, for EVs and hybrids.
+[*]Exhaust chains with variants, cooling (radiator, fan, thermostat, oil cooler), nitrous, and fuel tanks up to whatever a long-haul truck needs.
+[*]Pick the exhaust nodes and that's where the sound and smoke come out.
+[*]Every part can have its own mesh, and variants like Turbo Stage 1/2/3 with their own specs.
+[/LIST]
 [IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/dyno.png[/IMG]
+[/SPOILER]
+[SPOILER="Sound"]
+[LIST]
+[*][B]A sound made from your engine:[/B] Forge works out what the engine you designed sounds like from its firing order, bore, cams, boost and exhaust. A cross-plane V8 burbles, a flat-plane one screams, a boxer rumbles. It records it from idle to the limiter in about half a minute. Built on AngeTheGreat's Engine Simulator, nothing to install.
+[*]Or use any of the game's engine sounds, a pitched copy of one, or your own recordings (ogg, wav, flac).
+[*]Mixing desk: intake and exhaust volume, on and off load, muffling, bass and treble, EQ, backfires, turbo whine, hiss and blow-off, gear whine. Any of it adjustable in the game's tuning menu.
+[*]Horn (swappable in the parts menu), door, hood and boot latch sounds, and how much the cabin muffles the outside.
+[/LIST]
 [IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/sound.png[/IMG]
 [/SPOILER]
-[SPOILER="Configurations, systems and export"]
+[SPOILER="Lights, glass, aero and the rest"]
 [LIST]
-[*]Configurations with their own parts, paint, tuning and picture.
-[*]Wipers, windows, mirrors, head units and more from templates, or your own Lua.
-[*]Export checks the mod and tells you what's wrong before the game does.
-[*]Also makes engine, tyre, wheel and body panel mods for the game's cars, or just the jbeam.
+[*][B]Lights:[/B] tell it which is which (low and high beam, DRL, fog, brake, tail, reverse, indicators, plate, interior) and it sets up the glow and wiring. Smash a corner and that light dies.
+[*][B]Breakable glass[/B] with a break force per window.
+[*][B]Aero:[/B] automatic downforce on wings, spoilers, splitters and diffusers, presets like race wing and ducktail, or your own. The Aero view colours what catches air.
+[*]Number plate, tow hitch for the game's trailers, recovery points.
+[*][B]Global controls:[/B] a target total weight and multipliers for stiffness, springs, damping and strength, applied at export without touching your numbers.
+[*]Wipers, electric windows, mirrors, head units, moving seats and more from script templates, or your own Lua.
+[/LIST]
+[/SPOILER]
+[SPOILER="Systems: couplers, devices and controllers"]
+[LIST]
+[*]Everything a game car has that the other workspaces don't edit: couplers (hitches, parts that come off), powertrain devices, controllers, air tanks, torsion bars, glowing lights, gauges, and any other section the game knows.
+[*]Search for one and it starts with working values from the game's cars. Change any value, switch it off or remove it.
+[*]What came with a fitted engine, gearbox or suspension is listed and editable too.
+[/LIST]
+[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/systems.png[/IMG]
+[/SPOILER]
+[SPOILER="Tuning, part versions and advanced mode"]
+[LIST]
+[*]Any number in the engine and gearbox builders can become a slider in the game's Tuning menu. You pick the range. Parts get weight, stiffness, strength and downforce sliders too.
+[*][B]Make a version:[/B] a copy of any part with its own values, name and price, next to the original in the parts menu. A race radiator, a sport oil pan, a short-ratio box.
+[*][B]Advanced mode:[/B] every number the game's parts have (cooling, oil, damage limits, sound mixing, controllers), and a Brakes & diff page per axle.
+[/LIST]
+[/SPOILER]
+[SPOILER="Configurations"]
+[LIST]
+[*]Pick parts slot by slot, with the price and weight difference of each option.
+[*]Live price, weight, power and power-to-weight.
+[*]Inheritance: a base config, and Sport and Drift only change what's different.
+[*]Paint, skin, tuning and which parts are hidden, per config. Compare two side by side.
+[*]Preview pictures taken and named the way the game wants them.
 [/LIST]
 [IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/configs.png[/IMG]
-[IMG]https://raw.githubusercontent.com/Connor-Moyle/jbeam-forge---Beam-NG-Car-creation-Tool/main/docs/images/systems.png[/IMG]
+[/SPOILER]
+[SPOILER="Export, publishing and other kinds of mod"]
+[LIST]
+[*]One click to a mod zip: jbeam per part, the model, materials and textures (DDS if you like), info, a .pc and picture per config, and a thumbnail.
+[*]The checker stops what's sure to break in the game (invisible parts, missing meshes, slots pointing at nothing) and offers fixes for the rest, like Generate missing or Move the nodes out of the tyres.
+[*][B]Publish panel:[/B] tags, version, changelog, icon, a pre-publish checklist and a description ready to paste into the repository.
+[*][B]Just the jbeam:[/B] for people who do the model in Blender. Writes the jbeam, configs and info.json, with every object keeping its name from your model.
+[*][B]Other mod kinds:[/B] engines for the game's cars, tyres and wheels, body panels (hoods, bumpers, doors, spoilers) for the game's cars, and part-only mods.
+[*]Part packages (.jbpart) to move a part between projects or share it.
+[/LIST]
+[/SPOILER]
+[SPOILER="Inside the game (F10)"]
+[LIST]
+[*]Forge runs in the game, like the World Editor does on F11. Get in any car and press F10.
+[*][B]Open this car[/B] opens the car you're in, with its configuration, suspension, engine, gearbox, lights, gauges and sounds. Works on every car in the game.
+[*]The viewport is the game itself, with the nodes and beams drawn on the car. Switch to Drawn when you want.
+[*]Apply, or Update as I change, and your changes go straight onto the car.
+[*]Save .zip and JBeam only write to jbeam_forge_exports in your user folder.
+[/LIST]
+[/SPOILER]
+[SPOILER="Help, downloads, AI mode and settings"]
+[LIST]
+[*]A first-run tour on a practice car, and a help centre with worked examples.
+[*][B]Downloads[/B] (Ctrl+Shift+D): hundreds of materials, ready-made meshes (gauges, seats, calipers, suspension bits) and vehicle scripts. Only fetches what changed, and every file is checked before it's installed.
+[*][B]AI mode,[/B] completely optional: hand the finishing work (names, prices, weights, hinges, configs, engine tune) to whatever AI you already use by copy and paste, no account. Every change is checked and shown before it goes in.
+[*][B]Settings > Features:[/B] turn off any tool you don't use and its tabs, buttons and shortcuts go away.
+[*]It tells you when there's a new version and installs it (or an older one if a new one breaks something). The in-game version updates with it.
+[*]Add your own commands and importers with extensions.
+[/LIST]
 [/SPOILER]
 
 [SIZE=5][B]Installing[/B][/SIZE]
