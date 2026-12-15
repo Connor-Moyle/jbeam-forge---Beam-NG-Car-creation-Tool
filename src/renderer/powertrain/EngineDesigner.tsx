@@ -319,7 +319,7 @@ export function EngineDesigner() {
                 </Button>
               )}
             </div>
-            <MakeSound />
+            <MakeSound compact />
           </>
         ) : base ? (
           <>

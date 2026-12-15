@@ -24,6 +24,14 @@ Projects are now format v30. Projects from 0.20 open here; ones saved here don't
 - Save .zip and JBeam only write a real zip to `jbeam_forge_exports`.
 - Downloads: packs installed on the desktop can be used in the game.
 
+### Engine sounds made from your design
+
+- Design an engine, then press **Make its own sound**. JBeam Forge works out what it would sound like from how it's built: firing order, bore, cams, boost, intake and exhaust.
+- It records the engine from idle to the limiter, on and off the throttle, in about half a minute. The game plays the recordings like its own, at the same loudness.
+- A cross-plane V8 burbles, a flat-plane one screams, and a boxer four has its uneven rumble. Rotaries and diesels work too.
+- Change the design and it offers to make the sound again.
+- The engine model comes from AngeTheGreat's [Engine Simulator](https://github.com/ange-yaghi/engine-sim) (MIT). It's built in: nothing to download. It needs the desktop app, as the game doesn't let a mod do this much work.
+
 ### Couplers and everything else the game has
 
 - **Systems** is a new workspace. Add couplers, powertrain devices, controllers, air tanks, torsion bars, lights that glow, gauges, or any other section the game knows. Change every value, switch one off, or remove it.
@@ -46,6 +54,11 @@ Projects are now format v30. Projects from 0.20 open here; ones saved here don't
 - Configurations work in the main window. They show the game's own power, torque, weight, gears and drive.
 - The game's engine sounds and horns can be picked, previewed and pitched inside the game too.
 
+### Tutorial
+
+- The tour has new stops for suspension, engines, Systems, configurations and Live.
+- The written tutorials cover everything above.
+
 ### Fixed
 
 - Borrowed suspensions and engines added hundreds of kilos of false weight to a copied car. The bolts are now as stiff as the game's own.
@@ -61,7 +74,7 @@ Projects are now format v30. Projects from 0.20 open here; ones saved here don't
 
 - Suspensions from the game lost their dampers when fitted to another car (about 70 of them).
 - V8 engines were bolted solid to the body through their exhaust.
-- Doors, hoods and tailgates latch where the game's do, two-stage hood catches included.
+- Doors, hoods and tailgates latch where the game's do, two-stage hood catches included, and doors made for a hardtop open with the door keys.
 - Hydraulic rams move as far as they say.
 - The reference nodes, the suspension's width and the pickup, Roamer and van's shared suspensions.
 

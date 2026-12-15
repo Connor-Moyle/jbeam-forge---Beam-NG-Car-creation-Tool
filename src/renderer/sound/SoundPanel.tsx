@@ -138,21 +138,30 @@ function EngineVoice() {
 }
 
 /** The designed engine's own sound, worked out from its design. */
-export function MakeSound() {
+export function MakeSound({ compact = false }: { compact?: boolean }) {
   const { fitted } = useFitted('engine');
   const making = useSoundMaking();
   const state = useProjectStore(() => engineSoundState());
   if (!fitted || isInGame() || fitted.edits.design?.layout === 'electric') return null;
   const designed = !!fitted.edits.design;
+  const button = (
+    <Button size="sm" icon={AudioLines} variant={state === 'current' ? 'default' : 'primary'} disabled={!designed || !!making} onClick={() => void makeEngineSound()} data-testid="engine-sound-make">
+      {making ? `Making it… ${making.done} of ${making.total}` : state === 'none' ? 'Make its own sound' : state === 'stale' ? 'Make its sound again' : 'Remake its sound'}
+    </Button>
+  );
+  // Under the design there's little room: the button, and what it would change.
+  if (compact)
+    return (
+      <>
+        <span className={styles.muted}>{state === 'stale' ? 'The design has changed since its sound was made.' : state === 'current' ? 'Heard with its own sound, made from this design. Play it in the Sound workspace.' : 'Heard with the game engine’s sound. Make its own from this design.'}</span>
+        <div className={styles.row}>{button}</div>
+      </>
+    );
   return (
     <FieldGroup title="Sound from the design">
-      <p className={styles.note}>{designed ? 'Works out what your engine would sound like from how it’s built: its firing order, bore, cams, boost and exhaust. Takes a minute or two, and the game plays it like any of its own.' : 'Design this engine first (Engine workspace, Design your own): its sound is worked out from the design.'}</p>
+      <p className={styles.note}>{designed ? 'Works out what your engine would sound like from how it’s built: its firing order, bore, cams, boost and exhaust. It takes about half a minute, and the game plays it like any of its own.' : 'Design this engine first (Engine workspace, Design your own): its sound is worked out from the design.'}</p>
       {state === 'stale' && designed && <Callout tone="warning">You’ve changed the design since its sound was made. Make it again to hear the engine as it is now.</Callout>}
-      <div className={styles.row}>
-        <Button size="sm" icon={AudioLines} variant={state === 'current' ? 'default' : 'primary'} disabled={!designed || !!making} onClick={() => void makeEngineSound()} data-testid="engine-sound-make">
-          {making ? `Making it… ${making.done} of ${making.total}` : state === 'none' ? 'Make its own sound' : 'Make it again'}
-        </Button>
-      </div>
+      <div className={styles.row}>{button}</div>
       <p className={styles.muted}>Uses the engine model from AngeTheGreat’s Engine Simulator.</p>
     </FieldGroup>
   );

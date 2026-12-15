@@ -1725,7 +1725,7 @@ const scenarios = [
       await step('views', 180_000);
       const doc = await hook(page, 'projectDoc');
       assert(doc.nodes.length > 50, `structure generated (${doc.nodes.length} nodes)`);
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 30; i++) {
         if (await page.locator('[data-testid=tour-card][data-step=done]').count()) break;
         await page.getByTestId('tour-next').click();
         await page.waitForTimeout(150);

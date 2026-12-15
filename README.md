@@ -20,6 +20,8 @@ Please Be Aware AI was used to assist with porting and other small parts and the
 - [Finding your way around](#finding-your-way-around)
 - [Your first mod, start to finish](#your-first-mod-start-to-finish)
 - [The features in detail](#the-features-in-detail)
+  - [Live: your car in the real game](#live-your-car-in-the-real-game)
+  - [Systems: couplers, devices and controllers](#systems-couplers-devices-and-controllers)
   - [Forge inside BeamNG (F10)](#forge-inside-beamng-f10)
   - [AI mode (optional)](#ai-mode-optional)
   - [Downloads](#downloads)
@@ -29,6 +31,7 @@ Please Be Aware AI was used to assist with porting and other small parts and the
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Troubleshooting](#troubleshooting)
 - [FAQ](#faq)
+- [Change log](CHANGELOG.md)
 - [Building from source](#building-from-source)
 - [Credits](#credits)
 
@@ -63,8 +66,12 @@ The short version:
 | **Physics sandbox** | Drop tests, crash obstacles, stress heatmaps and an instant "is this going to explode" predictor. |
 | **Materials** | Proper PBR preview, a material editor, a library of presets, paint slots, and access to the game's own shared materials and wheels. |
 | **Hinges** | Guided wizard for doors, bonnets and boots, with a live swing preview, latches and handles. |
-| **Suspension** | Builds from your own suspension meshes or from kits. Multiple setups per axle, brakes, steering racks and subframes. |
-| **Powertrain** | Engine designer with a draggable dyno chart, turbos, gearboxes, diffs, transfer cases, EVs, exhausts, cooling and nitrous. |
+| **Live testing** | Starts the real game on a flat map with your car in it. Change something, press Apply, and the car in the game changes. Or let it update as you go. |
+| **Suspension** | Any suspension from the game's cars, fitted to yours with its jbeam, drift and long-travel ones included. Several per axle to choose between. Your own meshes on it if you like. |
+| **Powertrain** | Any of the game's engines and gearboxes, or your own from the engine designer, with a draggable dyno chart, turbos, diffs, transfer cases, EVs, cooling and nitrous. |
+| **Engine sounds** | A designed engine gets a sound of its own, worked out from its firing order, bore, cams, boost and exhaust. Or use the game's, or your recordings. |
+| **Systems** | Couplers, powertrain devices, controllers, air tanks, torsion bars, glowing lights, gauges, and any other section the game knows. |
+| **Start from a game car** | Open any of the game's cars, one configuration at a time, and change whatever you like. |
 | **Extras** | Cameras, animated props (steering wheel, pedals, gauge needles), lights with damage, breakable glass, aero, skins, a tow hitch and global tuning controls. |
 | **In-game tuning** | Mark any number as tunable and it turns up in BeamNG's Tuning menu. |
 | **Configs** | Build multiple configurations with inheritance, live price/weight/power totals and auto-captured preview images. |
@@ -75,7 +82,7 @@ The short version:
 | **Live model** | Save the model again in Blender and Forge reloads it, keeping your parts, materials and structure. |
 | **Help** | A first-run tour on a practice car, and a help centre with worked examples. |
 | **Extensions** | Add your own commands and importers (docs/extensions.md); a BeamNG vehicle importer and a CMS 2021 importer come as examples. Ported mods must credit the game and be free. |
-| **Inside the game** | Press **F10** in BeamNG and Forge opens over the game, on the car you're driving with its current configuration. Draw your structure on the car, and drive your edit in the game's own physics. |
+| **Inside the game** | Press **F10** in BeamNG and Forge opens on the car you're driving. The viewport is the game itself, with your nodes and beams drawn on the car, and your changes go straight onto it. |
 | **Advanced mode** | Every number the game's engine, gearbox and suspension parts have (cooling, oil, damage limits, brakes, tyre pressures…), any of them adjustable in game, and your own versions of a part, like a race radiator next to the standard one. |
 | **AI mode** | Optional. Hand the finishing work (names, prices, weights, hinges, configs, engine tune) to whatever AI you already use, by copy and paste with no account. Every change is checked and shown before it's applied. |
 | **Downloads** | Hundreds of materials, ready-made meshes and vehicle scripts, downloaded from inside the app and kept up to date. |
@@ -118,8 +125,8 @@ After that you land on the home screen: **New Mod**, **Open Existing**, **Learn*
 
 If you've used Blender you'll feel at home. The window keeps the same shape whatever you're doing: the 3D view in the middle, the thing you pick from on the left, the thing you change on the right.
 
-- **Toolbar.** File buttons on the left, then **Generate** and **Test**. On the right, **Configurations** and **Export**, then downloads, help and settings. The steps of a mod have their names written on them; the rest are icons with a tooltip.
-- **Workspace tabs.** Under the toolbar, in the order a car comes together: Parts, Modelling, Materials, JBeam, Suspension, Engine, Sound, Moving parts, Triggers, Scripts, Testing. Each one lays the panels out for that job. Ctrl+1 to Ctrl+0 jump between them.
+- **Toolbar.** File buttons on the left, then **Generate** and **Test**. On the right, **Configurations**, **Live** and **Export**, then downloads, help and settings. The steps of a mod have their names written on them; the rest are icons with a tooltip.
+- **Workspace tabs.** Under the toolbar, in the order a car comes together: Parts, Modelling, Materials, JBeam, Suspension, Engine, Sound, Moving parts, Systems, Triggers, Scripts, Testing. Each one lays the panels out for that job. Ctrl+1 to Ctrl+0 jump between them.
 - **The 3D view.** The strip along its top is everything about what it draws: **Edit nodes** on the left, then show/hide for the mesh and the nodes and beams, X-ray, and which material channel you're looking at.
 - **Scene.** The tree on the left: every mesh and the part it belongs to.
 - **Properties.** The column on the right, with a strip of icons down its side. Top to bottom: the Inspector (whatever you've picked), materials, paints and the Skin studio, suspension and the engine, configurations and extras, then the objects library and the reference car. Click an icon to switch; click it again to go back to the Inspector.
@@ -374,16 +381,23 @@ You can mix both approaches. A per-corner checklist shows what's from your mesh 
 
 **Meshes and variants.** Every component can have its own mesh. Make "Turbo Stage 1/2/3" as variants, each with its own specs *and* its own turbo mesh, and they're all selectable in-game.
 
-**Engine sound.** Pick from the game's own engine sounds with a filterable list, or go to the Sound tab for the mix and your own recordings.
+**Several to choose between.** Fit more than one engine or gearbox (**More from the game** takes another car's). Players pick in the parts menu, and each of your configurations can have its own. An engine that sits too high for your car is lowered, and you're told if it still pokes out.
+
+**Engine sound.** A designed engine can have its own sound: press **Make its own sound** under the design (see [Sound](#sound)). Or pick one of the game's.
+
+**Exhaust.** Where the smoke and the sound come out: pick the nodes on your exhaust.
 
 **Fuel.** The Fuel card under the gearbox sets what the car's tank holds (60 L unless you say; a long-haul truck can carry 1200 L). Several engines fitted share it between the tanks they ask for.
 
 The sandbox doesn't simulate the powertrain, so the dyno chart is your preview there.
 
 ### Sound
+![The Sound workspace](docs/images/sound.png)
+
 The **Sound** workspace (the tab after Engine) is the car's mixing desk. Everything it sets is written into the mod's own files: the game's sounds are read, never changed.
 
 - **Engine voice.** Which recordings the intake and the exhaust play: any of the game's engine sounds, or one of your own (below). Play it and sweep the revs to hear it in the app.
+- **Sound from the design.** Forge works out what the engine you designed would sound like: when each cylinder fires and into which side of the exhaust, how the gas moves through its ports and pipes, its cams, boost and silencer. A cross-plane V8 burbles, a flat-plane one screams, a boxer four rumbles. It records the engine from idle to the limiter, on and off the throttle, in about half a minute, and the game blends the recordings like its own. Change the design and it offers to make the sound again. The engine model is a port of AngeTheGreat's [Engine Simulator](https://github.com/ange-yaghi/engine-sim); there's nothing to install.
 - **My engine sounds.** A sound of the mod's own: a **pitched copy** of a game sound (above 1 it sounds bigger and lazier, below 1 smaller and revvier), or a sound made **from your recordings** (ogg, wav or flac, each a steady note at the revs in its file name, on or off throttle). Pitched copies need a game sound with recordings; the newer synthesized ones can only be mixed.
 - **Engine mix.** The engine's own sound numbers: intake and exhaust volume, on- and off-load volume, muffling, bass and treble, EQ, backfires, and the turbo's whine, hiss and blow-off. Each can be left adjustable in the game's tuning menu.
 - **Gear whine.** Louder or quieter than the game's gearbox, down to silent.
@@ -455,12 +469,31 @@ Every setting in the engine and gearbox builders has a little game-pad button. P
 
 **Publish panel.** Set tags, version and changelog, manage the icon, and bump the version into the info file. Then run the pre-publish checklist (validation passed, every config has a preview, no placeholder parts left, zip size OK, the final zip actually parses) and get a repository-ready zip plus a description you can paste straight into the upload page.
 
+### Live: your car in the real game
+**Live** in the toolbar starts BeamNG.drive on a flat map with the car you're working on, and keeps the two together.
+
+- **Apply** puts your changes on the car in the game. **Update as I change** does it about a second after each change.
+- Pick the map: flat grid, Gridmap, the test track or the off-road desert.
+- The **Testing** workspace runs checks on it (doors and lids, rams, a 1 m drop, the skidpad, a 50 km/h pole) and tunes springs, dampers, spring length, engine torque and gravity while you drive, with the car's live figures.
+
+### Systems: couplers, devices and controllers
+![The Systems workspace](docs/images/systems.png)
+
+Everything a game car can have that no other workspace edits. Couplers (hitches, parts that detach), powertrain devices, controllers, air tanks, torsion bars, glowing lights, gauges, or any other section the game knows.
+
+Search for what you want and it starts with working values from the game's cars. Change any value, switch one off, or remove it. What came with a fitted engine, gearbox or suspension is listed too. There's a guide in [`docs/systems.md`](docs/systems.md).
+
 ### Forge inside BeamNG (F10)
 Forge also runs inside the game, the way the World Editor does on F11. Install it once from **Settings → BeamNG.drive → JBeam Forge in the game** (it updates itself whenever the app does), start the game, get in a car and press **F10**.
 
-- **The car I'm driving** opens that car as a project with its current configuration: every part, node and beam exactly as the game built it, with its own models and materials.
-- **On the car** draws your project's nodes and beams on the car you're sitting in.
-- **Drive it** installs the mod as it is right now and spawns it, so you're testing in BeamNG's real physics, not an approximation.
+![Forge open over the game](docs/images/ingame.png)
+
+Or by hand: download `jbeam_forge_ingame.zip` from [Releases](../../releases/latest) and put it in your BeamNG `mods` folder, still zipped.
+
+- **Open this car** opens the car you're in, with its configuration, suspension, engine, gearbox, lights, gauges and sounds. It takes about half a minute. It works on every car in the game.
+- **The viewport is the game.** Your real car in the game's own graphics, with its nodes and beams on top. Switch between **Game** and **Drawn** whenever you like.
+- **Apply** puts your changes on the car. **Update as I change** does it by itself.
+- **Save .zip** and **JBeam only** write to `jbeam_forge_exports` in the game's user folder.
 - Press **F10** again to get back to driving.
 
 Mods made from the game's own cars have to credit BeamNG and stay free; Forge says so in the mod for you.
@@ -485,7 +518,9 @@ Forge tells you at startup when there's a new version. **Downloads → Applicati
 
 ## Testing in-game
 
-Nothing beats spawning the car. My loop looks like this:
+Nothing beats spawning the car. The quick way is **[Live](#live-your-car-in-the-real-game)**: it starts the game with your car and puts your changes on it as you work.
+
+To test the finished mod the way players will get it:
 
 1. **Export** the mod zip.
 2. Open your BeamNG user folder (the launcher can open it for you) and drop the zip into the `mods` folder. Replace the old one if you've exported before.
@@ -606,7 +641,7 @@ Bug reports, feature requests and pull requests are all welcome. For bigger chan
 ## Credits
 
 Built on the shoulders of some great open-source projects:
-[three.js](https://threejs.org), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), [meshoptimizer](https://github.com/zeux/meshoptimizer), [xatlas](https://github.com/jpcy/xatlas), [dockview](https://dockview.dev), [Zustand](https://github.com/pmndrs/zustand), [electron-log](https://github.com/megahertz/electron-log), [Lucide](https://lucide.dev) and the [Inter](https://rsms.me/inter/) typeface.
+[three.js](https://threejs.org), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), [meshoptimizer](https://github.com/zeux/meshoptimizer), [xatlas](https://github.com/jpcy/xatlas), [dockview](https://dockview.dev), [Zustand](https://github.com/pmndrs/zustand), [electron-log](https://github.com/megahertz/electron-log), [Lucide](https://lucide.dev), [Engine Simulator](https://github.com/ange-yaghi/engine-sim) by AngeTheGreat (the engine sounds) and the [Inter](https://rsms.me/inter/) typeface.
 
 The tutorial's practice car is based on "[1982 BMW 3 Series E30](https://sketchfab.com/3d-models/1982-bmw-3-series-e30-8d8b44242a52400aae216f7e05b92b36)" by [zairiq-zairiq-123-pixar-cars-bfdi](https://sketchfab.com/zairiq-zairiq-123-pixar-cars-bfdi), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: smoothed, split into parts, the driver removed, an engine bay and engine added (`scripts/dev/buildDemoCar.mts`). Mods made from it carry this credit in a `credits.txt`.
 
