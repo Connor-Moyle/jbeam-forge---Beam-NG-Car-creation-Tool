@@ -4,6 +4,7 @@ import type { JbeamObject } from '@shared/jbeam/parse';
 import { bakeSlotOffsets } from '../../src/shared/suspension/slotPlaces';
 import { bakeComponents, barHold, coordinate, definedNodes, externalNodeRefs, planeDistance, scaleSteering, setGroups, shiftOffset, slender, thickness, transplantSuspension, tuningVariables, type V3 } from '@shared/suspension/transplant';
 import { translation } from '@shared/mesh/meshEdit';
+import { trackMatrix, trackMoves } from '@shared/suspension/track';
 
 const PARTS: Record<string, JbeamObject> = {
   car_suspension_F: {
@@ -156,6 +157,39 @@ describe('suspension jbeam transplant', () => {
     expect(moved({ hub_R: out })).toEqual({ f_in: [-0.3, -1, 0.3], f_bj: [-0.75, -1, 0.3], f_top: [-0.65, -1, 0.6], f_fx: ['$=(-0.6) + -0.05', -1, 0.6] });
     // Hub and arm both moved, by different amounts: the shared balljoint takes the mean.
     expect(moved({ hub_R: out, arm_R: translation([-0.01, 0, 0]) }).f_bj).toEqual([-0.73, -1, 0.3]);
+  });
+
+  it('a knuckle welded to its arm by a coupler stays on it when the arm stretches and the hub moves out', () => {
+    // The pickup's desert IFS: the knuckle's top (fh2l, hub mesh) and the arm's end (fhc2l, arm mesh) are one
+    // point, welded by a coupler 1 cm across. Moved apart by the track they never weld, the knuckle swings
+    // free and the car sits on its bump stops.
+    const parts: Record<string, JbeamObject> = {
+      s: {
+        slotType: 's',
+        flexbodies: [['mesh', '[group]:'], ['arm_L', ['upperarm_FL']], ['hub_L', ['hub_FL']]],
+        nodes: [
+          ['id', 'posX', 'posY', 'posZ'],
+          { group: 'upperarm_FL' },
+          ['fx3l', 0.3, -1.4, 0.55],
+          ['fhc2l', 0.77, -1.46, 0.53, { tag: 'upperarm_FL' }],
+          { group: 'hub_FL' },
+          ['fh2l', 0.77, -1.46, 0.53, { couplerTag: 'upperarm_FL', couplerRadius: 0.01, couplerWeld: true }],
+          ['fh1l', 0.86, -1.52, 0.16, { couplerTag: 'upperarm_FL', couplerRadius: 0.01, couplerWeld: true }],
+          { group: 'upperarm_FL' },
+          ['fhc1l', 0.86, -1.52, 0.16, { tag: 'upperarm_FL' }],
+          ['far', 0.6, -1.0, 0.9],
+        ],
+      },
+    };
+    // As the viewport moves them for a 30 cm narrower track: the hub in, the arm shortened from its pivot.
+    const track = { half: 0.86, d: -0.15, centre: 0 };
+    const meshTransforms = Object.fromEntries(trackMoves([{ key: 'arm_L', min: [0.3, -1.52, 0.16], max: [0.86, -1.4, 0.55] }, { key: 'hub_L', min: [0.77, -1.52, 0.16], max: [0.86, -1.46, 0.53] }], track).map((m) => [m.key, trackMatrix(m)]));
+    expect(Object.keys(meshTransforms)).toEqual(['arm_L', 'hub_L']);
+    const r = transplantSuspension({ parts, root: 's', anchors: {}, offset: [0, 0, 0], partPrefix: 'm_', nodePrefix: 'f_', target: [], meshNames: { arm_L: 'arm', hub_L: 'hub' }, tuning: {}, track, meshTransforms });
+    const at = Object.fromEntries((r.parts.m_s!.nodes as unknown[][]).filter((row) => typeof row[0] === 'string' && row[0] !== 'id').map((row) => [row[0] as string, row.slice(1, 4) as number[]]));
+    for (const [hub, arm] of [['f_fh2l', 'f_fhc2l'], ['f_fh1l', 'f_fhc1l']] as const) expect(Math.hypot(...at[hub]!.map((v, i) => v - at[arm]![i]!))).toBeLessThan(0.001);
+    // A tagged node nowhere near a coupler moves as before.
+    expect(at.f_far).toBeDefined();
   });
 
   it('renames, moves, re-attaches and re-points everything', () => {

@@ -743,6 +743,33 @@ export function transplantSuspension(given: TransplantInput): TransplantResult {
       baseAt.set(id, pos);
       worldAt.set(id, nodeAt(id, pos));
     }
+  // A node the game welds to another by a coupler (the pickup's knuckle to its arms) rides with it: moved
+  // apart by the track, one with the hub and one with the stretched arm, the weld never closes, the knuckle
+  // swings free and the car sits on its bump stops. The tagged end keeps its offset from the coupler node.
+  {
+    const couplers: { id: string; tag: string; radius: number }[] = [];
+    const tagged = new Map<string, string[]>();
+    for (const body of Object.values(input.parts)) {
+      if (!Array.isArray(body.nodes)) continue;
+      for (const r of readTable(body.nodes).records) {
+        const id = typeof r.values.id === 'string' ? r.values.id : '';
+        if (!id) continue;
+        const { couplerTag, tag, couplerRadius } = r.options;
+        if (typeof couplerTag === 'string' && couplerTag) couplers.push({ id, tag: couplerTag, radius: Math.max(coordinate(couplerRadius ?? 0.01, vars), 0.002) });
+        if (typeof tag === 'string' && tag) tagged.set(tag, [...(tagged.get(tag) ?? []), id]);
+      }
+    }
+    for (const c of couplers) {
+      const from = baseAt.get(c.id);
+      const to = worldAt.get(c.id);
+      if (!from || !to) continue;
+      for (const other of tagged.get(c.tag) ?? []) {
+        const b = baseAt.get(other);
+        if (!b || other === c.id || Math.hypot(b[0] - from[0], b[1] - from[1], b[2] - from[2]) > c.radius) continue;
+        worldAt.set(other, [0, 1, 2].map((i) => round6(to[i]! + b[i]! - from[i]!)) as V3);
+      }
+    }
+  }
   // The same, in the set's own coordinates (what the mounts and the flatness checks below work in).
   const setPositions = new Map([...worldAt].map(([id, p]) => [id, [p[0] - input.offset[0], p[1] - input.offset[1], p[2] - input.offset[2]] as V3]));
   // The wheels sit by their slots' offsets (x mirrored per side by the game): out with the track.

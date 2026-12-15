@@ -61,6 +61,7 @@ Projects are now format v30. Projects from 0.20 open here; ones saved here don't
 
 ### Fixed
 
+- A long-travel suspension fitted to a narrower car (the D-Series desert suspension) no longer sits on its bump stops: its knuckle stays welded to its arms when the track changes.
 - Borrowed suspensions and engines added hundreds of kilos of false weight to a copied car. The bolts are now as stiff as the game's own.
 - Spring tops that both cars call by the same name were left loose, so the wheels toed out. Parts already in your library are corrected when you open them.
 - The Bolide's rear anti-roll bar link shook itself apart on other cars.
